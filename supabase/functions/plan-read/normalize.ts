@@ -173,10 +173,17 @@ function size(v: unknown, lo: number, hi: number, dflt: number, label: string, f
   return round(n);
 }
 
-function snap(v: unknown, options: number[], dflt: number): number {
+/** Nearest of `options`; a tie goes to the bigger one (as layout.ts snapWidth does, so a 33 in fridge is 36). `dflt` when missing or not above 0. */
+export function snap(v: unknown, options: number[], dflt: number): number {
   const n = num(v);
-  if (n === undefined) return dflt;
-  return options.reduce((best, o) => (Math.abs(o - n) < Math.abs(best - n) ? o : best), options[0]);
+  if (n === undefined || !(n > 0)) return dflt;
+  let best = options[0];
+  for (const o of options) {
+    const d = Math.abs(o - n);
+    const bd = Math.abs(best - n);
+    if (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && o > best)) best = o;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------- boxes
@@ -373,6 +380,23 @@ export function guessKind(code: string, said?: unknown, height?: number): { kind
 }
 
 /**
+ * VF3, VF6, VF330, (2) VF3-1/2: a vanity filler strip, read as the F code it is. codes.ts reads
+ * VF6 as a 6 in vanity (and VF3 not at all), so VF codes narrower than a vanity (under 12 in) are
+ * read here first. Wider ones (VF30) and long digit runs are left to codes.ts.
+ */
+export function vanityFiller(raw: string): CabinetCode | null {
+  const m = raw
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .match(/^(\(?\d{1,2}\)?\s*(?:X|PCS?|EA)?\s*[-@]?\s+)?VF(?=[\s."\d-])[\s."-]*(.*)$/);
+  if (!m || !m[2] || /^\d{4,}$/.test(m[2])) return null;
+  const f = parseCabinetCode(`${m[1] || ""}F${m[2]}`);
+  if (!f || f.kind !== "filler" || !(f.width > 0 && f.width < 12)) return null;
+  return { ...f, code: `V${f.code}` };
+}
+
+/**
  * Cabinet codes as printed ("B24", "W3036", "TP302494.8", "F3-1/2\"32", "DW"), one entry per
  * cabinet, or objects { code, kind, width, qty }. Parsed with codes.ts; identical codes are
  * aggregated into qty. codes.ts reads most codes, unknown ones by their first letter. One it can
@@ -389,7 +413,7 @@ export function normCabinets(v: unknown): CabinetCode[] {
     if (!raw) continue;
     let cab: CabinetCode | null = null;
     try {
-      cab = parseCabinetCode(raw);
+      cab = vanityFiller(raw) ?? parseCabinetCode(raw);
     } catch {
       cab = null;
     }
@@ -661,8 +685,9 @@ type PageKinds = Map<number, PlanPage["kind"]>;
 
 /**
  * Sizes close enough to be one piece seen twice. Most pieces: within 15% (a plan and an
- * elevation of the same vanity). Kitchens: the total cabinet run within 25% (SAME_KITCHEN), and
- * within 10% when both were read from plan views (two plans of one kitchen show the same runs).
+ * elevation of the same vanity). Kitchens (only across reads, see sameArea): the total cabinet run
+ * within 25% (SAME_KITCHEN), and within 10% when both were read from plan views (two plans of one
+ * kitchen show the same runs).
  * A kitchen elevation that shows one wall does not pass; foldElevations matches it to its wall.
  */
 function sizesAgree(a: Area, b: Area, kinds?: PageKinds): boolean {
@@ -681,11 +706,16 @@ function sizesAgree(a: Area, b: Area, kinds?: PageKinds): boolean {
  * kitchens or baths the model named alike). Across reads (later reads are told the names already
  * found), the name alone decides for closets, paneling, built-ins and bars, whose elevations
  * often show only part of them; kitchens and vanities still need sizes that agree.
+ * Within one read, two kitchens with the same name are two kitchens (one read lists each kitchen
+ * once, so "Kitchen" on two floor plans is a two-family house), unless their boxes overlap or one
+ * is only an elevation of the other's wall (foldElevations). finalizeAreas names them "Kitchen"
+ * and "Kitchen 2" and asks the customer on both (flagLookalikes).
  */
 export function sameArea(a: Area, b: Area, acrossReads: boolean, kinds?: PageKinds): boolean {
   if (a.kind !== b.kind) return false;
   if (samePlace(a, b)) return true;
   if (plainName(a) !== plainName(b)) return false;
+  if (!acrossReads && a.kind === "kitchen") return false;
   if (acrossReads && a.kind !== "kitchen" && a.kind !== "vanity") return true;
   return sizesAgree(a, b, kinds);
 }
@@ -816,7 +846,8 @@ function kindsOf(pages?: PlanPage[]): PageKinds | undefined {
 
 /**
  * Merge lists of areas. Lists after the first come from separate reads. Within a list, the same
- * area read twice (plan page and elevation page) becomes one too. `pages` (the page kinds) lets
+ * area read twice (plan page and elevation page) becomes one too; a kitchen only when the boxes
+ * overlap or it is an elevation of a plan kitchen's wall (sameArea). `pages` (the page kinds) lets
  * lengths come from plan views and heights from elevations, and lets a kitchen seen only on its
  * elevations join the plan kitchen whose wall it shows (foldElevations).
  */
@@ -981,15 +1012,29 @@ function lookalikeOf(a: Area, i: number, areas: Area[], kinds?: PageKinds): Area
   return close || elevationOnly(a, kinds) || elevationOnly(first, kinds) ? first : undefined;
 }
 
-/** Adds (or refreshes) the "This may be the same kitchen as ..." line on kitchens that may be counted twice. */
+/**
+ * Adds (or refreshes) the "This may be the same kitchen as ..." line on kitchens that may be
+ * counted twice. "Kitchen 2" and the "Kitchen" it may repeat both get the line (each naming the
+ * other); a kitchen elevation with its own name gets it alone.
+ */
 export function flagLookalikes(areas: Area[], pages?: PlanPage[]): Area[] {
   const kinds = kindsOf(pages);
+  const likes = areas.map((a, i) => lookalikeOf(a, i, areas, kinds));
+  const back = new Map<number, Area[]>();
+  likes.forEach((like, i) => {
+    if (!like) return;
+    const m = areas[i].name.match(/^(.*\S)\s+\d+$/);
+    if (!m || m[1].toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() !== plainName(like)) return;
+    const j = areas.indexOf(like);
+    back.set(j, [...(back.get(j) || []), areas[i]]);
+  });
   return areas.map((a, i) => {
     if (a.kind !== "kitchen") return a;
     const before = a.check || "";
     let check = before.replace(LOOKALIKE_LINE, "").trim();
-    const like = lookalikeOf(a, i, areas, kinds);
+    const like = likes[i];
     if (like) check = addCheck(check, lookalikeCheck(like.name));
+    for (const b of back.get(i) || []) if (b !== like) check = addCheck(check, lookalikeCheck(b.name));
     if (check === before) return a;
     const out: Area = { ...a };
     if (check) out.check = check;

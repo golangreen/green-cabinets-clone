@@ -23,12 +23,13 @@ import {
   normCabinets,
   normRead,
   projectTypeOf,
+  vanityFiller,
   vanityMount,
   wallFit,
 } from "../../../../supabase/functions/plan-read/normalize.ts";
 import { KIND_ITEMS, READ_PROMPT, READ_SCHEMA } from "../../../../supabase/functions/plan-read/prompts.ts";
 import { parseCabinetCode } from "@plans/codes.ts";
-import { FRIDGE_WIDTHS as LAYOUT_FRIDGE, RANGE_WIDTHS as LAYOUT_RANGE } from "@plans/layout.ts";
+import { FRIDGE_WIDTHS as LAYOUT_FRIDGE, RANGE_WIDTHS as LAYOUT_RANGE, layoutArea } from "@plans/layout.ts";
 
 const APPL = { sink: true, dishwasher: true, range: true, rangeWidth: 30, fridge: true, fridgeWidth: 36, hood: true };
 
@@ -528,16 +529,70 @@ describe("two kitchens with the same name", () => {
       ["Kitchen", [144, 108]],
       ["Kitchen 2", [192, 120]],
     ]);
-    expect(r.areas[0].check).toBeUndefined();
+    expect(r.areas[0].check).toBe(lookalikeCheck("Kitchen 2"));
     expect(r.areas[1].check).toBe(lookalikeCheck("Kitchen"));
     expect(r.areas[1].confidence).toBe(0.92);
   });
 
-  it("needs the total run within 25% to be one kitchen", () => {
+  it("across reads, needs the total run within 25% to be one kitchen", () => {
     const k = (walls: number[], page: number) => normArea({ kind: "kitchen", name: "Kitchen", kitchen: { shape: walls.length === 2 ? "L" : "one-wall", walls, appliances: APPL }, sources: src(page, [100 * page, 0, 100 * page + 50, 50]), confidence: 0.9 }, new Set([0, 1]))!;
     // No page kinds: 25%.
-    expect(mergeAreas([[k([150, 96], 0), k([140, 100], 1)]])).toHaveLength(1);
-    expect(mergeAreas([[k([150, 96], 0), k([200, 150], 1)]])).toHaveLength(2);
+    expect(mergeAreas([[k([150, 96], 0)], [k([140, 100], 1)]])).toHaveLength(1);
+    expect(mergeAreas([[k([150, 96], 0)], [k([200, 150], 1)]])).toHaveLength(2);
+  });
+
+  it("keeps two close-sized kitchens from one read on two floor plans, names them apart and asks on both", () => {
+    // A two-family brownstone: "Kitchen" on the garden floor plan and on the parlor floor plan.
+    const pages = [
+      { index: 0, kind: "floor-plan" },
+      { index: 1, kind: "floor-plan" },
+    ];
+    const r = normRead(
+      answer(
+        {
+          kitchens: [
+            kitchenItem({ walls: [144, 120], sources: src(0) }),
+            kitchenItem({ walls: [150, 120], sources: src(1) }),
+          ],
+        },
+        pages,
+      ),
+      [0, 1],
+      "m",
+    );
+    expect(r.areas.map((a) => [a.name, a.kitchen!.walls])).toEqual([
+      ["Kitchen", [144, 120]],
+      ["Kitchen 2", [150, 120]],
+    ]);
+    expect(r.areas[0].check).toBe(lookalikeCheck("Kitchen 2"));
+    expect(r.areas[1].check).toBe(lookalikeCheck("Kitchen"));
+    // Normalizing again (the browser does) keeps both and does not repeat the lines.
+    const again = combineReads([r]);
+    expect(again.areas.map((a) => [a.name, a.check])).toEqual([
+      ["Kitchen", lookalikeCheck("Kitchen 2")],
+      ["Kitchen 2", lookalikeCheck("Kitchen")],
+    ]);
+    // No page kinds: still two.
+    expect(mergeAreas([[r.areas[0], { ...r.areas[1], name: "Kitchen" }]])).toHaveLength(2);
+  });
+
+  it("still merges same-name kitchens in one read when the boxes overlap, or an elevation of one wall", () => {
+    const overlap = normRead(
+      answer({ kitchens: [kitchenItem({ walls: [144, 120], sources: src(0) }), kitchenItem({ walls: [150, 120], sources: src(0, [110, 110, 390, 490]) })] }, [{ index: 0, kind: "floor-plan" }]),
+      [0],
+      "m",
+    );
+    expect(overlap.areas).toHaveLength(1);
+    expect(overlap.areas[0].check).toBeUndefined();
+    const wall = normRead(
+      answer({ kitchens: [kitchenItem({ walls: [144, 120], sources: src(0) }), kitchenItem({ shape: "one-wall", walls: [146], upperHeight: 42, sources: src(1) })] }, PLAN_AND_ELEVATION),
+      [0, 1],
+      "m",
+    );
+    expect(wall.areas).toHaveLength(1);
+    expect(wall.areas[0].kitchen!.walls).toEqual([144, 120]);
+    expect(wall.areas[0].kitchen!.upperHeight).toBe(42);
+    expect(wall.areas[0].check).toBeUndefined();
   });
 
   it("never merges a numbered kitchen into the first one across reads", () => {
@@ -651,6 +706,26 @@ describe("range and fridge widths", () => {
     expect(appl(undefined, undefined)).toMatchObject({ rangeWidth: 30, fridgeWidth: 36 });
   });
 
+  it("rounds a tie up, as the layout does", () => {
+    expect(appl(33, 33)).toMatchObject({ rangeWidth: 36, fridgeWidth: 36 });
+    expect(appl(27, 27)).toMatchObject({ rangeWidth: 30, fridgeWidth: 30 });
+    expect(appl(42, 45)).toMatchObject({ rangeWidth: 48, fridgeWidth: 48 });
+    expect(appl(0, 0)).toMatchObject({ rangeWidth: 30, fridgeWidth: 36 });
+    const upper = (upperHeight: number) => normArea({ kind: "kitchen", name: "Kitchen", kitchen: { shape: "L", walls: [200, 150], upperHeight, appliances: APPL }, sources: src(0), confidence: 0.9 }, new Set([0]))!.kitchen!.upperHeight;
+    expect(upper(33)).toBe(36);
+    expect(upper(39)).toBe(42);
+    // The layout, given the raw width, draws the same range and fridge.
+    const drawn = (w: number) => {
+      const kitchen = { shape: "one-wall" as const, walls: [240], uppers: true, upperHeight: 36, ceiling: 96, tallUnits: 0, appliances: { ...APPL, rangeWidth: w, fridgeWidth: w } };
+      const pieces = layoutArea({ id: "a1", kind: "kitchen", name: "Kitchen", kitchen }).runs.flatMap((r) => r.pieces);
+      return [pieces.find((x) => x.kind === "range")?.width, pieces.find((x) => x.kind === "fridge")?.width];
+    };
+    for (const w of [27, 33, 39, 45]) {
+      const a = appl(w, w);
+      expect([a.rangeWidth, a.fridgeWidth]).toEqual(drawn(w));
+    }
+  });
+
   it("uses the same sizes as the layout and tells the model", () => {
     expect(RANGE_WIDTHS).toEqual(LAYOUT_RANGE);
     expect(FRIDGE_WIDTHS).toEqual(LAYOUT_FRIDGE);
@@ -689,6 +764,26 @@ describe("cabinet codes the parser does not know", () => {
     expect(once.find((c) => c.code === "B#24")!.qty).toBe(2);
     expect(once.find((c) => c.code === "ZQ30")).toMatchObject({ kind: "wall", width: 30, height: 30 });
     expect(normCabinets(once)).toEqual(once);
+  });
+
+  it("reads VF (vanity filler) codes as filler strips, not vanities", () => {
+    // codes.ts reads VF6 as a 6 in vanity and VF3 not at all; normalize reads them as F codes.
+    const cabs = normCabinets(["VF6", "VF3", "(2) VF3-1/2", "VF330", { code: "VF 1.5", kind: "vanity" }, "V30", "VSB36", "VF30"]);
+    const by = (code: string) => cabs.find((c) => c.code === code);
+    expect(by("VF6")).toMatchObject({ kind: "filler", width: 6, qty: 1, label: "Filler strip, 6 in" });
+    expect(by("VF6")!.confidence).toBeUndefined();
+    expect(by("VF3")).toMatchObject({ kind: "filler", width: 3 });
+    expect(by("VF3-1/2")).toMatchObject({ kind: "filler", width: 3.5, qty: 2 });
+    expect(by("VF330")).toMatchObject({ kind: "filler", width: 3, height: 30 });
+    expect(by("VF1.5")).toMatchObject({ kind: "filler", width: 1.5 });
+    expect(by("V30")).toMatchObject({ kind: "vanity", width: 30 });
+    expect(by("VSB36")).toMatchObject({ kind: "vanity", width: 36 });
+    // Wider than any filler: left to codes.ts.
+    expect(by("VF30")!.kind).not.toBe("filler");
+    expect(cabs.filter((c) => c.kind === "vanity").map((c) => c.code)).not.toContain("VF6");
+    expect(normCabinets(cabs)).toEqual(cabs);
+    expect(vanityFiller("VFD30")).toBeNull();
+    expect(vanityFiller("VF")).toBeNull();
   });
 
   it("counts toward the code cross-check as cabinets", () => {

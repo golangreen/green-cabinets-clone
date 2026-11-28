@@ -246,3 +246,13 @@ describe("inchWords", () => {
     expect(inchWords(1.875)).toBe("1 7/8");
   });
 });
+
+describe("vanity fillers", () => {
+  it("VF6 and VF3 are fillers, not vanities", async () => {
+    const { parseCabinetCode } = await import("@plans/codes.ts");
+    expect(parseCabinetCode("VF6")?.kind).toBe("filler");
+    expect(parseCabinetCode("VF6")?.width).toBe(6);
+    expect(parseCabinetCode("VF3")?.kind).toBe("filler");
+    expect(parseCabinetCode("V36")?.kind).toBe("vanity");
+  });
+});

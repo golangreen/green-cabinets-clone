@@ -331,7 +331,7 @@ function panelDims(n: { digits: string; dec: string }): { width: number; height?
 }
 
 function fillerCode(s: string): CabinetCode | null {
-  const m = s.match(/^(OWF|UF|BF|WF|TF|FILLER|F)(?=[\s."\d])/);
+  const m = s.match(/^(OWF|UF|BF|WF|TF|VF|FILLER|F)(?=[\s."\d])/);
   if (!m) return null;
   const prefix = m[1];
   let rest = s.slice(prefix.length).replace(/^[\s."]+/, "");
