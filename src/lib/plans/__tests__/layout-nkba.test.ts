@@ -803,3 +803,66 @@ describe("16. a small kitchen may use an 18 in dishwasher and a 24 in range", ()
     expect(check(l, "compact")).toBeUndefined();
   });
 });
+
+describe("17. no wide base fillers: a filler is not landing, a wider cabinet takes the inches", () => {
+  const D = defaultKitchen().appliances;
+  const wide = (l: AreaLayout) => baseFillers(l).filter((p) => p.width >= 3.5 - 1e-6 && p.width < 9 - 1e-6);
+  /** One-wall studios 8 to 18 ft by 3 in, without a fridge and with a 30 or 36 in one. */
+  const studios: Array<[string, Partial<KitchenSpec>]> = [];
+  for (let w = 96; w <= 216; w += 3) {
+    studios.push([`one-wall ${w} no fridge`, { shape: "one-wall", walls: [w], appliances: { ...D, fridge: false } }]);
+    for (const fridgeWidth of [30, 36]) studios.push([`one-wall ${w} fridge ${fridgeWidth}`, { shape: "one-wall", walls: [w], appliances: { ...D, fridgeWidth } }]);
+  }
+  /** The L and U kitchens of the judges' suites, the default ones and the drawing lab's. */
+  const lu: Array<[string, Partial<KitchenSpec>]> = [
+    ...[...JUDGE, ...JUDGE2].filter(([, o]) => o.shape === "L" || o.shape === "U"),
+    ...[[144, 108], [192, 150], [144, 120]].map((walls): [string, Partial<KitchenSpec>] => [`default L ${walls}`, { shape: "L", walls }]),
+    ["lab L with a 96 in island", { island: { length: 96, depth: 36, seats: true } }],
+    ["lab U 96/132/96 with a tall", { shape: "U", walls: [96, 132, 96], tallUnits: 1 }],
+    ["lab L 132/120 with a peninsula", { walls: [132, 120], peninsula: { length: 60, depth: 40, seats: true } }],
+    ["lab U 144/216/144 with an island", { shape: "U", walls: [144, 216, 144], island: { length: 72, depth: 36, seats: false } }],
+    ["lab odd walls 157.75/122.25", { walls: [157.75, 122.25] }],
+  ];
+
+  it(`${studios.length} one-wall studios and ${lu.length} L and U kitchens: a 3.5 to 9 in base filler in under 5% of them, nothing overlaps`, () => {
+    const cases = [...studios, ...lu];
+    const hits: string[] = [];
+    for (const [name, over] of cases) {
+      const l = lay(over);
+      const w = wide(l);
+      if (w.length) hits.push(`${name}: ${w.map((p) => `${p.label}@${p.x}`).join(" ")}`);
+      noOverlaps(l, { acrossRuns: over.walls?.[1] !== 50 });
+    }
+    expect(hits.length / cases.length, hits.join("\n")).toBeLessThan(0.05);
+  });
+
+  it("12 ft studio with a 36 in fridge: no 8 1/4 in filler at the end (it was REF36 DB15 R30 DW24 SB30 F8)", () => {
+    const l = lay({ shape: "one-wall", walls: [144], appliances: { ...D, fridgeWidth: 36 } });
+    for (const p of baseFillers(l)) expect(p.width, `${p.label}@${p.x}`).toBeLessThanOrEqual(3 + 0.01);
+    for (const c of l.checks) if (!c.ok) expect(c.why, c.id).toBeTruthy();
+    noOverlaps(l);
+  });
+
+  it("a filler counts as landing no more than a normal 3 in one, but the checks still measure the real counter", () => {
+    // the sink's short side is a cabinet, not a filler; the check reports the inches that are there
+    const l = lay({ shape: "one-wall", walls: [144], appliances: { ...D, fridgeWidth: 36 } });
+    const sink = find(l, "sink-base")!;
+    const run = sink.run;
+    const left = floor(run).filter((p) => p.x + p.width <= sink.p.x + 0.01);
+    const right = floor(run).filter((p) => p.x >= sink.p.x + sink.p.width - 0.01);
+    const side = (ps: Piece[]) => ps.length > 0 && ps.every((p) => p.kind === "filler");
+    expect(side(left) || side(right)).toBe(false);
+    const c = check(l, "sink-landing")!;
+    if (!c.ok) expect(c.why).toMatch(/^There is \d+ in on one side and \d+ in on the other; 24 in and 18 in is better\.$/);
+  });
+
+  it("a range 12 in from an open run end moves to 15 in when that costs nothing, so the hood has a W12 beside it, not a W9", () => {
+    const l = lay({ shape: "one-wall", walls: [144], appliances: { ...D, fridge: false } });
+    const run = l.runs[0];
+    const walls = uppers(run).filter((p) => p.kind !== "filler");
+    const ends = [walls[0], walls[walls.length - 1]];
+    for (const p of ends) expect(p.label, p.label).not.toMatch(/^W9\d\d$/);
+    expect(failed(l)).toEqual(["counter"]);
+    noOverlaps(l);
+  });
+});
