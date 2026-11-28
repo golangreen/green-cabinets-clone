@@ -30,6 +30,7 @@ const MENU_GROUPS = [
   {
     title: "Plan your project",
     links: [
+      { label: "Price my plans", to: "/price-my-plans" },
       { label: "Services", to: "/services" },
       { label: "Scan your room", to: "/scan" },
       { label: "How it works", to: "/#process" },
@@ -53,6 +54,7 @@ const MENU_GROUPS = [
 const Header = () => {
   const { pathname } = useLocation();
   const isHome = pathname === "/";
+  const pricingPlans = pathname === "/price-my-plans" || pathname.startsWith("/price-my-plans/");
   // Which top-level section the current page belongs to (anchors on the homepage never are)
   const sectionOf = (to: string) => {
     if (to.includes("#")) return false;
@@ -114,11 +116,13 @@ const Header = () => {
         </ul>
 
         <div className="flex shrink-0 items-center gap-2">
-          {/* Homepage phones already have the bottom quote bar; don't show the action twice */}
+          {/* Homepage phones already have the bottom quote bar; don't show the action twice.
+              On Price my plans the flow has its own one next step: the quote button steps back
+              (hidden on phones, quiet on bigger screens). */}
           <button
             type="button"
             onClick={openQuote}
-            className={`lux-btn !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
+            className={`${pricingPlans ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
           >
             <span className="sm:hidden">Quote</span>
             <span className="hidden sm:inline">Request a quote</span>

@@ -26,3 +26,7 @@ dist-ssr
 # local tooling output
 .wrangler/
 coverage/
+
+# Price my plans: our real rates never go to GitHub (deployed with the functions from this Mac;
+# CI uses rates.example.ts). Backup: table plan_settings, key "rates".
+supabase/functions/_shared/plans/rates.ts

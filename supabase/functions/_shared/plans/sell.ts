@@ -1,0 +1,250 @@
+// Price my plans: customer prices from the sell table (browser-safe, no costs).
+//
+// The server (engine.ts) turns its private rates into a SellTable: one sell
+// price per unit for every (line, finish tier, door style, option) that can
+// occur. The browser multiplies the takeoff quantities by those unit prices, so
+// the price on screen is exactly the price the server computes. Nothing in
+// here knows hours, labor rates, overhead or profit.
+
+import type { AreaLayout, CustomerPrice, Line, LineKey, ProjectSpec } from "./types.ts";
+import { areaCount, takeoffDetail } from "./takeoff.ts";
+import { layoutArea } from "./layout.ts";
+
+export interface SellTable {
+  version: string;
+  /** Sell price per unit, keyed by unitKey(). */
+  units: Record<string, number>;
+  /** Customer range around the computed price, e.g. 0.9 and 1.1. */
+  rangeLow: number;
+  rangeHigh: number;
+  /** Smallest job we take, in dollars. */
+  minimum: number;
+}
+
+/** Lines whose price depends on the finish tier and the door style. */
+export const TIER_DOOR_KEYS: LineKey[] = [
+  "base-lf",
+  "wall-lf",
+  "tall-lf",
+  "island-back-sf",
+  "end-panel-ea",
+  "vanity-lf",
+  "closet-lf",
+  "closet-door-sf",
+  "builtin-lf",
+  "bench-lf",
+];
+/** Lines whose price depends on the finish tier only (the paneling style is in the key). */
+export const TIER_KEYS: LineKey[] = ["panel-flat-sf", "panel-shaker-sf", "panel-fluted-sf"];
+/** Lines priced by their option only (hardware style; counters are all "stone"). */
+export const OPTION_KEYS: LineKey[] = ["hardware-ea", "counter-sf"];
+/** Lines with one price whatever the materials. */
+export const FLAT_KEYS: LineKey[] = ["vanity-float-ea", "sink-cutout-ea", "corner-ea", "delivery-ea", "design-hr"];
+
+/**
+ * The sell-table key for a line. Parts a line's price does not depend on are
+ * "*", so the table stays small: "base-lf|veneer|shaker", "panel-flat-sf|tfl|*",
+ * "hardware-ea|*|*|brass", "counter-sf|*|*|stone", "delivery-ea|*|*".
+ */
+export function unitKey(line: Pick<Line, "key" | "tier" | "door" | "option">): string {
+  const k = line.key;
+  if (TIER_DOOR_KEYS.includes(k)) return `${k}|${line.tier}|${line.door}`;
+  if (TIER_KEYS.includes(k)) return `${k}|${line.tier}|*`;
+  if (k === "counter-sf") return `${k}|*|*|stone`;
+  if (k === "hardware-ea") return `${k}|*|*|${line.option || "brass"}`;
+  return `${k}|*|*`;
+}
+
+/** Dollars to whole cents (an integer). */
+export function toCents(v: number): number {
+  return Math.round(v * 100);
+}
+
+/** Sell of one line in whole cents: qty x unit price, rounded once. Both the browser and the server use this. */
+export function lineSellCents(line: Pick<Line, "key" | "tier" | "door" | "option" | "qty">, table: SellTable): number {
+  const k = unitKey(line);
+  const unit = table.units[k];
+  if (typeof unit !== "number" || !isFinite(unit)) throw new Error(`No price for ${k} (sell table ${table.version})`);
+  return toCents(line.qty * unit);
+}
+
+/** Round a customer price: to $100 under $10k, to $250 under $50k, to $1,000 above. */
+export function roundPrice(v: number): number {
+  if (!(v > 0)) return 0;
+  const step = v < 10000 ? 100 : v < 50000 ? 250 : 1000;
+  return Math.round(v / step) * step;
+}
+
+/** Split `total` cents in proportion to `weights` (equal when they are all zero), adding up exactly. */
+export function spreadCents(total: number, weights: number[]): number[] {
+  const n = weights.length;
+  if (!n) return [];
+  const sum = weights.reduce((s, w) => s + Math.max(0, w), 0);
+  const w = sum > 0 ? weights.map((x) => Math.max(0, x) / sum) : weights.map(() => 1 / n);
+  const raw = w.map((x) => total * x);
+  const out = raw.map((x) => Math.floor(x));
+  let left = total - out.reduce((s, x) => s + x, 0);
+  const order = raw.map((x, i) => ({ i, r: x - Math.floor(x) })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (let j = 0; left > 0 && j < order.length; j++, left--) out[order[j].i] += 1;
+  return out;
+}
+
+/** The pieces of a customer price in whole cents (shared with the server's cost report). */
+export function priceCents(spec: ProjectSpec, table: SellTable) {
+  const { lines, layouts } = takeoffDetail(spec);
+  const areas = (spec.areas || []).filter(Boolean);
+  const areaCents = areas.map(() => 0);
+  const index = new Map(areas.map((a, i) => [a.id, i]));
+  let projectCents = 0;
+  for (const l of lines) {
+    const c = lineSellCents(l, table);
+    const i = index.get(l.areaId);
+    if (i === undefined) projectCents += c;
+    else areaCents[i] += c;
+  }
+  const extrasCents = (spec.extras || []).reduce((s, e) => s + toCents(Number(e.price) || 0), 0);
+  const subtotal = areaCents.reduce((s, c) => s + c, 0) + projectCents + extrasCents;
+  const minimumCents = toCents(table.minimum || 0);
+  const raised = subtotal > 0 ? Math.max(subtotal, minimumCents) : subtotal;
+  // whole dollars: the price never carries exact cents that say how it was built
+  const total = Math.round(raised / 100) * 100;
+  return { lines, layouts, areas, areaCents, projectCents, extrasCents, subtotal, minimumAdded: raised - subtotal, rounding: total - raised, total };
+}
+
+/** Jobs bigger than this (mid price, $) are priced by hand. */
+export const HAND_PRICE_OVER = 150000;
+/** Plan sets with more pages than this are priced by hand. */
+export const HAND_PRICE_PAGES = 30;
+/** More bar than this (inches, every bar and every copy added up) is priced by hand. */
+export const HAND_PRICE_BAR_IN = 240;
+/** More wall paneling than this in total (sq ft) is priced by hand. */
+export const HAND_PRICE_PANEL_SF = 400;
+/** More areas than this (copies counted) are priced by hand. */
+export const HAND_PRICE_AREAS = 8;
+/** An area repeated more than this many times (Area.count, typical units) is priced by hand. */
+export const HAND_PRICE_COUNT = 2;
+/** A bar with this many other areas that are not kitchens (banquettes, paneling, built-ins) is priced by hand. */
+export const HAND_PRICE_BAR_OTHERS = 2;
+/** A walkway narrower than this (inches) means the sizes cannot be right. */
+export const HAND_PRICE_WALKWAY_IN = 30;
+
+export const HAND_REASONS = {
+  pages: "Your plan set is a big one, so we price it by hand to get every detail right.",
+  plansOnly: "We will read your plans and price them by hand.",
+  business: "We price restaurants, shops and offices by hand, so every detail is right.",
+  skipped: "We did not get to read every page of your plans, so we price this one by hand.",
+  sizes: "Some sizes do not fit together. We will check them with you.",
+  copies: "Many matching rooms are priced by hand, so the price is right for all of them.",
+  areas: "With this many rooms, we price it by hand to get every detail right.",
+  longBar: "A bar this long is a custom piece, so we price it by hand.",
+  bars: "This much bar is custom work, so we price it by hand.",
+  barAndMore: "A bar with this much other woodwork is priced by hand, so we get it just right.",
+  paneling: "This much wall paneling is priced by hand, so we can get it just right.",
+  big: "A project this size gets a price from us by hand.",
+} as const;
+
+/** The number behind a walkway check: its value, or the smallest "N in" in its words ("The tightest walkway is 28 in; 42 in is comfortable"). */
+function walkwayInches(c: AreaLayout["checks"][number]): number | undefined {
+  if (typeof c.value === "number" && isFinite(c.value)) return c.value;
+  const found = [...String(c.why || "").matchAll(/(\d+(?:\.\d+)?)\s*in\b/g)].map((m) => Number(m[1]));
+  return found.length ? Math.min(...found) : undefined;
+}
+
+/** True when a layout says its sizes cannot work: a failed "fit" check, or a walkway under 30 in. */
+export function impossibleLayout(layout: AreaLayout): boolean {
+  return (layout.checks || []).some((c) => {
+    if (c.ok) return false;
+    if (c.id === "fit") return true;
+    if (c.id === "walkway" || c.id === "aisle") {
+      const gap = walkwayInches(c);
+      return gap !== undefined && gap < HAND_PRICE_WALKWAY_IN;
+    }
+    return false;
+  });
+}
+
+/**
+ * Jobs too big or too custom for an instant range. Deterministic from the spec
+ * (its lines, layouts and computed total); the reason is in customer words.
+ * `layouts` are the areas' layouts in spec order (priceCents passes the ones the
+ * takeoff used); when missing they are laid out again.
+ */
+export function handPricedReason(spec: ProjectSpec, lines: Line[], totalDollars: number, layouts?: AreaLayout[]): string | undefined {
+  const pages = Number(spec.source?.pages) || 0;
+  if (pages > HAND_PRICE_PAGES) return HAND_REASONS.pages;
+  const areas = (spec.areas || []).filter(Boolean);
+  // "Send my plans as they are": no rooms typed, we read the plans ourselves
+  if (!areas.length) return HAND_REASONS.plansOnly;
+  // commercial work (bars, banquettes, wainscot, back of house) is priced from the full set
+  if (spec.projectType === "business") return HAND_REASONS.business;
+  // pages the reader skipped may hold more millwork than we priced
+  if ((Number(spec.source?.skipped) || 0) > 0) return HAND_REASONS.skipped;
+  // do not price nonsense: sizes that cannot be built as typed or read
+  const lays = layouts && layouts.length === areas.length ? layouts : areas.map((a) => layoutArea(a));
+  if (lays.some(impossibleLayout)) return HAND_REASONS.sizes;
+  if (areas.some((a) => areaCount(a) > HAND_PRICE_COUNT)) return HAND_REASONS.copies;
+  if (areas.reduce((s, a) => s + areaCount(a), 0) > HAND_PRICE_AREAS) return HAND_REASONS.areas;
+  const bars = areas.filter((a) => a.kind === "bar");
+  const barLength = (a: (typeof areas)[number]) => Math.max(0, Number(a.bar?.length) || 0);
+  if (bars.length === 1 && areaCount(bars[0]) === 1 && barLength(bars[0]) > HAND_PRICE_BAR_IN) return HAND_REASONS.longBar;
+  if (bars.reduce((s, a) => s + barLength(a) * areaCount(a), 0) > HAND_PRICE_BAR_IN) return HAND_REASONS.bars;
+  if (bars.length && areas.filter((a) => a.kind !== "kitchen").length - 1 >= HAND_PRICE_BAR_OTHERS) return HAND_REASONS.barAndMore;
+  const panelSf = lines.filter((l) => l.key === "panel-flat-sf" || l.key === "panel-shaker-sf" || l.key === "panel-fluted-sf").reduce((s, l) => s + l.qty, 0);
+  if (panelSf > HAND_PRICE_PANEL_SF) return HAND_REASONS.paneling;
+  if (totalDollars > HAND_PRICE_OVER) return HAND_REASONS.big;
+  return undefined;
+}
+
+/**
+ * What the customer sees: a price range per area and in total. Delivery,
+ * design, owner extras and the minimum job are spread over the areas in
+ * proportion to their price, so the areas add up to the total.
+ */
+export function customerPrice(spec: ProjectSpec, table: SellTable): CustomerPrice {
+  const p = priceCents(spec, table);
+  // whole dollars per area, adding up exactly to the total
+  const mids = spreadCents(p.total / 100, p.areaCents);
+  const range = (mid: number) => ({ low: roundPrice(mid * table.rangeLow), high: roundPrice(mid * table.rangeHigh), mid });
+  const total = p.total / 100;
+  const out: CustomerPrice = {
+    areas: p.areas.map((a, i) => ({ areaId: a.id, name: a.name, ...range(mids[i]) })),
+    // the total never shows a low end under the minimum job
+    total: (() => {
+      const t = range(total);
+      return total > 0 ? { ...t, low: Math.max(t.low, table.minimum || 0), high: Math.max(t.high, table.minimum || 0) } : t;
+    })(),
+  };
+  // still computed (the owner sees the numbers); screens show "we price this one by hand" instead
+  const reason = handPricedReason(spec, p.lines, total, p.layouts);
+  if (reason) out.handPriced = { reason };
+  return out;
+}
+
+export type PayerRole = "homeowner" | "designer" | "contractor";
+
+/**
+ * When the customer pays. `pct` is a whole percent; amounts are whole dollars
+ * and the last row takes the rounding.
+ */
+export function paymentSchedule(role: PayerRole, total: number): Array<{ label: string; pct: number; amount: number; when: string }> {
+  const rows =
+    role === "contractor"
+      ? [
+          { label: "Deposit", pct: 35, when: "To start, net 30" },
+          { label: "Progress", pct: 30, when: "When your cabinets are halfway built, net 30" },
+          { label: "Delivery and install", pct: 30, when: "At delivery and install, net 30" },
+          { label: "Retainage", pct: 5, when: "When the job is complete, net 30" },
+        ]
+      : [
+          { label: "Deposit", pct: 50, when: "To start" },
+          { label: "Delivery", pct: 40, when: "When your cabinets are delivered" },
+          { label: "Final", pct: 10, when: "When the install is done" },
+        ];
+  const whole = Math.round(Math.max(0, total || 0));
+  let used = 0;
+  return rows.map((r, i) => {
+    const amount = i === rows.length - 1 ? whole - used : Math.round((whole * r.pct) / 100);
+    used += amount;
+    return { ...r, amount };
+  });
+}

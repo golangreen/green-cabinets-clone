@@ -19,6 +19,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@plans/*": [
+        "./supabase/functions/_shared/plans/*"
       ]
     },
     "skipLibCheck": true,

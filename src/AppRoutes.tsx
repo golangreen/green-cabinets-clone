@@ -32,6 +32,10 @@ const ArCabinets = lazy(() => import("./pages/app/ArCabinets"));
 const Measure = lazy(() => import("./pages/app/Measure"));
 const SendDrawings = lazy(() => import("./pages/app/SendDrawings"));
 const EstimatorSavedQuotes = lazy(() => import("./pages/estimator/SavedQuotes"));
+// Price my plans: the public flow, then private pages opened by secret link (noindex, never in the sitemap)
+const PriceMyPlans = lazy(() => import("./pages/plans/PriceMyPlans"));
+const PlanProposal = lazy(() => import("./pages/plans/Proposal"));
+const PlanReview = lazy(() => import("./pages/plans/Review"));
 const NotFound = lazy(() => import("./pages/system/NotFound"));
 
 const PerformanceMonitor = lazy(() => import("./pages/admin/PerformanceMonitor"));
@@ -81,6 +85,9 @@ const AppRoutes = () => (
             <Route path="/measure" element={isApp() ? <Measure /> : <Navigate to="/scan" replace />} />
             <Route path="/drawings" element={isApp() ? <SendDrawings /> : <Navigate to="/estimator" replace />} />
             <Route path="/estimator/quotes" element={isApp() ? <Navigate to="/estimator" replace /> : <EstimatorSavedQuotes />} />
+            <Route path="/price-my-plans" element={<PriceMyPlans />} />
+            <Route path="/price-my-plans/p/:id" element={<PlanProposal />} />
+            <Route path="/price-my-plans/review/:id" element={<PlanReview />} />
             <Route path="/vanity-configurator" element={<Navigate to="/designer" replace />} />
             <Route path="/vanity-designer" element={<Navigate to="/designer" replace />} />
             <Route path="/product/:handle" element={<Navigate to="/" replace />} />

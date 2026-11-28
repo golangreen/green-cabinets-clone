@@ -51,3 +51,12 @@ verify_jwt = false
 
 [functions.send-room-scan]
 verify_jwt = false
+
+[functions.plan-read]
+verify_jwt = false
+
+[functions.plan-quote]
+verify_jwt = false
+
+[functions.plan-render]
+verify_jwt = false

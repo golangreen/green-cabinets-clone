@@ -14,17 +14,53 @@ export interface SpamGuard {
   elapsedMs: number;
 }
 
-export function useSpamGuard() {
+export interface SpamGuardOptions {
+  /**
+   * Count the dwell time from this moment (ms since epoch) when it is earlier
+   * than the form's mount. For forms at the end of a longer flow: a person who
+   * spent minutes on earlier steps (and whose details were remembered) can press
+   * Send at once. Ignored when missing, in the future or not a number.
+   */
+  since?: number | null;
+  /** Count from page load instead of from when the form mounted. */
+  fromPageLoad?: boolean;
+}
+
+/** When this page loaded (ms since epoch), or null where the browser cannot say. */
+export function pageLoadedAt(): number | null {
+  try {
+    if (typeof performance !== "undefined" && typeof performance.timeOrigin === "number" && performance.timeOrigin > 0) return performance.timeOrigin;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** The moment the dwell time counts from (exported for tests). */
+export function dwellStart(mountedAt: number, opts: SpamGuardOptions = {}, now = Date.now()): number {
+  let start = mountedAt;
+  const since = opts.since;
+  if (typeof since === "number" && Number.isFinite(since) && since > 0 && since <= now) start = Math.min(start, since);
+  if (opts.fromPageLoad) {
+    const loaded = pageLoadedAt();
+    if (loaded != null && loaded <= now) start = Math.min(start, loaded);
+  }
+  return start;
+}
+
+export function useSpamGuard(opts: SpamGuardOptions = {}) {
   const mountedAt = useRef<number>(Date.now());
   const hpRef = useRef<HTMLInputElement>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
 
-  const getGuard = useCallback(
-    (): SpamGuard => ({
+  const getGuard = useCallback((): SpamGuard => {
+    const now = Date.now();
+    return {
       hp: hpRef.current?.value ?? "",
-      elapsedMs: Date.now() - mountedAt.current,
-    }),
-    [],
-  );
+      elapsedMs: now - dwellStart(mountedAt.current, optsRef.current, now),
+    };
+  }, []);
 
   const reset = useCallback(() => {
     mountedAt.current = Date.now();

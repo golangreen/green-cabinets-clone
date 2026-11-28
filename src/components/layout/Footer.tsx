@@ -19,6 +19,7 @@ const COLUMNS = [
   {
     title: "Plan",
     links: [
+      { label: "Price my plans", to: "/price-my-plans" },
       { label: "Services", to: "/services" },
       { label: "How it works", to: "/services#steps-title" },
       { label: "Pricing", to: "/#pricing" },

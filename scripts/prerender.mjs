@@ -295,6 +295,22 @@ try {
   writeFileSync(resolve(DIST, "404.html"), buildPage({ path: "/404", html: "", helmet: undefined, status404: true }));
 }
 
+// Private app pages (/price-my-plans/p/<id>, /price-my-plans/review/<id>): a bare,
+// client-rendered shell (no data-prerendered, so React renders instead of hydrating),
+// never indexed. worker/index.ts serves it with a 200.
+// No Google Analytics on these pages: the link token must never reach a third party
+// (in a page_location, a Referer or a history-change page view). Every inline script
+// that loads or calls gtag is dropped, then the result is checked.
+const ANALYTICS = /googletagmanager|google-analytics|gtag\s*\(|dataLayer/i;
+const privateShell = SHELL.replace(/<script\b[^>]*>[\s\S]*?<\/script>\s*/gi, (tag) => (ANALYTICS.test(tag) ? "" : tag))
+  .replace(/<link\b[^>]*(googletagmanager|google-analytics)[^>]*>\s*/gi, "")
+  .replace("</head>", () => `  <meta name="robots" content="noindex, nofollow" />\n  <meta name="referrer" content="no-referrer" />\n</head>`);
+if (/googletagmanager|google-analytics|gtag/i.test(privateShell)) {
+  console.error("[prerender] private-shell.html still mentions Google Analytics; refusing to write it.");
+  process.exit(1);
+}
+writeFileSync(resolve(DIST, "private-shell.html"), privateShell);
+
 log(`wrote ${ordered.length} routes (${ok} fully rendered, ${failures.length} shell fallback) + 404.html; ${dbArticles.length} database articles loaded`);
 if (thin.length) log(`thin pages (<400 chars of text): ${thin.join(", ")}`);
 if (failures.length) {

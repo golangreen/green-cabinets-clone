@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 
-const UPDATED = "October 7, 2026";
+const UPDATED = "November 27, 2026";
 
 const SECTIONS: { h: string; p: string[] }[] = [
   {
@@ -17,6 +17,8 @@ const SECTIONS: { h: string; p: string[] }[] = [
     p: [
       "Contact and quote requests: your name, email, phone number, address and the project details you type, when you send a form.",
       "Drawings and files: blueprints, elevations, cabinet lists or photos of them that you upload or take in the cost estimator.",
+      "Price my plans: the plans you upload, the rooms, sizes and materials you choose, and the contact details you send. To find the cabinets on your plans, the plan pages are sent to Google's Gemini AI, which reads them for us. Only Green Cabinets sees your plans and your details.",
+      "Abuse limits: when you use Price my plans we keep your IP address and browser type for a short time, only to stop too many requests from one place.",
       "Room scans (app): when you scan a room, Apple's RoomPlan builds an outline of the room on your iPhone: walls, doors, windows and fixed items such as cabinets, with their sizes. No photos or video of your home are saved or sent. The scan stays on your iPhone unless you tap Send to Green Cabinets; then we receive the room outline, a picture of the 3D room, and the name, email, phone and note you enter.",
       "Website analytics: on the website (not in the app) we use Google Analytics to understand which pages are useful. It uses cookies and collects device and usage information such as pages viewed.",
       "On your device: the website and app remember a few things in your browser storage, such as your last scan and the contact details you typed, so you don't have to enter them again. You can clear them at any time.",
@@ -37,13 +39,14 @@ const SECTIONS: { h: string; p: string[] }[] = [
   {
     h: "Who we share it with",
     p: [
-      "Only the service providers that run our website and email, and only to provide those services: our hosting and database provider (Supabase), our email provider (Resend), and Google Analytics on the website. We may also share information if the law requires it.",
+      "Only the service providers that run our website and email, and only to provide those services: our hosting and database provider (Supabase), our email provider (Resend), Google (Gemini), which reads the plans you upload to Price my plans so we can find the cabinets on them, and Google Analytics on the website. We may also share information if the law requires it.",
     ],
   },
   {
     h: "How long we keep it",
     p: [
       "Project messages, quotes and room scans are kept for as long as we need them for your project and our business records, then deleted. You can ask us to delete them sooner.",
+      "Price my plans: plans and designs that are started but never sent are deleted after 7 days. IP addresses and browser details kept for abuse limits are deleted after a short time. While you work, your plans are also kept in your own browser so a reload does not lose them; they are removed from your browser when you send, start over, or after 7 days.",
     ],
   },
   {

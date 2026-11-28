@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Drawings lab (dev only)</title>
+    <style>
+      body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; background: #e9e6e0; color: #222; }
+      header { padding: 16px 20px; }
+      .grid { display: flex; flex-wrap: wrap; gap: 24px; padding: 0 20px 40px; align-items: flex-start; }
+      .case { padding: 18px; border-radius: 10px; display: flex; flex-direction: column; gap: 18px; }
+      .case.light { background: #ffffff; }
+      .case.dark { background: #141311; color: #ece6db; }
+      .case h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+      .case svg, .case canvas, .case img { display: block; max-width: 100%; height: auto; }
+      .crops { display: flex; flex-wrap: wrap; gap: 12px; }
+      .crops canvas { max-width: 380px; border: 1px solid #ddd; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Drawings lab</strong> (dev only, not built). Query: <code>?theme=light|dark|both&amp;only=&lt;id&gt;&amp;w=800</code>
+    </header>
+    <div id="app" class="grid"></div>
+    <script type="module" src="/src/lib/plans/drawings/lab.ts"></script>
+  </body>
+</html>

@@ -22,7 +22,22 @@ const FORBIDDEN = [
   { label: "Andy phone (b64: 9176933767)", needle: "OTE3NjkzMzc2Nw==" },
   { label: "Andy phone (plaintext 9176933767)", needle: "9176933767" },
   { label: "Andy phone (formatted 917-693-3767)", needle: "917-693-3767" },
+  // Price my plans: the private pricing model (supabase/functions/_shared/plans/rates.ts)
+  // must never reach the browser bundle. These field names only exist in the rates file.
+  { label: "pricing rates (paintHrsPerFrontSf)", needle: "paintHrsPerFrontSf" },
+  { label: "pricing rates (materialPerSf)", needle: "materialPerSf" },
+  { label: "pricing rates (shopHrsPerSf)", needle: "shopHrsPerSf" },
 ];
+
+// The real rates file is only on the owner's Mac; when it is here, its private salt and
+// version string must not appear in the build either.
+try {
+  const rates = readFileSync(resolve("supabase/functions/_shared/plans/rates.ts"), "utf8");
+  const salt = rates.match(/salt:\s*"([^"]{12,})"/);
+  if (salt) FORBIDDEN.push({ label: "pricing rates (private salt)", needle: salt[1] });
+} catch {
+  /* CI: no real rates file */
+}
 
 // File extensions worth scanning in a Vite build output.
 const SCAN_EXT = new Set([

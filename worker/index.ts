@@ -1,7 +1,9 @@
 /**
  * Cloudflare Worker in front of the static site (see wrangler.jsonc).
  *
- * Runs for page requests only (not /assets/*), and does three things:
+ * Runs for page requests only (not /assets/*), and does four things:
+ *   0. /swatch?u=: same-origin proxy for allow-listed supplier swatch photos
+ *      (WebGL needs CORS; see handleSwatch below)
  *   1. 301 www.greencabinetsny.com → greencabinetsny.com (one canonical host)
  *   2. 301 legacy URL shapes to their current pages (these used to be
  *      client-side <Navigate> redirects, which crawlers saw as 200 pages)
@@ -49,9 +51,157 @@ export function redirectFor(url: URL): string | null {
   return null;
 }
 
+// ---------------------------------------------------------------- /swatch
+//
+// Same-origin proxy for supplier swatch photos, so WebGL can use them as
+// textures (supplier servers send no CORS headers). Allow-listed hosts only
+// (the image hosts in src/data/finishes/*.ts and src/lib/eggerColors.ts),
+// GET only, images only (no SVG), at most 8 MB, cached at the edge and in the
+// browser. Redirects are followed by hand and re-checked against the list.
+
+export const SWATCH_HOSTS = ["tafisa.ca", "ods.decospan.com", "www.raphaelstoneusa.com", "cdn.egger.com"];
+export const SWATCH_MAX_BYTES = 8 * 1024 * 1024;
+const SWATCH_CACHE = "public, max-age=2592000, immutable";
+
+export type SwatchTarget = { ok: true; upstream: URL; width: number } | { ok: false; status: 400 | 403; error: string };
+
+/** Validate a /swatch request URL: `u` must be an https URL on an allowed host; `w` an optional width 16..4096. */
+export function swatchTarget(url: URL): SwatchTarget {
+  const raw = url.searchParams.get("u");
+  if (!raw) return { ok: false, status: 400, error: "missing u" };
+  if (raw.length > 2048) return { ok: false, status: 400, error: "u too long" };
+  let upstream: URL;
+  try {
+    upstream = new URL(raw);
+  } catch {
+    return { ok: false, status: 400, error: "bad u" };
+  }
+  const wRaw = url.searchParams.get("w");
+  let width = 1024;
+  if (wRaw !== null) {
+    if (!/^\d{1,4}$/.test(wRaw)) return { ok: false, status: 400, error: "bad w" };
+    width = Number(wRaw);
+    if (width < 16 || width > 4096) return { ok: false, status: 400, error: "bad w" };
+  }
+  if (!swatchHostAllowed(upstream)) return { ok: false, status: 403, error: "host not allowed" };
+  return { ok: true, upstream, width };
+}
+
+export function swatchHostAllowed(u: URL): boolean {
+  return u.protocol === "https:" && !u.username && !u.password && (u.port === "" || u.port === "443") && SWATCH_HOSTS.includes(u.hostname.toLowerCase());
+}
+
+function swatchError(status: number, error: string): Response {
+  return new Response(error, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" },
+  });
+}
+
+/** Serve GET /swatch?u=<url>&w=<px>. `fetcher` is injectable for tests and the Vite dev server. */
+export async function handleSwatch(request: Request, fetcher: typeof fetch = fetch): Promise<Response> {
+  if (request.method !== "GET") {
+    const r = swatchError(405, "GET only");
+    r.headers.set("allow", "GET");
+    return r;
+  }
+  const t = swatchTarget(new URL(request.url));
+  if (t.ok === false) {
+    const bad = t as Extract<SwatchTarget, { ok: false }>;
+    return swatchError(bad.status, bad.error);
+  }
+  let upstream = (t as Extract<SwatchTarget, { ok: true }>).upstream;
+  let res: Response | null = null;
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      res = await fetcher(upstream.toString(), {
+        method: "GET",
+        redirect: "manual",
+        headers: { accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", "user-agent": "Mozilla/5.0 (compatible; GreenCabinetsSwatch/1.0)" },
+        // Cloudflare edge cache for the upstream image
+        cf: { cacheEverything: true, cacheTtl: 2592000, cacheTtlByStatus: { "200-299": 2592000, "404": 300, "500-599": 0 } },
+      } as RequestInit);
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) return swatchError(502, "bad redirect");
+        const next = new URL(loc, upstream);
+        if (!swatchHostAllowed(next)) return swatchError(403, "redirect host not allowed");
+        upstream = next;
+        res = null;
+        continue;
+      }
+      break;
+    }
+  } catch {
+    return swatchError(502, "upstream failed");
+  }
+  if (!res) return swatchError(502, "too many redirects");
+  if (!res.ok) return swatchError(502, `upstream ${res.status}`);
+  const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!type.startsWith("image/") || type.includes("svg")) return swatchError(502, "not an image");
+  const declared = Number(res.headers.get("content-length") || "0");
+  if (declared > SWATCH_MAX_BYTES) return swatchError(502, "image too large");
+  // read with a hard cap (content-length can be missing or wrong)
+  const reader = res.body?.getReader();
+  if (!reader) return swatchError(502, "empty body");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > SWATCH_MAX_BYTES) {
+      await reader.cancel();
+      return swatchError(502, "image too large");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    body.set(c, at);
+    at += c.byteLength;
+  }
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": type,
+      "content-length": String(total),
+      "cache-control": SWATCH_CACHE,
+      "access-control-allow-origin": "*",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cross-origin-resource-policy": "cross-origin",
+    },
+  });
+}
+
+// ---------------------------------------------------------------- private app pages
+//
+// /price-my-plans/p/<id> (a customer's design) and /price-my-plans/review/<id>
+// (the owner's review) are rendered in the browser from a secret link. Serve the
+// bare app shell (dist/private-shell.html, written by scripts/prerender.mjs) with
+// a 200, never indexed, never cached, and no referrer leaking the ?k= token.
+
+export const PRIVATE_APP = /^\/price-my-plans\/(p|review)\/[A-Za-z0-9-]{8,64}\/?$/;
+
+export async function privateAppPage(request: Request, env: Env): Promise<Response> {
+  const shell = await env.ASSETS.fetch(new Request(new URL("/private-shell", request.url).toString(), { method: "GET", headers: request.headers }));
+  if (!shell.ok) return env.ASSETS.fetch(request);
+  const res = new Response(shell.body, { status: 200, headers: shell.headers });
+  res.headers.set("content-type", "text/html; charset=utf-8");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const target = redirectFor(new URL(request.url));
+    const url = new URL(request.url);
+    if (url.pathname === "/swatch" && url.hostname !== `www.${APEX}`) return handleSwatch(request);
+    if (url.hostname !== `www.${APEX}` && PRIVATE_APP.test(url.pathname)) return privateAppPage(request, env);
+    const target = redirectFor(url);
     if (target) return Response.redirect(target, 301);
     return env.ASSETS.fetch(request);
   },

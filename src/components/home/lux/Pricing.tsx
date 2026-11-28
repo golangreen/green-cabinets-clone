@@ -81,6 +81,11 @@ const Pricing = () => (
     <p className="mt-6 max-w-3xl font-display text-xs leading-relaxed text-stone">
       Cabinetry only. Countertops, appliances, tile, plumbing and electrical are separate.
     </p>
+    <p className="mt-5">
+      <Link to="/price-my-plans" className="lux-link font-display text-sm text-ivory/90">
+        Have plans? Get a price from them <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </p>
   </Shell>
 );
 

@@ -1,0 +1,86 @@
+/* Price my plans: the customer proposal and the owner review pages.
+   On screen both follow the site's dark luxury theme. In print (Save as PDF,
+   Print cost report) the shadcn color tokens are re-pointed to a light paper
+   palette inside .pp-doc, so every bg-card / text-muted-foreground / border-border
+   class turns light without a second set of classes. @page size is set by each
+   page (portrait for the proposal, landscape for the cost report). */
+
+.pp-doc {
+  --pp-paper: 30 8% 5%;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+/* Prices and dates: lining, even-width figures in every font (the serif's default figures are old style) */
+.pp-num,
+.pp-num * { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
+
+/* Drawings and plan images keep a calm frame on screen */
+.pp-drawing { background: #161412; }
+
+@media print {
+  /* color-scheme: dark (theme-lux) makes Chrome paint the page margins near black */
+  html:has(.pp-doc) { color-scheme: light !important; }
+  html:has(.pp-doc),
+  html:has(.pp-doc) body {
+    background: #fff !important;
+    color: #1d1b19 !important;
+    padding: 0 !important;
+  }
+  /* Portaled dialogs, toasts and the skip link never print */
+  html:has(.pp-doc) body > *:not(#root),
+  html:has(.pp-doc) .skip-link { display: none !important; }
+
+  .pp-doc {
+    --background: 0 0% 100%;
+    --foreground: 30 12% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 30 12% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 30 12% 11%;
+    --primary: 37 44% 34%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 34 25% 94%;
+    --secondary-foreground: 30 12% 11%;
+    --muted: 34 25% 95%;
+    --muted-foreground: 30 9% 36%;
+    --accent: 34 25% 94%;
+    --accent-foreground: 30 12% 11%;
+    --border: 32 16% 82%;
+    --input: 32 16% 82%;
+    --pp-paper: 0 0% 100%;
+    background: #fff !important;
+    color: hsl(var(--foreground));
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 10pt;
+  }
+  .pp-doc * { box-shadow: none !important; text-shadow: none !important; }
+  .pp-noprint { display: none !important; }
+  .pp-drawing { background: #fff; }
+
+  .pp-page { break-after: page; }
+  .pp-page-before { break-before: page; }
+  .pp-avoid { break-inside: avoid; }
+  .pp-doc h1, .pp-doc h2, .pp-doc h3 { break-after: avoid; }
+  .pp-doc img { max-width: 100%; break-inside: avoid; }
+  .pp-doc a { color: inherit; text-decoration: none; }
+
+  /* Proposal: a cover, then one room per page */
+  .pp-cover-hero { height: 3in; width: 100%; object-fit: cover; aspect-ratio: auto !important; }
+  /* Room heroes print whole: 16:10 like the capture, centered, never cropped */
+  .pp-room-hero { height: 3.5in; width: auto; max-width: 100%; aspect-ratio: 16 / 10 !important; object-fit: cover; margin: 0 auto; border: 1px solid hsl(var(--border)); border-radius: 6px; }
+  .pp-room-thumb { height: 1.1in; width: 100%; object-fit: cover; aspect-ratio: auto !important; }
+  .pp-print-crop { max-height: 2.6in; width: auto; max-width: 100%; margin: 0 auto; object-fit: contain; }
+
+  /* Drawings flow after the room, two cards to a page: each card stays whole (pp-avoid), and
+     every drawing prints at the same paper scale, at most PRINT_MAX_HEIGHT_IN tall, with its
+     width set inline (see ProposalDrawings), so the drawing text prints at 7.3 pt. */
+  .pp-drawing { margin: 0 0 0.16in; }
+  .pp-print-drawing { display: block; height: auto; max-width: 100%; margin: 0 auto; object-fit: contain; }
+
+  /* Cost report: dense, landscape */
+  .pp-report { font-size: 8.4pt; }
+  .pp-report table { font-size: 7.8pt; }
+  .pp-report th, .pp-report td { padding-top: 2.5px !important; padding-bottom: 2.5px !important; }
+  .pp-report tr { break-inside: avoid; }
+}

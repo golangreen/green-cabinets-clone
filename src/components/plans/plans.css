@@ -1,0 +1,57 @@
+/* Price my plans: the few styles Tailwind classes do not cover. */
+
+/* Press feedback on every card and round button: instant, small, on pointer down. */
+.plan-press {
+  transition-property: transform, border-color, background-color, color, opacity;
+  transition-duration: 140ms, 200ms, 200ms, 200ms, 200ms;
+  transition-timing-function: var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.plan-press:active:not(:disabled) { transform: scale(0.97); }
+
+/* Loading shimmer (textures, renderings). Reduced motion: a still, soft tone. */
+.plan-shimmer {
+  background: linear-gradient(100deg, rgba(242, 236, 226, 0.04) 20%, rgba(242, 236, 226, 0.1) 40%, rgba(242, 236, 226, 0.04) 60%);
+  background-size: 220% 100%;
+  animation: plan-shimmer 1.6s linear infinite;
+}
+@keyframes plan-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+/* A step arriving: a short fade with a few pixels of lift. */
+.plan-step { animation: plan-step-in 320ms var(--ease-out) both; }
+@keyframes plan-step-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* The progress bar fill glides between real values (never fakes progress). */
+.plan-progress > div { transition: width 400ms var(--ease-out); }
+
+/* Prices: numbers that line up and do not jump as they change (the display serif has old-style figures). */
+.plan-figures { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
+
+/* Inline drawings from the drawing module scale to their box. */
+.plan-svg > svg { display: block; width: 100%; height: 100%; }
+
+/* The full-screen drawing viewer: the whole drawing fits, zoom shows the detail. */
+.plan-viewer-svg > svg { height: auto; max-height: calc(100dvh - 150px); }
+
+/* While a size is typed the editor's drawing folds away: no gap above the field. */
+.plan-sheet-body:has([data-typing]) { scroll-padding-top: 12px !important; }
+
+/* Every 3D view button is a full finger's size (44 px). */
+[role="group"][aria-label="View"] > button { min-height: 44px; }
+
+/* Drop zone while a file is dragged over it. */
+.plan-drop[data-over="true"] { border-color: #C6A15B; background-color: rgba(198, 161, 91, 0.07); }
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-shimmer { animation: none; background: rgba(242, 236, 226, 0.06); }
+  .plan-step { animation: plan-fade 200ms ease both; }
+  .plan-press:active:not(:disabled) { transform: none; }
+  .plan-progress > div { transition: none; }
+}
+@keyframes plan-fade { from { opacity: 0; } }

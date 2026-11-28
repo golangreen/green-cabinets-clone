@@ -1,0 +1,403 @@
+// Price my plans: the shared data model.
+//
+// Pure TypeScript with no imports, so the browser (Vite) and the edge
+// functions (Deno) use the exact same file. All sizes are INCHES.
+// Plan coordinates: x to the right, y down the page (into the room), origin
+// at the top-left corner of the area's bounding box. 3D maps plan (x, y) to
+// world (x, z) with y up.
+
+export type AreaKind = "kitchen" | "vanity" | "closet" | "paneling" | "builtin" | "bar";
+
+export type DoorStyle = "slab" | "shaker" | "slim-shaker";
+export type HardwareStyle = "brass" | "black" | "steel" | "push";
+
+/** What the customer picked. One set for the whole project, optionally overridden per area. */
+export interface Materials {
+  door: DoorStyle;
+  /** MaterialPanel.id from src/data/finishes (e.g. "tafisa-muse", "shinnoki-s4-milk-oak") or "paint:<id>" (see catalog.ts PAINT_COLORS). */
+  finish: string;
+  /** Raphael Stone panel id (e.g. "raphael-montreux"), "none" (no countertop) or "own" (customer supplies it). */
+  counter: string;
+  hardware: HardwareStyle;
+}
+
+/** A cabinet read from the plan by its code (B24, DB30, SB36, W3036, TP302494.8 ...). See codes.ts. */
+export interface CabinetCode {
+  code: string;
+  kind: "base" | "wall" | "tall" | "vanity" | "filler" | "panel" | "appliance" | "other";
+  /** Width in inches. */
+  width: number;
+  height?: number;
+  depth?: number;
+  qty: number;
+  /** Plain words for the customer, e.g. "Drawer base 30 in". */
+  label?: string;
+  /**
+   * 0..1, how sure the code reader is. Missing means a code we know. A code read only by its
+   * first letter (B -> base, W -> wall, T/U/P -> tall, V -> vanity) comes back low (0.4).
+   */
+  confidence?: number;
+}
+
+export type KitchenShape = "one-wall" | "L" | "U" | "galley";
+
+export interface KitchenSpec {
+  shape: KitchenShape;
+  /**
+   * Cabinet run length along each wall, in order.
+   * one-wall: [a]; L: [top, left]; U: [left, top, right]; galley: [top, bottom].
+   * For L and U, a corner is shared: each run is measured to the corner wall.
+   */
+  walls: number[];
+  /** Wall cabinets above the counter on the runs (not over the window gaps). */
+  uppers: boolean;
+  /** Height of wall cabinets: 30, 36 or 42. */
+  upperHeight: number;
+  /** Ceiling height, default 96. */
+  ceiling: number;
+  /** Tall units (pantry or oven tower), 24 to 30 in wide each, placed at the run ends. */
+  tallUnits: number;
+  island?: { length: number; depth: number; seats: boolean };
+  /**
+   * A peninsula: a counter leg attached to the open end of the main run (one-wall and L only),
+   * cabinets facing the kitchen, finished back, seating overhang on the outside, no wall cabinets.
+   * length is measured from the wall run's front edge to the free end.
+   */
+  peninsula?: { length: number; depth: number; seats: boolean };
+  appliances: {
+    sink: boolean;
+    dishwasher: boolean;
+    range: boolean;
+    /** Range width: 24, 30, 36 or 48 (layout.ts RANGE_WIDTHS). */
+    rangeWidth?: number;
+    fridge: boolean;
+    /** Fridge width: 24, 30, 36, 42 or 48 (layout.ts FRIDGE_WIDTHS). */
+    fridgeWidth?: number;
+    hood: boolean;
+  };
+  /** Explicit cabinet list read from a plan with cabinet codes. When present, pricing uses it instead of the auto layout's lengths. */
+  cabinets?: CabinetCode[];
+}
+
+export interface VanitySpec {
+  width: number;
+  depth: number;
+  sinks: 1 | 2;
+  mount: "floating" | "standing";
+  /** Box height without top, default 30 floating / 34.5 standing. */
+  height?: number;
+}
+
+export interface ClosetSpec {
+  type: "reach-in" | "walk-in";
+  /** Built-in run along each wall, in order (reach-in: [a]; walk-in: 1 to 3 walls). */
+  walls: number[];
+  /** Height of the units, default 84. */
+  height: number;
+  /** Doors on the units (true) or open shelving and hanging (false). */
+  doors: boolean;
+}
+
+export interface PanelingSpec {
+  length: number;
+  height: number;
+  style: "flat" | "shaker" | "fluted";
+}
+
+export interface BuiltinSpec {
+  type: "bookcase" | "media" | "bench" | "desk" | "pantry" | "mudroom";
+  length: number;
+  height: number;
+  depth: number;
+}
+
+export interface BarSpec {
+  length: number;
+  /** A back bar (wall run of cabinets behind the bar). */
+  backBar: boolean;
+  seats: boolean;
+}
+
+/** Where on the uploaded plans an area was found. box is [ymin, xmin, ymax, xmax] normalized 0..1000 (Gemini convention). */
+export interface SourceBox {
+  page: number;
+  box: [number, number, number, number];
+}
+
+export interface Area {
+  id: string;
+  kind: AreaKind;
+  /** Customer-facing name: "Kitchen", "Primary bath vanity", "Hall closet". */
+  name: string;
+  kitchen?: KitchenSpec;
+  vanity?: VanitySpec;
+  closet?: ClosetSpec;
+  paneling?: PanelingSpec;
+  builtin?: BuiltinSpec;
+  bar?: BarSpec;
+  /** Per-area material choice; missing fields fall back to ProjectSpec.materials. */
+  materials?: Partial<Materials>;
+  sources?: SourceBox[];
+  /** 0..1, how sure the plan reader is about the sizes. */
+  confidence?: number;
+  /** Plain words shown to the customer when something needs checking ("Please check the island length"). */
+  check?: string;
+  /** Free notes from the plan (owner-facing). */
+  notes?: string;
+  /**
+   * How many identical copies of this area the job has, default 1 ("Typical unit kitchen, 8 units").
+   * The takeoff multiplies the area's lines by it; more than 2 is priced by hand.
+   */
+  count?: number;
+}
+
+export interface ProjectSpec {
+  version: 1;
+  areas: Area[];
+  materials: Materials;
+  /**
+   * Where the spec came from: page count of the uploaded plans (big sets are priced by hand),
+   * and `skipped`: how many useful pages the plan reader did not read (PlanRead.skippedPages.length).
+   * Any skipped page means the job is priced by hand.
+   */
+  source?: { pages?: number; files?: number; read?: "ai" | "typed" | "partial" | "failed"; skipped?: number };
+  /** A home or a business (restaurant, shop, office). The plan reader and the screens set it; business jobs are priced by hand. */
+  projectType?: "home" | "business";
+  /** Items the owner adds at review (sell price, optional cost). Never set by customers. */
+  extras?: Array<{ id: string; label: string; price: number; cost?: number }>;
+}
+
+// ---------------------------------------------------------------- layout
+
+export type PieceKind =
+  | "base" // door base
+  | "drawer-base"
+  | "sink-base"
+  | "corner-base"
+  | "dishwasher"
+  | "range"
+  | "fridge"
+  | "wall"
+  | "corner-wall"
+  | "hood"
+  | "tall" // pantry / oven tower
+  | "filler"
+  | "end-panel"
+  | "vanity"
+  | "closet-hang" // hanging section
+  | "closet-shelves"
+  | "closet-drawers"
+  | "panel" // wall paneling bay
+  | "bookcase"
+  | "bench"
+  | "desk"
+  | "bar-front";
+
+export interface Piece {
+  id: string;
+  kind: PieceKind;
+  /** Distance from the start of the run to the piece's left edge (facing the run). */
+  x: number;
+  width: number;
+  height: number;
+  depth: number;
+  /** Bottom of the piece above the floor. */
+  elevation: number;
+  doors: number;
+  drawers: number;
+  /** Shop label, e.g. "B24", "SB36", "DW24", "R30", "REF36", "W3036", "TP2496". */
+  label: string;
+  /** True for appliances (no cabinetry priced). */
+  appliance?: boolean;
+  /** Closet hanging sections: one long rod ("single") or two rods, one above the other ("double"). 2D and 3D draw what this says. */
+  hang?: "single" | "double";
+}
+
+export interface Run {
+  id: string;
+  /** Index in the area's runs. */
+  index: number;
+  /** Length of the run in inches. */
+  length: number;
+  /** Plan position of the run's start (back corner, at the wall), inches. */
+  origin: [number, number];
+  /** Direction along the run in plan degrees: 0 = +x (right), 90 = +y (down). Cabinets face to the run's right-hand side (into the room). */
+  angle: number;
+  pieces: Piece[];
+  /**
+   * Countertop span along the run, [from, to] in run inches, and its depth.
+   * Wall runs: the top runs from the wall out `depth`. Island runs (island: true):
+   * `depth` is the whole top; 1 in overhangs the cabinet side and the rest overhangs
+   * behind the run's origin line (the seating side).
+   */
+  counter?: { from: number; to: number; depth: number };
+  /** Exposed run ends that get a finished end panel. */
+  finishedEnds: Array<"start" | "end">;
+  /** Free-standing run (island / bar front): both faces visible. */
+  island?: boolean;
+  /** An island-like run attached at its start to a wall run (kitchen peninsula). */
+  peninsula?: boolean;
+  /** Sink centers along the run in run inches (vanity tops). Kitchens use the sink-base piece instead. */
+  sinks?: number[];
+}
+
+export interface NkbaCheck {
+  id: string;
+  ok: boolean;
+  /** Plain words for customers: "Sink has counter space on both sides". */
+  text: string;
+  /** When failed: why, in plain words. */
+  why?: string;
+  /** The measured number behind the check when there is one, in inches (the tightest walkway, for example). */
+  value?: number;
+}
+
+export interface AreaLayout {
+  areaId: string;
+  kind: AreaKind;
+  runs: Run[];
+  ceiling: number;
+  /** Plan bounding box of the area in inches (room or wall extents). */
+  bounds: { w: number; d: number };
+  checks: NkbaCheck[];
+  /** Sub-type that changes how the area looks: paneling style ("flat" | "shaker" | "fluted"), built-in type ("bookcase" | "media" | ...), closet type ("reach-in" | "walk-in"), vanity mount ("floating" | "standing"). */
+  variant?: string;
+}
+
+// ---------------------------------------------------------------- takeoff
+
+/**
+ * Line keys priced by the engine. Units:
+ * lf = linear feet, sf = square feet, ea = each, hr = hours.
+ */
+export type LineKey =
+  | "base-lf" // base cabinets (incl. drawer/sink/corner bases)
+  | "wall-lf" // wall cabinets, 36 in reference height (qty is height-weighted)
+  | "tall-lf" // tall units 84 to 96 in
+  | "island-back-sf" // finished back/sides of islands and bars
+  | "end-panel-ea" // finished end panels
+  | "vanity-lf"
+  | "vanity-float-ea" // wall-hung vanity mounting
+  | "closet-lf" // closet units, 84 in reference height (height-weighted)
+  | "closet-door-sf" // doors on closet units
+  | "panel-flat-sf"
+  | "panel-shaker-sf"
+  | "panel-fluted-sf"
+  | "builtin-lf" // bookcases, media walls, desks, mudroom (height-weighted, 90 in reference)
+  | "bench-lf"
+  | "counter-sf" // Raphael Stone countertop, fabricated and installed
+  | "sink-cutout-ea" // a sink cut into a stone top (kitchen, vanity, bar)
+  | "corner-ea" // corner base fittings: lazy susan or blind corner pull-out
+  | "hardware-ea" // knobs / pulls / push latches
+  | "delivery-ea"
+  | "design-hr";
+
+export interface Line {
+  /** Area this line belongs to; "project" for delivery and design. */
+  areaId: string;
+  key: LineKey;
+  qty: number;
+  /** Finish tier used for the fronts (see catalog.ts FinishTier). */
+  tier: string;
+  door: DoorStyle;
+  /** Hardware style for hardware-ea lines; counter id for counter-sf lines. */
+  option?: string;
+  /** Customer-facing words, e.g. "Base cabinets, 14 ft". */
+  label: string;
+}
+
+// ---------------------------------------------------------------- prices
+
+export interface PriceRange {
+  low: number;
+  high: number;
+  /** The computed sell price the range is built around. */
+  mid: number;
+}
+
+/** What customers see. Never contains costs. */
+export interface CustomerPrice {
+  areas: Array<{ areaId: string; name: string } & PriceRange>;
+  total: PriceRange;
+  /**
+   * Set when the job is too big or too custom for an instant range (large commercial sets,
+   * long bars, big paneling, very large totals). Screens then say "we price this one by hand"
+   * instead of showing numbers. reason is customer words.
+   */
+  handPriced?: { reason: string };
+}
+
+/** One row of the owner's cost report. */
+export interface CostLine extends Line {
+  material: number;
+  shopHrs: number;
+  installHrs: number;
+  labor: number;
+  /** Outsourced (stone fabrication and install). */
+  sub: number;
+  cost: number;
+  sell: number;
+}
+
+export interface CostReport {
+  lines: CostLine[];
+  totals: {
+    material: number;
+    shopHrs: number;
+    installHrs: number;
+    hours: number;
+    labor: number;
+    sub: number;
+    direct: number;
+    overhead: number;
+    contingency: number;
+    /** direct + overhead + contingency: the price with zero profit. */
+    floor: number;
+    profit: number;
+    sell: number;
+    /** profit / sell */
+    margin: number;
+  };
+  rates: { labor: number; overhead: number; contingency: number; profit: number };
+  customer: CustomerPrice;
+}
+
+// ---------------------------------------------------------------- plan reading
+
+export interface PlanPage {
+  index: number;
+  kind: "floor-plan" | "cabinet-plan" | "elevation" | "schedule" | "detail" | "cover" | "other";
+  title?: string;
+  scale?: string;
+  /** Does this page show millwork / cabinetry? */
+  millwork: boolean;
+  /** 0..1, how useful the page is for pricing the millwork (set by the plan reader's page finder). */
+  score?: number;
+  /** Short names of the rooms or millwork items seen on the page ("Kitchen", "Primary bath"). */
+  areas?: string[];
+}
+
+export interface PlanRead {
+  pages: PlanPage[];
+  areas: Area[];
+  /** Project-level notes (address, designer, finish schedule hints). */
+  notes: string[];
+  model: string;
+  /**
+   * How the read went, ready to copy into ProjectSpec.source: every uploaded page, the number of
+   * files, and "ai" (every useful page was read) or "partial" (some pages were skipped or failed).
+   * A read where nothing worked throws instead (PlanReadError, whose `source` says "failed").
+   * `skipped` (only when some were): how many pages were not read, skippedPages plus failedPages.
+   */
+  source?: { pages: number; files?: number; read: "ai" | "partial" | "failed"; skipped?: number };
+  /** Home or business (restaurant, bar, office, shop, hotel, lobby, amenity spaces, a developer's multi-unit set), ready to copy into ProjectSpec.projectType. */
+  projectType?: "home" | "business";
+  /** True when some useful pages were not read: see skippedPages and failedPages. */
+  partial?: boolean;
+  /** Pages (PlanPageImage.index, 0-based) that looked useful but were over the reading budget. */
+  skippedPages?: number[];
+  /** Pages (PlanPageImage.index, 0-based) the reader tried to sort or read but could not. */
+  failedPages?: number[];
+  /** Why failedPages failed: "busy" (reader quota used up), "limit" (too many reads from this visitor), "timeout", "failed". */
+  failedCode?: "busy" | "limit" | "timeout" | "failed";
+}

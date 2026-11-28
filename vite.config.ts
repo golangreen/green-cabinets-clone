@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { spawnSync } from "node:child_process";
 import { componentTagger } from "lovable-tagger";
+import { handleSwatch } from "./worker/index";
 
 // Runs the LocalBusiness JSON-LD validator at build start. Fails the build on errors.
 function validateJsonLdPlugin(): Plugin {
@@ -75,6 +76,30 @@ function earlyModuleLoadRecoveryPlugin(): Plugin {
   };
 }
 
+// Dev only: the same allow-listed /swatch image proxy the Worker serves in
+// production (worker/index.ts), so WebGL can texture supplier photos locally.
+function swatchDevProxyPlugin(): Plugin {
+  return {
+    name: "swatch-dev-proxy",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url || "/", "http://localhost");
+        if (url.pathname !== "/swatch") return next();
+        try {
+          const r = await handleSwatch(new Request(url.toString(), { method: req.method || "GET" }));
+          res.statusCode = r.status;
+          r.headers.forEach((v, k) => res.setHeader(k, v));
+          res.end(Buffer.from(await r.arrayBuffer()));
+        } catch {
+          res.statusCode = 502;
+          res.end("swatch proxy failed");
+        }
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, isSsrBuild }) => ({
   server: {
@@ -95,6 +120,7 @@ export default defineConfig(({ mode, isSsrBuild }) => ({
   },
   plugins: [
     earlyModuleLoadRecoveryPlugin(),
+    swatchDevProxyPlugin(),
     !isSsrBuild && validateJsonLdPlugin(),
     react(), 
     mode === "development" && componentTagger(),
@@ -107,6 +133,8 @@ export default defineConfig(({ mode, isSsrBuild }) => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      // Price my plans: pure TS shared with the edge functions (never rates.ts / engine.ts in the browser)
+      "@plans": path.resolve(__dirname, "./supabase/functions/_shared/plans"),
     },
   },
   esbuild: {
