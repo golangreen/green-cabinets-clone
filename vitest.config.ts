@@ -1,9 +1,28 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
+import fs from 'fs';
+
+const PLANS = path.resolve(__dirname, './supabase/functions/_shared/plans');
+const REAL_RATES = path.join(PLANS, 'rates.ts');
+
+/**
+ * The real pricing rates (rates.ts) are not in git. Without them (CI, a fresh clone) every
+ * import of rates.ts gets the example rates instead; the calibration tests skip themselves then.
+ */
+const ratesFallback = {
+  name: 'plans-rates-fallback',
+  enforce: 'pre' as const,
+  resolveId(source: string, importer?: string) {
+    if (!source.endsWith('rates.ts')) return null;
+    const file = source.startsWith('@plans/') ? path.join(PLANS, source.slice('@plans/'.length)) : importer ? path.resolve(path.dirname(importer), source) : null;
+    if (file !== REAL_RATES || fs.existsSync(REAL_RATES)) return null;
+    return path.join(PLANS, 'rates.example.ts');
+  },
+};
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [ratesFallback, react()],
   test: {
     globals: true,
     environment: 'jsdom',
