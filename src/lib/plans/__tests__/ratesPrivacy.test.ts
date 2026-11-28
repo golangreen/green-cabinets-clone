@@ -17,7 +17,7 @@ function numbers(r: Rates): Map<string, number> {
     if (typeof v === "number") out.set(at, v);
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k);
   };
-  walk({ doors: r.doors, hardware: r.hardware, recipes: r.recipes, paintHrsPerFrontSf: r.paintHrsPerFrontSf }, "");
+  walk({ doors: r.doors, hardware: r.hardware, recipes: r.recipes, paintPerFrontSf: r.paintPerFrontSf }, "");
   return out;
 }
 
@@ -31,9 +31,11 @@ describe("example rates", () => {
     expect(EXAMPLE.salt.length).toBeGreaterThanOrEqual(32);
   });
 
-  it.skipIf(same)("pick their own labor rate, margins and salt", () => {
+  it.skipIf(same)("pick their own install and design rates, margins and salt", () => {
     expect(EXAMPLE.salt).not.toBe(RATES.salt);
-    expect(EXAMPLE.labor).not.toBe(RATES.labor);
+    expect(EXAMPLE.install.perFt).not.toBe(RATES.install.perFt);
+    expect(EXAMPLE.install.minimum).not.toBe(RATES.install.minimum);
+    expect(EXAMPLE.designHour).not.toBe(RATES.designHour);
     expect(EXAMPLE.overhead).not.toBe(RATES.overhead);
     expect(EXAMPLE.contingency).not.toBe(RATES.contingency);
     expect(EXAMPLE.profit).not.toBe(RATES.profit);
@@ -43,14 +45,13 @@ describe("example rates", () => {
   it.skipIf(same)("are not a rescale of the real numbers", () => {
     const real = numbers(RATES);
     const ex = numbers(EXAMPLE);
-    // the old generator scaled every money field by one factor and every hour field by another:
+    // an old generator scaled every money field by one factor and every area field by another:
     // check each group on its own
-    const groups: Record<string, number[]> = { money: [], hours: [], area: [] };
+    const groups: Record<string, number[]> = { money: [], area: [] };
     for (const [at, v] of real) {
       const e = ex.get(at);
       if (!(v > 0) || !(typeof e === "number" && e > 0)) continue;
-      if (at === "recipes.design-hr.shopHrs") continue; // one hour of labor per hour in both
-      const group = /Hrs/.test(at) ? "hours" : /frontSf|paintSf/.test(at) ? "area" : "money";
+      const group = /frontSf|paintSf/.test(at) ? "area" : "money";
       groups[group].push(Math.log(e / v));
     }
     for (const [group, logs] of Object.entries(groups)) {

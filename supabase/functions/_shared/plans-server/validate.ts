@@ -29,6 +29,7 @@ const cabinetCode = z.object({
   depth: num(0, 60).optional(),
   qty: int(1, 100),
   label: text(120).optional(),
+  confidence: num(0, 1).optional(),
 });
 
 const kitchen = z.object({
@@ -39,6 +40,7 @@ const kitchen = z.object({
   ceiling: num(72, 240),
   tallUnits: int(0, 12),
   island: z.object({ length: num(0, 480), depth: num(0, 120), seats: z.boolean() }).optional(),
+  peninsula: z.object({ length: num(0, 480), depth: num(0, 120), seats: z.boolean() }).optional(),
   appliances: z.object({
     sink: z.boolean(),
     dishwasher: z.boolean(),
@@ -103,6 +105,8 @@ const area = z.object({
   confidence: num(0, 1).optional(),
   check: text(400).optional(),
   notes: text(2000).optional(),
+  // matching rooms (typical units); more than 2 are priced by hand
+  count: int(1, 999).optional(),
 });
 
 const extra = z.object({
@@ -117,6 +121,8 @@ const sourceSchema = z
     pages: z.number().int().min(0).max(5000).optional(),
     files: z.number().int().min(0).max(200).optional(),
     read: z.enum(["ai", "typed", "partial", "failed"]).optional(),
+    // pages the reader did not get to: any at all means the job is priced by hand
+    skipped: int(0, 5000).optional(),
   })
   .optional();
 
@@ -126,6 +132,10 @@ const specBase = z.object({
   areas: z.array(area).min(0).max(20),
   materials: materialsSchema,
   source: sourceSchema,
+  // business jobs are priced by hand
+  projectType: z.enum(["home", "business"]).optional(),
+  // installation by us; missing means yes
+  install: z.boolean().optional(),
 });
 
 /** Customers never set extras: they are dropped. */

@@ -189,7 +189,9 @@ export function receiptEmail(input: {
     callout(
       byHand
         ? `<strong>${esc(HAND_PRICED_WORDS)}</strong>`
-        : `<strong>Your final price comes within 1 business day, after we check your plans.</strong> It includes design, building, delivery and installation.`,
+        : `<strong>Your final price comes within 1 business day, after we check your plans.</strong> ${
+            input.spec.install === false ? "It includes design, building and delivery. Installation is not included." : "It includes design, building, delivery and installation."
+          }`,
     ),
     button(input.pageUrl, "See your design", true),
     p(`Questions or changes? Just reply to this email and we will help.`, 15),
@@ -271,10 +273,15 @@ export function ownerEmail(input: {
   const projectLines = perArea.get("project");
 
   const costRows: Array<[string, string, boolean?]> = [
-    ["Material", money(t.material)],
-    ["Labor hours", `${round1(t.shopHrs)} shop + ${round1(t.installHrs)} install = ${round1(t.hours)} h`],
-    [`Labor at ${money(report.rates.labor)}/h`, money(t.labor)],
-    [extrasList.length ? "Stone and extras (outsourced)" : "Stone (outsourced)", money(t.sub)],
+    ["Cabinets and parts, built", money(t.material)],
+    [
+      "Installation",
+      spec.install === false
+        ? "Left out: supply and delivery only"
+        : `${round1(t.installFt)} ft at ${money(report.rates.install.perFt)}/ft = ${money(t.install)}`,
+    ],
+    [`Design, ${round1(t.designHrs)} h at ${money(report.rates.designHour)}/h`, money(t.labor - t.install)],
+    [extrasList.length ? "Stone, delivery and extras (outsourced)" : "Stone and delivery (outsourced)", money(t.sub)],
     ["Direct cost", money(t.direct)],
     [`Overhead ${pct(report.rates.overhead)}`, money(t.overhead)],
     [`Contingency ${pct(report.rates.contingency)}`, money(t.contingency)],
@@ -330,7 +337,11 @@ export function ownerEmail(input: {
     h2("Plan files"),
     fileHtml,
     input.skipped?.length ? p(`Not attached (over the size limit for one design): ${input.skipped.map(esc).join(", ")}`, 14) : "",
-    button(input.reviewUrl, "Review and send final price"),
+    // one filled brass button (at the top); down here a plain link does the same
+    row(
+      `<p style="margin:0;text-align:center;font-family:${SANS};font-size:15px;line-height:24px;"><a href="${esc(input.reviewUrl)}" style="color:${C.text};text-decoration:underline;">Review and send final price</a></p>`,
+      "10px 28px 16px 28px",
+    ),
   ].join("\n");
 
   return {
@@ -363,6 +374,8 @@ export function finalEmail(input: {
   rows: Array<{ label: string; pct: number; amount: number; when: string }>;
   note?: string;
   pageUrl: string;
+  /** False when the customer chose supply and delivery only. */
+  install?: boolean;
 }): { subject: string; html: string } {
   const hi = `${greet(input.firstName)} we`;
   const sched: Array<[string, string, boolean?]> = input.rows.map((r) => [
@@ -376,8 +389,8 @@ export function finalEmail(input: {
     row(
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:18px 12px;background:${C.soft};border-radius:12px;">
         <div style="font-family:${SANS};font-size:14px;color:${C.muted};">Your price</div>
-        <div style="font-family:${SERIF};font-size:40px;line-height:48px;color:${C.text};">${money(input.price)}</div>
-        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">Design, building, delivery and installation</div>
+        <div style="font-family:'Times New Roman', Times, serif;font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;font-size:40px;line-height:48px;color:${C.text};">${money(input.price)}</div>
+        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">${input.install === false ? "Design, building and delivery" : "Design, building, delivery and installation"}</div>
       </td></tr></table>`,
       "12px 28px",
     ),

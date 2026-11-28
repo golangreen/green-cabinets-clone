@@ -63,12 +63,12 @@ const F = 1.288;
 export function fakeReport(spec: ProjectSpec = SPEC): CostReport & { extras: Array<{ id: string; label: string; price: number; cost: number }> } {
   const lines: CostLine[] = takeoff(spec).map((l) => {
     const [m, s, i, sub] = UNIT[l.key] || [20, 0.3, 0.1, 0];
-    const material = l.qty * m;
-    const shopHrs = l.qty * s;
-    const installHrs = l.qty * i;
-    const labor = (shopHrs + installHrs) * 65;
+    // example numbers only: the old example hours are folded into the built cost, like the real rates
+    const own = l.key === "install-lf" ? 40 : l.key === "design-hr" ? 65 : 0;
+    const material = own ? 0 : l.qty * (m + (s + i) * 65);
+    const labor = l.qty * own;
     const cost = material + labor + l.qty * sub;
-    return { ...l, material, shopHrs, installHrs, labor, sub: l.qty * sub, cost, sell: cost * F };
+    return { ...l, material, labor, sub: l.qty * sub, cost, sell: cost * F };
   });
   // Like the server: added items are in the totals (as outsourced cost) and listed in `extras`, not in lines.
   const extras = (spec.extras || []).map((x) => ({ id: x.id, label: x.label, price: x.price, cost: x.cost ?? x.price / F }));
@@ -93,10 +93,10 @@ export function fakeReport(spec: ProjectSpec = SPEC): CostReport & { extras: Arr
     lines,
     totals: {
       material,
-      shopHrs: sum("shopHrs"),
-      installHrs: sum("installHrs"),
-      hours: sum("shopHrs") + sum("installHrs"),
       labor,
+      installFt: lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + l.qty, 0),
+      install: lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + l.labor, 0),
+      designHrs: lines.filter((l) => l.key === "design-hr").reduce((s, l) => s + l.qty, 0),
       sub,
       direct,
       overhead,
@@ -106,7 +106,7 @@ export function fakeReport(spec: ProjectSpec = SPEC): CostReport & { extras: Arr
       sell,
       margin: profit / sell,
     },
-    rates: { labor: 65, overhead: 0.1, contingency: 0.05, profit: 0.12 },
+    rates: { install: { perFt: 40, minimum: 400 }, designHour: 65, overhead: 0.1, contingency: 0.05, profit: 0.12 },
     customer,
     extras,
   };

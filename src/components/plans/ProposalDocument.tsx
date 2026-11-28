@@ -41,14 +41,16 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
   const roomPrices = customerRoomPrices(price, extrasTotal, isFinal ? final!.price : null);
   const roomPrice = (areaId: string) => roomPrices.get(areaId) || "";
   const totalMid = midOf(price.total);
-  const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid);
+  const install = spec.install !== false;
+  const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid, install);
+  const notIncluded = install ? NOT_INCLUDED : ["Installation (delivery only)", ...NOT_INCLUDED];
   const anyCounter = spec.areas.some((a) => hasCounter(a.kind) && !["none", "own"].includes(resolveMaterials(spec, a).counter));
   const included = [
     "Design and drawings for your approval",
     "Your cabinets, built in the finish and door style you picked",
     "Hinges, drawer slides and the handles you picked",
     ...(anyCounter ? ["Stone countertops from Raphael Stone, cut and installed"] : []),
-    "Delivery and installation",
+    install ? "Delivery and installation" : "Delivery to your door",
   ];
   const heroes = spec.areas
     .map((a) => ({ name: a.name, hero: model.images[a.id]?.hero }))
@@ -266,7 +268,7 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
           <div className="pp-avoid">
             <h3 className="font-display text-[0.72rem] uppercase tracking-[0.2em] text-primary">Not included</h3>
             <ul className="mt-4 grid gap-2 font-display text-[0.95rem] text-muted-foreground print:text-[9pt]">
-              {NOT_INCLUDED.map((t) => (
+              {notIncluded.map((t) => (
                 <li key={t} className="flex gap-3">
                   <span aria-hidden="true" className="mt-[0.6em] h-px w-2 shrink-0 bg-muted-foreground" />
                   {t}
@@ -285,7 +287,7 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
           </ul>
         </div>
 
-        <NextSteps isFinal={isFinal} hand={hand} />
+        <NextSteps isFinal={isFinal} hand={hand} install={install} />
 
         {isFinal && (
           <div className="pp-avoid mt-14 hidden print:mt-6 print:block">
@@ -329,7 +331,9 @@ function PriceStatus({ model, isFinal }: { model: ProposalModel; isFinal: boolea
           <p className="pp-num mt-3 font-lux text-[clamp(3rem,7vw,4.4rem)] leading-none text-foreground print:text-[32pt]" data-testid="final-price">
             {money(final!.price)}
           </p>
-          <p className="mt-3 font-display text-[0.92rem] text-muted-foreground print:text-[8.5pt]">Design, building, delivery and installation.</p>
+          <p className="mt-3 font-display text-[0.92rem] text-muted-foreground print:text-[8.5pt]">
+            {model.spec.install === false ? "Design, building and delivery. Installation is not included." : "Design, building, delivery and installation."}
+          </p>
           {final!.note && (
             <blockquote className="mt-6 border-l-2 border-primary pl-4 font-lux text-[1.2rem] italic leading-snug text-foreground/90 print:text-[11pt]">
               <p className="whitespace-pre-line">{final!.note}</p>
@@ -368,17 +372,18 @@ function PriceStatus({ model, isFinal }: { model: ProposalModel; isFinal: boolea
   );
 }
 
-function NextSteps({ isFinal, hand }: { isFinal: boolean; hand: boolean }) {
+function NextSteps({ isFinal, hand, install = true }: { isFinal: boolean; hand: boolean; install?: boolean }) {
+  const build = install ? "we build and install your cabinets." : "we build and deliver your cabinets.";
   const steps = isFinal
     ? [
         ["Look it over", "Share this page with your family or your contractor. Save it as a PDF any time."],
         ["Book your measure", "Reply to the email or text us. We measure every wall and bring the samples."],
-        ["Approve and build", "You approve the final drawings, pay the deposit, and we build and install your cabinets."],
+        ["Approve and build", `You approve the final drawings, pay the deposit, and ${build}`],
       ]
     : [
         ["We check your plans", hand ? "We look over every size and send your price within 2 business days." : "We look over every size and send your final price within 1 business day."],
         ["Book your measure", "Reply to the email or text us to book a measure. We bring the samples."],
-        ["Approve and build", "You approve the final drawings, and we build and install your cabinets."],
+        ["Approve and build", `You approve the final drawings, and ${build}`],
       ];
   return (
     <div className="pp-avoid mt-14 rounded-2xl border border-border bg-card p-6 sm:p-10 print:mt-4 print:rounded-none print:border-0 print:border-t print:p-0 print:pt-3">

@@ -598,7 +598,9 @@ async function sendFinal(body: Record<string, unknown>) {
     return { ...(await reviewPayload(row)), emailed: true, duplicate: true };
   }
 
-  const rows = paymentSchedule(d.schedule, price);
+  const finalSpec = (row.draft_spec || row.spec || {}) as ProjectSpec;
+  const install = finalSpec.install !== false;
+  const rows = paymentSchedule(d.schedule, price, install);
   const sentAt = new Date().toISOString();
   const final = { price, schedule: d.schedule, rows, note, sentAt };
   // The owner's draft becomes what the customer sees, priced again now; the link gets a fresh 400 days.
@@ -615,6 +617,7 @@ async function sendFinal(body: Record<string, unknown>) {
     price,
     rows,
     note,
+    install,
     pageUrl: customerPageUrl(row.id, String(row.view_token || "")),
   });
   const r = await sendEmail({ to: [String(customer.email)], ...mail });

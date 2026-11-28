@@ -7,7 +7,7 @@
 import { AREA_WORDS } from "@plans/catalog.ts";
 import type { Area, AreaLayout, DoorStyle, Materials, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatIn, formatSize } from "./format";
-import { chainSegs, mergeSlivers, type Drawing } from "./plan";
+import { chainSegs, chainSizes, mergeSlivers, sizedPlainLabel, type Drawing } from "./plan";
 import {
   PALETTES,
   Sheet,
@@ -30,9 +30,9 @@ import {
   type TextSpec,
   type Theme,
 } from "./svg";
-import { APPLIANCE_WORDS, hardwareHex, materialNote, plainLabel, runLetter, runTitle, type LabelMode } from "./words";
+import { APPLIANCE_WORDS, hardwareHex, materialNote, runLetter, runTitle, type LabelMode } from "./words";
 import { counterSegments, type SinkCut } from "../render3d/counters";
-import { hangOf, rodHeights } from "../render3d/fronts";
+import { REVEAL, TOE_SET, doorColumns, hangOf, rodHeights, splitFronts } from "../render3d/fronts";
 
 export interface ElevationOptions {
   theme?: Theme;
@@ -59,7 +59,8 @@ function toeFor(layout: AreaLayout, p: Piece): number {
     case "closet-hang":
     case "closet-shelves":
     case "closet-drawers":
-      return 4;
+      // the 3D view's closet kick
+      return TOE_SET;
     case "panel":
     case "desk":
       return 0;
@@ -127,13 +128,18 @@ export function elevationDrawing(layout: AreaLayout, runIndex: number, opts: Ele
     sh.text({ x: left, y: ty + 21 * k, text: "Front view. Sizes in feet and inches.", size: 10 * k, fill: pal.ink2, anchor: "start" });
   }
   warnBand(sh, fitWarning(layout), left, avail, pal, k);
+  let noteY = sh.y1 + 12 * k;
   if (opts.materials) {
     const note = materialNote(layout, opts.materials, opts.area);
-    let y = sh.y1 + 12 * k;
     for (const l of wrapText(note, 11 * k, avail)) {
-      y += 15 * k;
-      sh.text({ x: left, y, text: l, size: 11 * k, fill: pal.ink, anchor: "start" });
+      noteY += 15 * k;
+      sh.text({ x: left, y: noteY, text: l, size: 11 * k, fill: pal.ink, anchor: "start" });
     }
+  }
+  // plain words shorten "Dishwasher" to "DW" where it does not fit: the drawing says so itself (on paper too)
+  if (opts.labels === "plain" && sh.texts.some((t) => t.text === "DW")) {
+    noteY += 15 * k;
+    sh.text({ x: left, y: noteY, text: "DW is the dishwasher.", size: 10 * k, fill: pal.ink2, anchor: "start" });
   }
   const areaName = opts.area?.name || AREA_WORDS[layout.kind]?.one || "Area";
   const { svg, height } = wrapSvg(sh, W, pal, { pad, title: `${areaName}, ${runTitle(layout, runIndex)}, front view`, defs, cx });
@@ -521,9 +527,19 @@ function drawElevation(
   function drawCloset(p: Piece, zb: number, zt: number) {
     const { x, width: w } = p;
     box(x, zb, w, zt - zb, `fill="${pal.splash}" stroke="${pal.ink}" stroke-width="${lw}"`);
+    // a drawer section's drawers sit exactly where the 3D view puts them, doors or not
+    const stack = p.kind === "closet-drawers" ? splitFronts(p, { toe: zb - p.elevation }).filter((f) => f.type === "drawer") : [];
+    for (const f of stack) {
+      const z = p.elevation + f.y - REVEAL / 2;
+      const dh = f.h + REVEAL;
+      front(x, z, w, dh);
+      pull(x + w / 2, z + dh - Math.min(dh / 2, 3), Math.min(w * 0.42, 10), false);
+    }
+    const top = stack.length ? p.elevation + Math.max(...stack.map((f) => f.y + f.h)) + REVEAL / 2 : zb;
     if (p.doors > 0) {
-      doors(p, x, w, zb, zt - zb, p.doors, 42);
-      labels.push({ p, zone: [x, zb + 6, w, 24], halo: fill });
+      // doors over what is left, as in the 3D view
+      doors(p, x, w, top, zt - top, doorColumns(w, p.doors), 42);
+      labels.push({ p, zone: [x, top + (stack.length ? 14 : 6), w, 24], halo: fill });
       return;
     }
     const shelf = (z: number) => box(x + 0.5, z - 0.75, w - 1, 0.75, `fill="${pal.ink2}" stroke="none"`);
@@ -555,13 +571,12 @@ function drawElevation(
       for (let i = 1; i < count; i++) shelf(zb + ((zt - zb) * i) / count);
       labels.push({ p, zone: [x, zb + (zt - zb) / count + 1, w, (zt - zb) / count - 2], halo: pal.splash, words: "Shelves" });
     } else {
-      const dz = 4 * 9;
-      drawers(x, w, zb, dz, 4);
-      const rest = zt - (zb + dz);
-      const count = Math.max(1, Math.round(rest / 12));
-      shelf(zb + dz + 0.75);
-      for (let i = 1; i < count; i++) shelf(zb + dz + (rest * i) / count);
-      labels.push({ p, zone: [x, zb + dz + 1, w, rest / count - 2], halo: pal.splash, words: "Drawers" });
+      // open shelves over the drawers, spaced as in the 3D view
+      shelf(top + 0.75);
+      const count = Math.max(2, Math.round((zt - top - 0.75) / 13));
+      const gap = (zt - 0.75 - top) / count;
+      for (let i = 1; i < count; i++) shelf(top + i * gap + 0.75);
+      labels.push({ p, zone: [x, top + 1.75, w, gap - 2.75], halo: pal.splash, words: "Drawers" });
     }
   }
 
@@ -663,13 +678,15 @@ function drawElevation(
 
   // ------------------------------------------------ labels
   const plain = opts.labels === "plain";
+  // plain words carry the size the dimension string shows (fillers merged in)
+  const sizes = chainSizes(floorPieces, upperPieces, L);
   for (const lb of labels) {
     const [zx, zz, zw, zh] = lb.zone;
     if (zw <= 0 || zh <= 0) continue;
     const bx: Box = { x0: X(zx), x1: X(zx + zw), y0: Y(zz + zh), y1: Y(zz) };
     if (plain) {
       // customer words: the closet sections' own words first, then the piece's words, first that fits
-      const words = [...(lb.words && lb.p.kind.startsWith("closet") ? [lb.words] : []), ...plainLabel(lb.p)];
+      const words = [...(lb.words && lb.p.kind.startsWith("closet") ? [lb.words] : []), ...sizedPlainLabel(lb.p, sizes)];
       for (const t of words) if (placeLines(sh, bx, [{ text: t, size: F.label, bold: true }], pal, lb.halo)) break;
       continue;
     }

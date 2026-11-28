@@ -250,15 +250,16 @@ describe("Review page", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Changes not sent yet" })).not.toBeInTheDocument());
   });
 
-  it("shows the hours so the parts add up, and one quantity per line", async () => {
+  it("shows installation in feet, no shop hours, and one quantity per line", async () => {
     const data = reviewView();
     review.mockResolvedValue(data as never);
     open();
     await screen.findByRole("heading", { level: 1, name: "Sarah Chen" });
     const t = data.pricing.totals;
-    const shop = Math.round(t.shopHrs);
-    const install = Math.round(t.installHrs);
-    expect(screen.getByText(`${shop + install} hours`).parentElement).toHaveTextContent(`${shop + install} hours in total: ${shop} building and ${install} installing.`);
+    const ft = `${Math.round(t.installFt)} ft`;
+    expect(t.installFt).toBeGreaterThan(0);
+    expect(screen.getByText(ft, { selector: "span" }).parentElement).toHaveTextContent(`${ft} of cabinets to install, base and wall counted once.`);
+    expect(screen.queryByText(/shop hrs|building and/i)).not.toBeInTheDocument();
     const table = screen.getByRole("heading", { name: "Cost report" }).closest("section")!;
     expect(within(table).queryByText(/\blf\b/)).not.toBeInTheDocument();
     expect(within(table).queryByText(/, about \d/)).not.toBeInTheDocument();

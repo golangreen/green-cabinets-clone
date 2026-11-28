@@ -18,6 +18,8 @@ export function Preview3D({ area, materials, className }: { area: Area; material
   const scene = useRef<PlanScene | null>(null);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
+  // until the first room is drawn the cover is solid: no empty floor showing through
+  const [drawn, setDrawn] = useState(false);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>("angle");
   const shown = useRef(0);
@@ -62,8 +64,13 @@ export function Preview3D({ area, materials, className }: { area: Area; material
         if (n !== shown.current) return;
         scene.current?.setView(view);
         setLoading(false);
+        setDrawn(true);
       })
-      .catch(() => n === shown.current && setLoading(false));
+      .catch(() => {
+        if (n !== shown.current) return;
+        setLoading(false);
+        setDrawn(true);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, area, materials.door, materials.finish, materials.counter, materials.hardware]);
 
@@ -103,7 +110,14 @@ export function Preview3D({ area, materials, className }: { area: Area; material
     <div className={cn("flex flex-col", className)}>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10 bg-[#E7E3DC]">
         <div ref={box} className="absolute inset-0" aria-hidden="true" />
-        {(loading || !ready) && !failed && <div className="plan-shimmer pointer-events-none absolute inset-0 !rounded-none bg-[#1c1a17]/60" aria-hidden="true" />}
+        {(loading || !ready) && !failed && (
+          // the color sits inline, so the shimmer class (which sets its own background) cannot thin it
+          <div
+            className="plan-shimmer pointer-events-none absolute inset-0 !rounded-none"
+            style={{ backgroundColor: drawn ? "rgba(28, 26, 23, 0.6)" : "#1c1a17" }}
+            aria-hidden="true"
+          />
+        )}
         <p className="sr-only" aria-live="polite">
           {failed ? "The 3D view could not start on this device." : loading ? "Loading your 3D view" : `3D view of the ${area.name.toLowerCase()}, ${view} view`}
         </p>

@@ -163,6 +163,11 @@ export interface ProjectSpec {
   source?: { pages?: number; files?: number; read?: "ai" | "typed" | "partial" | "failed"; skipped?: number };
   /** A home or a business (restaurant, shop, office). The plan reader and the screens set it; business jobs are priced by hand. */
   projectType?: "home" | "business";
+  /**
+   * Installation by Green Cabinets. Missing means yes. False: supply and delivery only
+   * (stone tops are still installed by the stone shop).
+   */
+  install?: boolean;
   /** Items the owner adds at review (sell price, optional cost). Never set by customers. */
   extras?: Array<{ id: string; label: string; price: number; cost?: number }>;
 }
@@ -290,7 +295,8 @@ export type LineKey =
   | "corner-ea" // corner base fittings: lazy susan or blind corner pull-out
   | "hardware-ea" // knobs / pulls / push latches
   | "delivery-ea"
-  | "design-hr";
+  | "design-hr"
+  | "install-lf"; // installation, per foot of cabinets (base and the wall cabinets over it count once)
 
 export interface Line {
   /** Area this line belongs to; "project" for delivery and design. */
@@ -325,15 +331,20 @@ export interface CustomerPrice {
    * instead of showing numbers. reason is customer words.
    */
   handPriced?: { reason: string };
+  /**
+   * Installation: whether this price includes it, and what it adds (whole dollars, the
+   * smallest install applied). `amount` is 0 for jobs with nothing to install.
+   */
+  install?: { included: boolean; amount: number };
 }
 
 /** One row of the owner's cost report. */
 export interface CostLine extends Line {
+  /** What the cabinets, panels, hardware and fittings cost us, built and finished. */
   material: number;
-  shopHrs: number;
-  installHrs: number;
+  /** Our people: installation and design time, $. */
   labor: number;
-  /** Outsourced (stone fabrication and install). */
+  /** Outsourced (stone fabrication and install, delivery). */
   sub: number;
   cost: number;
   sell: number;
@@ -343,10 +354,14 @@ export interface CostReport {
   lines: CostLine[];
   totals: {
     material: number;
-    shopHrs: number;
-    installHrs: number;
-    hours: number;
+    /** Installation and design time, $ (the installation minimum included). */
     labor: number;
+    /** Feet of cabinets installed (0 when the customer left installation out). */
+    installFt: number;
+    /** Installation cost, $, with the smallest install applied. */
+    install: number;
+    /** Design hours. */
+    designHrs: number;
     sub: number;
     direct: number;
     overhead: number;
@@ -358,7 +373,7 @@ export interface CostReport {
     /** profit / sell */
     margin: number;
   };
-  rates: { labor: number; overhead: number; contingency: number; profit: number };
+  rates: { install: { perFt: number; minimum: number }; designHour: number; overhead: number; contingency: number; profit: number };
   customer: CustomerPrice;
 }
 

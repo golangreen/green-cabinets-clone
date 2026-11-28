@@ -3,8 +3,9 @@ import { layoutArea } from "@plans/layout.ts";
 import { defaultKitchen } from "@plans/layout.ts";
 import type { Area, AreaLayout } from "@plans/types.ts";
 import { counterSegments } from "../../render3d/counters";
-import { fontScale, printedPt } from "../svg";
-import { plainInches, plainLabel } from "../words";
+import { REVEAL, TOE_SET, doorColumns, splitFronts } from "../../render3d/fronts";
+import { PALETTES, fontScale, printedPt } from "../svg";
+import { plainInches, plainLabel, runLetter } from "../words";
 import { LAB_CASES } from "../cases";
 import { elevationDrawing, elevationSvg, formatFtIn, materialNote, planDrawing, planSvg, runTitle, svgSize } from "../index";
 import type { TextBox } from "../svg";
@@ -134,6 +135,84 @@ describe("drawing details", () => {
   });
 });
 
+describe("closet drawer section matches the 3D view", () => {
+  /** The closet's drawer section alone on a run, so every front in the drawing is its own. */
+  function drawerSection(id: string) {
+    const c = LAB_CASES.find((x) => x.id === id)!;
+    const full = layoutArea(c.area);
+    const run = full.runs.find((r) => r.pieces.some((p) => p.kind === "closet-drawers"))!;
+    const p = { ...run.pieces.find((q) => q.kind === "closet-drawers")!, x: 0 };
+    const layout: AreaLayout = { ...full, runs: [{ ...run, index: 0, length: p.width, pieces: [p], finishedEnds: [] }] };
+    const doc = parse(elevationSvg(layout, 0, { width: 800, materials: c.materials, area: c.area }));
+    const pal = PALETTES.light;
+    const rects = Array.from(doc.getElementsByTagName("rect")).map((r) => ({
+      fill: r.getAttribute("fill"),
+      stroke: r.getAttribute("stroke"),
+      y: Number(r.getAttribute("y")),
+      h: Number(r.getAttribute("height")),
+    }));
+    // the section's box runs from the kick to the top: it sets the scale
+    const body = rects.find((r) => r.fill === pal.splash && r.stroke === pal.ink)!;
+    const sc = body.h / (p.height - TOE_SET);
+    const z = (y: number) => p.elevation + p.height - (y - body.y) / sc;
+    // fronts in inches, bottom to top (each drawn a hair inside its opening)
+    const fronts = rects
+      .filter((r) => r.fill === pal.fill && r.stroke === pal.ink)
+      .map((r) => ({ z0: z(r.y + r.h), z1: z(r.y) }))
+      .sort((a, b) => a.z0 - b.z0);
+    return { p, fronts };
+  }
+
+  for (const id of ["walkin", "reachin"]) {
+    it(`${id}: the same drawers as the 3D view, and doors only above them`, () => {
+      const { p, fronts } = drawerSection(id);
+      const want = splitFronts(p, { toe: TOE_SET }).filter((f) => f.type === "drawer");
+      expect(want).toHaveLength(4);
+      const doors = p.doors > 0 ? doorColumns(p.width, p.doors) : 0;
+      expect(fronts).toHaveLength(want.length + doors);
+      want.forEach((f, i) => {
+        expect(fronts[i].z0, `drawer ${i + 1} bottom`).toBeCloseTo(p.elevation + f.y - REVEAL / 2, 0);
+        expect(fronts[i].z1, `drawer ${i + 1} top`).toBeCloseTo(p.elevation + f.y + f.h + REVEAL / 2, 0);
+      });
+      const top = p.elevation + Math.max(...want.map((f) => f.y + f.h)) + REVEAL / 2;
+      for (const d of fronts.slice(want.length)) {
+        // a door starts over the drawers and runs to the top: never down over them
+        expect(d.z0).toBeGreaterThanOrEqual(top - 0.5);
+        expect(d.z1).toBeCloseTo(p.elevation + p.height, 0);
+      }
+    });
+  }
+
+  it("the reach-in closet has doors, the walk-in does not", () => {
+    expect(drawerSection("reachin").p.doors).toBeGreaterThan(0);
+    expect(drawerSection("walkin").p.doors).toBe(0);
+  });
+});
+
+describe("view letters on narrow plans", () => {
+  // the legend's code key may print a lone "B", so these plans are drawn without it (the legend never moves a letter)
+  const letters = (d: ReturnType<typeof planDrawing>, layout: AreaLayout) => layout.runs.map((_, i) => d.texts.filter((t) => t.text === runLetter(i)).length);
+
+  it("an L kitchen on a 290 px phone card still shows A, B and C", () => {
+    const c = LAB_CASES[0];
+    const layout = layoutArea(c.area);
+    for (const labels of ["shop", "plain"] as const) expect(letters(planDrawing(layout, { width: 290, area: c.area, labels, legend: false }), layout)).toEqual([1, 1, 1]);
+  });
+
+  it("every run with a front view gets its letter at every narrow width, without covering a label", () => {
+    for (const c of LAB_CASES) {
+      const layout = layoutArea(c.area);
+      for (const W of [280, 290, 300, 320, 354, 390]) {
+        for (const labels of ["shop", "plain"] as const) {
+          const d = planDrawing(layout, { width: W, area: c.area, labels, legend: false });
+          expect(letters(d, layout), `${c.id} ${labels} at ${W}`).toEqual(layout.runs.map(() => 1));
+          noOverlaps(d.texts);
+        }
+      }
+    }
+  });
+});
+
 /** Every text box of an SVG string, after its group transform (translate, optional scale). */
 function placedTexts(svg: string, texts: TextBox[]): TextBox[] {
   const m = svg.match(/<g transform="translate\(([-\d.]+) ([-\d.]+)\)(?: scale\(([\d.]+)\))?"/);
@@ -178,6 +257,7 @@ describe("print and phone sizes", () => {
 });
 
 describe("plain words for customers", () => {
+  const kitchenL = layoutArea(LAB_CASES[0].area);
   const SHOP = /^(B|SB|DB|BC|BBC|LS|W|WBC|TP|V|F|REF|DW|R|HOOD|CL[HSD])\d/;
   it("plain drawings carry words, no shop codes and no code key", () => {
     for (const c of LAB_CASES) {
@@ -195,6 +275,31 @@ describe("plain words for customers", () => {
     const words = allText(parse(planSvg(k, { area: LAB_CASES[0].area, labels: "plain" })));
     expect(words).toContain("Sink");
     expect(words.some((t) => t.startsWith("Drawers") || t.startsWith("Cabinet"))).toBe(true);
+  });
+
+  it("a drawing that shortens Dishwasher to DW carries its own key (paper has no caption)", () => {
+    let seen = 0;
+    for (const c of LAB_CASES) {
+      const layout = layoutArea(c.area);
+      for (const width of [290, 390, 620, 800]) {
+        const plan = allText(parse(planSvg(layout, { width, area: c.area, labels: "plain" })));
+        if (plan.includes("DW")) {
+          seen++;
+          expect(plan, `${c.id} plan at ${width}`).toContain("dishwasher");
+          expect(plan.join(" ")).not.toContain("Numbers in a code");
+        }
+        layout.runs.forEach((_, i) => {
+          const t = allText(parse(elevationSvg(layout, i, { width, materials: c.materials, area: c.area, labels: "plain" })));
+          if (t.includes("DW")) {
+            seen++;
+            expect(t, `${c.id} wall ${i} at ${width}`).toContain("DW is the dishwasher.");
+          }
+        });
+      }
+    }
+    // the L kitchen on a phone card is one that shortens it
+    expect(allText(parse(planSvg(kitchenL, { width: 290, area: LAB_CASES[0].area, labels: "plain" })))).toContain("DW");
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("words read like the owner asked", () => {

@@ -19,6 +19,8 @@ export interface SellTable {
   rangeHigh: number;
   /** Smallest job we take, in dollars. */
   minimum: number;
+  /** Smallest install, in dollars (sell). Missing in tables made before installation was its own line. */
+  installMinimum?: number;
 }
 
 /** Lines whose price depends on the finish tier and the door style. */
@@ -39,7 +41,7 @@ export const TIER_KEYS: LineKey[] = ["panel-flat-sf", "panel-shaker-sf", "panel-
 /** Lines priced by their option only (hardware style; counters are all "stone"). */
 export const OPTION_KEYS: LineKey[] = ["hardware-ea", "counter-sf"];
 /** Lines with one price whatever the materials. */
-export const FLAT_KEYS: LineKey[] = ["vanity-float-ea", "sink-cutout-ea", "corner-ea", "delivery-ea", "design-hr"];
+export const FLAT_KEYS: LineKey[] = ["vanity-float-ea", "sink-cutout-ea", "corner-ea", "delivery-ea", "design-hr", "install-lf"];
 
 /**
  * The sell-table key for a line. Parts a line's price does not depend on are
@@ -91,24 +93,56 @@ export function spreadCents(total: number, weights: number[]): number[] {
 
 /** The pieces of a customer price in whole cents (shared with the server's cost report). */
 export function priceCents(spec: ProjectSpec, table: SellTable) {
-  const { lines, layouts } = takeoffDetail(spec);
+  // one takeoff with installation, so the price can say what installation adds either way
+  const detail = takeoffDetail({ ...spec, install: true });
+  const included = spec.install !== false;
+  const layouts = detail.layouts;
+  const lines = included ? detail.lines : detail.lines.filter((l) => l.key !== "install-lf");
   const areas = (spec.areas || []).filter(Boolean);
   const areaCents = areas.map(() => 0);
   const index = new Map(areas.map((a, i) => [a.id, i]));
   let projectCents = 0;
+  let installCents = 0;
   for (const l of lines) {
     const c = lineSellCents(l, table);
+    if (l.key === "install-lf") installCents += c;
     const i = index.get(l.areaId);
     if (i === undefined) projectCents += c;
     else areaCents[i] += c;
   }
+  // installation priced whether or not it is chosen, with the smallest install applied
+  const installRaw = included ? installCents : detail.lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + lineSellCents(l, table), 0);
+  const installTopUp = installRaw > 0 ? Math.max(0, toCents(table.installMinimum || 0) - installRaw) : 0;
+  const installMinimumAdded = included ? installTopUp : 0;
+  // a short install is topped up to the smallest one (whole-project money, spread over the rooms)
+  projectCents += installMinimumAdded;
+  installCents += installMinimumAdded;
   const extrasCents = (spec.extras || []).reduce((s, e) => s + toCents(Number(e.price) || 0), 0);
   const subtotal = areaCents.reduce((s, c) => s + c, 0) + projectCents + extrasCents;
   const minimumCents = toCents(table.minimum || 0);
-  const raised = subtotal > 0 ? Math.max(subtotal, minimumCents) : subtotal;
+  const raise = (v: number) => (v > 0 ? Math.max(v, minimumCents) : v);
   // whole dollars: the price never carries exact cents that say how it was built
-  const total = Math.round(raised / 100) * 100;
-  return { lines, layouts, areas, areaCents, projectCents, extrasCents, subtotal, minimumAdded: raised - subtotal, rounding: total - raised, total };
+  const whole = (v: number) => Math.round(v / 100) * 100;
+  const raised = raise(subtotal);
+  const total = whole(raised);
+  // the total with and without installation, for the customer's choice
+  const without = subtotal - installCents;
+  const installAdds = whole(raise(without + installRaw + installTopUp)) - whole(raise(without));
+  return {
+    lines,
+    layouts,
+    areas,
+    areaCents,
+    projectCents,
+    extrasCents,
+    installCents,
+    installMinimumAdded,
+    installAdds,
+    subtotal,
+    minimumAdded: raised - subtotal,
+    rounding: total - raised,
+    total,
+  };
 }
 
 /** Jobs bigger than this (mid price, $) are priced by hand. */
@@ -230,6 +264,8 @@ export function customerPrice(spec: ProjectSpec, table: SellTable): CustomerPric
       return total > 0 ? { ...t, low: Math.max(t.low, table.minimum || 0), high: Math.max(t.high, table.minimum || 0) } : t;
     })(),
   };
+  // what installation adds, so the customer can choose
+  out.install = { included: spec.install !== false, amount: Math.max(0, Math.round(p.installAdds / 100)) };
   // still computed (the owner sees the numbers); screens show "we price this one by hand" instead
   const reason = handPricedReason(spec, p.lines, total, p.layouts);
   if (reason) out.handPriced = { reason };
@@ -242,19 +278,21 @@ export type PayerRole = "homeowner" | "designer" | "contractor";
  * When the customer pays. `pct` is a whole percent; amounts are whole dollars
  * and the last row takes the rounding.
  */
-export function paymentSchedule(role: PayerRole, total: number): Array<{ label: string; pct: number; amount: number; when: string }> {
+export function paymentSchedule(role: PayerRole, total: number, install = true): Array<{ label: string; pct: number; amount: number; when: string }> {
   const rows =
     role === "contractor"
       ? [
           { label: "Deposit", pct: 35, when: "To start, net 30" },
           { label: "Progress", pct: 30, when: "When your cabinets are halfway built, net 30" },
-          { label: "Delivery and install", pct: 30, when: "At delivery and install, net 30" },
+          install
+            ? { label: "Delivery and install", pct: 30, when: "At delivery and install, net 30" }
+            : { label: "Delivery", pct: 30, when: "At delivery, net 30" },
           { label: "Retainage", pct: 5, when: "When the job is complete, net 30" },
         ]
       : [
           { label: "Deposit", pct: 50, when: "To start" },
           { label: "Delivery", pct: 40, when: "When your cabinets are delivered" },
-          { label: "Final", pct: 10, when: "When the install is done" },
+          { label: "Final", pct: 10, when: install ? "When the install is done" : "When every piece is delivered and checked" },
         ];
   const whole = Math.round(Math.max(0, total || 0));
   let used = 0;

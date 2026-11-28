@@ -308,21 +308,11 @@ export function lineName(label: string): string {
   return t || label;
 }
 
-/**
- * Shop and install hours as the owner reads them: whole hours, and the total is the sum of the
- * shown parts (81 + 56 = 137), never a separately rounded 138.
- */
-export function hoursSplit(shopHrs: number, installHrs: number): { shop: number; install: number; total: number } {
-  const shop = Math.round(Number.isFinite(shopHrs) ? shopHrs : 0);
-  const install = Math.round(Number.isFinite(installHrs) ? installHrs : 0);
-  return { shop, install, total: shop + install };
-}
-
 export interface LineGroup {
   areaId: string;
   name: string;
   lines: CostLine[];
-  totals: Pick<CostLine, "material" | "shopHrs" | "installHrs" | "labor" | "sub" | "cost" | "sell">;
+  totals: Pick<CostLine, "material" | "labor" | "sub" | "cost" | "sell">;
 }
 
 /** Cost lines grouped by room, in the spec's room order, then the whole-project lines. */
@@ -347,7 +337,7 @@ export function groupLines(lines: CostLine[], spec: ProjectSpec): LineGroup[] {
       areaId: id,
       name: names.get(id) || (id === "project" ? "Whole project" : id === "extras" ? "Added items" : "Other"),
       lines: ls,
-      totals: { material: sum("material"), shopHrs: sum("shopHrs"), installHrs: sum("installHrs"), labor: sum("labor"), sub: sum("sub"), cost: sum("cost"), sell: sum("sell") },
+      totals: { material: sum("material"), labor: sum("labor"), sub: sum("sub"), cost: sum("cost"), sell: sum("sell") },
     };
   });
 }

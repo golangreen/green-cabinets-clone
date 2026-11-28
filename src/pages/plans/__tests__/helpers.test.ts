@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Area, ProjectSpec } from "@plans/types.ts";
-import { customerRoomPrices, hoursSplit, lineName, lineQty, pictureFor, roomImages, stoneName } from "@/components/plans/ProposalFormat";
+import { customerRoomPrices, lineName, lineQty, pictureFor, roomImages, stoneName } from "@/components/plans/ProposalFormat";
 import { isExpiredLink, tokenFromUrl } from "@/components/plans/ProposalToken";
 import { cropRect, markedPageFor, pageHeight, planCropFor } from "@/components/plans/ReviewPlanCrop";
 import { PRINT_DRAWING_WIDTH, PRINT_IN_PER_UNIT, PRINT_MAX_HEIGHT_IN, fitPrintWidth } from "@/components/plans/ProposalDrawings";
@@ -111,10 +111,6 @@ describe("customer words", () => {
     expect(lineQty(54.69, "counter-sf")).toBe("55 sq ft");
     expect(lineQty(6, "design-hr")).toBe("6 hrs");
     expect(lineQty(36, "hardware-ea")).toBe("36");
-  });
-
-  it("adds the hours up the way they are shown", () => {
-    expect(hoursSplit(81.32, 56.23)).toEqual({ shop: 81, install: 56, total: 137 });
   });
 
   it("words the Send button by what changed since the last send", () => {

@@ -1,7 +1,8 @@
 // Price my plans: quantities for every area (no money in here).
 //
 // Pure TypeScript (browser and Deno). Sizes come in inches; lines come out in
-// feet, sq ft, each and hours. The same lines feed the customer's price (via
+// feet, sq ft, each and hours. Installation (yes unless ProjectSpec.install is false) is
+// one line per area: the feet of wall its cabinets cover. The same lines feed the customer's price (via
 // the sell table) and the owner's cost report (via rates.ts on the server).
 
 import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials, Piece, ProjectSpec, Run } from "./types.ts";
@@ -72,6 +73,10 @@ interface Ctx {
   lines: Line[];
   /** Copies of the area: every quantity is multiplied by it and the label says "x 8". */
   count: number;
+  /** Installation by us (ProjectSpec.install, yes unless false). */
+  install: boolean;
+  /** Inches of cabinets to install when the lines come from a cabinet list instead of the layout. */
+  installIn?: number;
 }
 
 function push(c: Ctx, key: LineKey, qty: number, label: string, option?: string, tier?: string) {
@@ -82,6 +87,42 @@ function push(c: Ctx, key: LineKey, qty: number, label: string, option?: string,
   const line: Line = { areaId: c.area.id, key, qty: q, tier: tier ?? c.tier, door: c.door, label: words };
   if (option !== undefined) line.option = option;
   c.lines.push(line);
+}
+
+/** Pieces an installer sets: everything but appliances, hoods and the panels the layout adds on run ends. */
+function installs(p: Piece) {
+  return !p.appliance && p.kind !== "hood" && p.kind !== "end-panel";
+}
+
+/** Inches of wall a run's cabinets cover: a base and the wall cabinet over it count once. */
+function coveredInches(run: Run): number {
+  const spans = run.pieces
+    .filter(installs)
+    .map((p) => [Math.max(0, p.x), Math.max(0, p.x + p.width)] as [number, number])
+    .filter(([a, b]) => b > a)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let from = 0;
+  let to = -1;
+  for (const [a, b] of spans) {
+    if (a > to) {
+      if (to >= 0) total += to - from;
+      from = a;
+      to = b;
+    } else to = Math.max(to, b);
+  }
+  if (to >= 0) total += to - from;
+  return total;
+}
+
+/** Inches of cabinets to install in an area: every run's covered wall, islands and peninsulas included. */
+export function installInches(layout: AreaLayout): number {
+  return layout.runs.reduce((s, r) => s + coveredInches(r), 0);
+}
+
+function installLine(c: Ctx, inches: number) {
+  if (!c.install || !(inches > 0)) return;
+  push(c, "install-lf", inches / 12, `Installation, ${feetWords(inches)}`);
 }
 
 function hardwareLine(c: Ctx, count: number) {
@@ -376,6 +417,8 @@ function kitchenLines(c: Ctx, layout: AreaLayout) {
   if (codes && codes.length) {
     const r = fromCodes(codes, k?.upperHeight || 36);
     ({ base, wall, wallReal, tall, tallReal, hardware, corners } = r);
+    // a cabinet list has no positions: base and wall cabinets share the wall, tall units stand alone
+    c.installIn = tallReal + Math.max(base, wallReal);
     // a code list that misses the sink cabinet still has the sink the layout placed
     sinks = Math.max(r.sinks, sinks);
   }
@@ -527,10 +570,10 @@ export function designHours(areas: Area[]): number {
 }
 
 /** The lines of one area from its layout (takeoff() lays the area out first). */
-export function areaLines(spec: Pick<ProjectSpec, "materials">, area: Area, layout: AreaLayout = layoutArea(area)): Line[] {
+export function areaLines(spec: Pick<ProjectSpec, "materials" | "install">, area: Area, layout: AreaLayout = layoutArea(area)): Line[] {
   const lines: Line[] = [];
   const m = resolveMaterials(spec, area);
-  const c: Ctx = { area, m, tier: tierOf(m.finish), door: m.door, lines, count: areaCount(area) };
+  const c: Ctx = { area, m, tier: tierOf(m.finish), door: m.door, lines, count: areaCount(area), install: spec.install !== false };
   switch (area.kind) {
     case "kitchen":
       kitchenLines(c, layout);
@@ -551,6 +594,7 @@ export function areaLines(spec: Pick<ProjectSpec, "materials">, area: Area, layo
       barLines(c, layout);
       break;
   }
+  installLine(c, c.installIn ?? installInches(layout));
   return lines;
 }
 
@@ -567,7 +611,7 @@ export function takeoffDetail(spec: ProjectSpec): { lines: Line[]; layouts: Area
 
   if (areas.length) {
     const m = resolveMaterials(spec, { kind: "kitchen" });
-    const c: Ctx = { area: { id: "project", kind: "kitchen", name: "Project" }, m, tier: tierOf(m.finish), door: m.door, lines, count: 1 };
+    const c: Ctx = { area: { id: "project", kind: "kitchen", name: "Project" }, m, tier: tierOf(m.finish), door: m.door, lines, count: 1, install: false };
     const feet = lines.filter((l) => CABINET_FEET.includes(l.key)).reduce((s, l) => s + l.qty, 0);
     // A small load (a vanity, a short closet) shares a van: half a trip.
     const trips = feet <= 12 ? 0.5 : 1 + (feet > 40 ? Math.floor((feet - 40) / 40) : 0);

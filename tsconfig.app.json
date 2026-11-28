@@ -31,5 +31,8 @@
   },
   "include": [
     "src"
+  ],
+  "exclude": [
+    "src/lib/plans/__tests__/validate.test.ts"
   ]
 }

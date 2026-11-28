@@ -366,6 +366,22 @@ export default function Review() {
   const canSend = canSendFinal(finalNumber, { dirty, updating, updateError, busy });
   const below = model ? finalNumber > 0 && finalNumber < model.pricing.totals.floor : false;
 
+  // The price panel stays in view on wide screens. When it is taller than the window it scrolls
+  // with the page until its foot (Won, Lost) shows, then stays: nothing is ever cut off.
+  const priceAside = useRef<HTMLElement>(null);
+  const [asideH, setAsideH] = useState(0);
+  const panelReady = Boolean(ready);
+  useEffect(() => {
+    const el = priceAside.current;
+    if (!el) return;
+    const measure = () => setAsideH(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [panelReady]);
+
   return (
     <div className="pp-doc min-h-screen bg-background text-foreground">
       <Seo title="Owner review | Green Cabinets" noindex />
@@ -412,7 +428,9 @@ export default function Review() {
 
             <aside
               id="final-price"
-              className="min-w-0 scroll-mt-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start lg:sticky lg:top-[5.5rem] lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:overscroll-contain print:hidden"
+              ref={priceAside}
+              className="min-w-0 scroll-mt-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start lg:sticky print:hidden"
+              style={{ top: `min(5.5rem, calc(100vh - ${asideH}px - 1rem))` }}
               aria-label="Final price"
             >
               <ReviewPriceBox

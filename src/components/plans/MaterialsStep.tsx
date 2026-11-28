@@ -6,7 +6,7 @@ import type { Area, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
-import { CounterPicker, DoorPicker, FinishPicker, HandlePicker } from "./MaterialPickers";
+import { CounterPicker, DoorPicker, FinishPicker, HandlePicker, InstallPicker } from "./MaterialPickers";
 import { Preview3D } from "./Preview3D";
 import { PriceLine } from "./PriceLine";
 import { usePrice } from "./price";
@@ -51,6 +51,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
   const setActive = usePlanFlow((s) => s.setActiveArea);
   const setMaterials = usePlanFlow((s) => s.setMaterials);
   const setAreaMaterials = usePlanFlow((s) => s.setAreaMaterials);
+  const setInstall = usePlanFlow((s) => s.setInstall);
   const goTo = usePlanFlow((s) => s.goTo);
   const { price, failed, retry } = usePrice(spec);
   const scopeId = useId();
@@ -162,6 +163,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
           <FinishPicker value={editing.finish} onChange={(finish) => set({ finish })} />
           {counterRooms.length > 0 && <CounterPicker value={editing.counter} onChange={(counter) => set({ counter })} note={counterNote} />}
           {handleRooms.length > 0 && <HandlePicker value={editing.hardware} onChange={(hardware) => set({ hardware })} />}
+          <InstallPicker value={spec.install !== false} onChange={setInstall} adds={price && !price.handPriced ? price.install?.amount : undefined} />
         </div>
       </div>
 

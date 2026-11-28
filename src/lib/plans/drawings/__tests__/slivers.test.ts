@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultKitchen, layoutArea } from "@plans/layout.ts";
-import type { AreaLayout } from "@plans/types.ts";
-import { mergeSlivers } from "../plan";
+import type { AreaLayout, Piece } from "@plans/types.ts";
+import { LAB_CASES } from "../cases";
+import { chainSizes, mergeSlivers, sizedPlainLabel } from "../plan";
 import { fitWarning } from "../svg";
 import { elevationSvg, planSvg } from "../index";
 import { hangOf, rodHeights } from "../../render3d/fronts";
@@ -37,6 +38,36 @@ describe("mergeSlivers", () => {
       const svg = elevationSvg(l, i, { width: 800 });
       // sizes under 3 in would print as 3/4", 1 1/2", 1 3/4" ...
       expect(svg).not.toMatch(/>(?:\d \d\/\d|\d\/\d)"</);
+    }
+  });
+});
+
+describe("plain labels say the size their dimension shows", () => {
+  const piece = (kind: Piece["kind"], x: number, width: number, label: string): Piece => ({ id: label, kind, x, width, height: 34.5, depth: 24, elevation: 0, doors: 1, drawers: 0, label });
+
+  it("a cabinet that took in a filler reads the merged size", () => {
+    const b12 = piece("base", 0, 12, "B12");
+    const f = piece("filler", 12, 2.25, "F2");
+    const b30 = piece("base", 14.25, 30, "B30");
+    const sizes = chainSizes([b12, f, b30], [], 44.25);
+    expect(mergeSlivers([{ a: 0, b: 12 }, { a: 12, b: 14.25 }, { a: 14.25, b: 44.25 }])[0]).toEqual({ a: 0, b: 14.25 });
+    expect(sizes.get(b12)).toBe(14.25);
+    expect(sizes.has(b30)).toBe(false);
+    expect(sizedPlainLabel(b12, sizes)[0]).toBe("Cabinet 14 1/4 in");
+    expect(sizedPlainLabel(b30, sizes)[0]).toBe("Cabinet 30 in");
+  });
+
+  it("every sized word on a customer front view has the same size on its dimension string", () => {
+    const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
+    for (const c of LAB_CASES) {
+      const l = layoutArea(c.area);
+      l.runs.forEach((_, i) => {
+        const t = texts(elevationSvg(l, i, { width: 800, area: c.area, materials: c.materials, labels: "plain" }));
+        for (const word of t) {
+          const m = word.match(/(?:^| )(\d+(?: \d\/\d)?) in$/);
+          if (m) expect(t, `${c.id} wall ${i}: "${word}"`).toContain(`${m[1]}"`);
+        }
+      });
     }
   });
 });

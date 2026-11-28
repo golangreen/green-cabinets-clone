@@ -24,9 +24,9 @@ const FORBIDDEN = [
   { label: "Andy phone (formatted 917-693-3767)", needle: "917-693-3767" },
   // Price my plans: the private pricing model (supabase/functions/_shared/plans/rates.ts)
   // must never reach the browser bundle. These field names only exist in the rates file.
-  { label: "pricing rates (paintHrsPerFrontSf)", needle: "paintHrsPerFrontSf" },
-  { label: "pricing rates (materialPerSf)", needle: "materialPerSf" },
-  { label: "pricing rates (shopHrsPerSf)", needle: "shopHrsPerSf" },
+  { label: "pricing rates (paintPerFrontSf)", needle: "paintPerFrontSf" },
+  { label: "pricing rates (old paintHrsPerFrontSf)", needle: "paintHrsPerFrontSf" },
+  { label: "pricing rates (old shopHrsPerSf)", needle: "shopHrsPerSf" },
 ];
 
 // The real rates file is only on the owner's Mac; when it is here, its private salt and

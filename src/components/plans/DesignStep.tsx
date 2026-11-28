@@ -10,9 +10,9 @@ import { usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
 import { paymentSchedule } from "@plans/sell.ts";
 import { elevationSvg, planSvg, runTitle, type ElevationOptions, type PlanOptions } from "@/lib/plans/drawings";
-import { CUSTOMER_LABELS, hasShortWords } from "./AreaDrawing";
+import { CUSTOMER_LABELS } from "./AreaDrawing";
 import { useRoomShots } from "./captures";
-import { DOOR_WORDS, HARDWARE_WORDS, INCLUDED, NOT_INCLUDED, customerChecks, formatMoney, formatRange } from "./describe";
+import { DOOR_WORDS, HARDWARE_WORDS, INCLUDED, NOT_INCLUDED, customerChecks, formatMoney, formatRange, includedFor } from "./describe";
 import { DrawingViewer } from "./DrawingViewer";
 import { DoorDrawing, HandleDrawing, SwatchImage } from "./MaterialPickers";
 import { HARDWARE_STYLES } from "@plans/catalog.ts";
@@ -229,7 +229,8 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
     <div className="mt-6">
       <h4 className="px-5 font-display text-[0.74rem] uppercase tracking-[0.18em] text-stone sm:px-7">Drawings</h4>
       <p className="mt-1 px-5 font-display text-[0.85rem] text-stone sm:px-7">
-        Tap a drawing to see it bigger.{svgs.some((d) => hasShortWords(d.svg)) ? " DW is the dishwasher." : ""}
+        {/* a drawing that shortens "Dishwasher" to "DW" carries its own key */}
+        Tap a drawing to see it bigger.
       </p>
       <ul ref={listRef} className="mt-3 grid grid-cols-1 items-start gap-3 px-5 sm:grid-cols-2 sm:px-7 lg:grid-cols-3" aria-label={`Drawings of the ${name.toLowerCase()}`}>
         {svgs.map((d) => (
@@ -244,7 +245,8 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
                 } catch {
                   /* keep the small one */
                 }
-                setBig({ label: `${name}, ${d.label.toLowerCase()}`, svg });
+                // "Kitchen, from above", "Closet, wall A": only the first letter drops, the wall letter stays
+                setBig({ label: `${name}, ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)}`, svg });
               }}
               className="plan-press group block w-full rounded-2xl border border-white/10 bg-[#141311] p-3 text-left hover:border-white/30"
               aria-label={`${d.label}: see it bigger`}
@@ -301,7 +303,9 @@ function Guidance({ checks }: { checks: Array<{ id: string; ok: boolean; text: s
 
 function TotalBlock({ price, failed, retry, role }: { price: CustomerPrice | null; failed: boolean; retry: () => void; role: "homeowner" | "designer" | "contractor" }) {
   const hand = price?.handPriced;
-  const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0) : []), [price, role]);
+  const install = price?.install?.included !== false;
+  const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, install) : []), [price, role, install]);
+  const lists = includedFor(install);
   return (
     <section aria-labelledby="design-total" className="mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
       <h3 id="design-total" className="lux-eyebrow">
@@ -329,7 +333,7 @@ function TotalBlock({ price, failed, retry, role }: { price: CustomerPrice | nul
         <div>
           <h4 className="font-display text-[0.95rem] font-medium text-ivory">Included</h4>
           <ul className="mt-3 space-y-2">
-            {INCLUDED.map((t) => (
+            {lists.included.map((t) => (
               <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/85">
                 <Check className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> {t}
               </li>
@@ -339,7 +343,7 @@ function TotalBlock({ price, failed, retry, role }: { price: CustomerPrice | nul
         <div>
           <h4 className="font-display text-[0.95rem] font-medium text-ivory">Not included</h4>
           <ul className="mt-3 space-y-2">
-            {NOT_INCLUDED.map((t) => (
+            {lists.notIncluded.map((t) => (
               <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/70">
                 <Minus className="h-4 w-4 shrink-0 text-stone" aria-hidden="true" /> {t}
               </li>

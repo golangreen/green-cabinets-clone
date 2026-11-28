@@ -6,7 +6,8 @@ import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS } from "@plans/catalog.ts";
 import { counterOptions, finishGroups, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
 import { cn } from "@/lib/utils";
-import { stoneWords } from "./describe";
+import { roundPrice } from "@plans/sell.ts";
+import { formatMoney, stoneWords } from "./describe";
 import { ChoiceGroup, ResponsiveSheet, SectionTitle } from "./ui";
 
 // ------------------------------------------------------------ swatches
@@ -332,6 +333,29 @@ export function HandleDrawing({ id, hex, className }: { id: HardwareStyle; hex: 
         <rect x="16" y="10" width="28" height="4" rx="2" fill={hex} stroke={id === "black" ? "rgba(242,236,226,0.4)" : "none"} strokeWidth="0.8" />
       )}
     </svg>
+  );
+}
+
+/**
+ * Installation by us, or delivery only (their own installer). `adds` is what installation adds
+ * to the price, whole dollars; left out when there is no instant price.
+ */
+export function InstallPicker({ value, onChange, adds }: { value: boolean; onChange: (v: boolean) => void; adds?: number }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <SectionTitle id={id}>Installation</SectionTitle>
+      <ChoiceGroup
+        labelledBy={id}
+        value={value ? "yes" : "no"}
+        onChange={(v) => onChange(v === "yes")}
+        className="grid-cols-2"
+        options={[
+          { value: "yes", title: "We install it", hint: adds && adds > 0 ? `Adds about ${formatMoney(roundPrice(adds))}` : "Our crew sets every cabinet" },
+          { value: "no", title: "Delivery only", hint: "Your own installer" },
+        ]}
+      />
+    </section>
   );
 }
 

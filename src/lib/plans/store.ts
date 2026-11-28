@@ -124,6 +124,8 @@ export interface FlowState {
   setReadError: (e: ReadErrorNote | null) => void;
   /** Home or business (business jobs are priced by hand). */
   setProjectType: (t: ProjectType) => void;
+  /** Installation by us (true) or delivery only (false). */
+  setInstall: (install: boolean) => void;
   /** "Not you?": forget the name, email, phone, address and notes on this device. */
   clearContact: () => void;
   /** Where the rooms came from, sent with the design (the owner and the pricing use it). */
@@ -353,6 +355,7 @@ export const usePlanFlow = create<FlowState>()(
       setReadStatus: (readStatus) => set({ readStatus }),
       setReadError: (readError) => set({ readError }),
       setProjectType: (projectType) => set((s) => ({ spec: { ...s.spec, projectType } as FlowSpec })),
+      setInstall: (install) => set((s) => ({ spec: { ...s.spec, install } })),
       clearContact: () => set((s) => ({ contact: { ...EMPTY_CONTACT, role: s.contact.role } })),
       setPlanSource: (read, extra = {}) =>
         set((s) => ({

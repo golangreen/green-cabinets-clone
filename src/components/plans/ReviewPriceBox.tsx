@@ -96,7 +96,7 @@ export function ReviewPriceBox(p: Props) {
   const profit = final - t.floor;
   const margin = final > 0 ? profit / final : 0;
   const below = final > 0 && final < t.floor;
-  const rows = paymentSchedule(p.schedule, final);
+  const rows = paymentSchedule(p.schedule, final, p.report.customer.install?.included !== false);
   const range = p.customerSaw || p.report.customer.total;
   const canSend = canSendFinal(final, p);
   const words = sendWords(final, p.sent, { schedule: p.schedule, note: p.note, hasDraft: p.hasDraft });

@@ -9,7 +9,11 @@ import type { Rates } from "./rates.types.ts";
 export const RATES: Rates = {
   "version": "example",
   "salt": "example-aOmVVn5mH9qalCZKNqRSWL5x12kEoQyg",
-  "labor": 40,
+  "install": {
+    "perFt": 30,
+    "minimum": 300
+  },
+  "designHour": 40,
   "overhead": 0.1,
   "contingency": 0.1,
   "profit": 0.2,
@@ -21,186 +25,147 @@ export const RATES: Rates = {
     "veneer": 3,
     "paint": 1.6
   },
-  "paintHrsPerFrontSf": 0.5,
+  "paintPerFrontSf": 20,
   "doors": {
     "slab": {
-      "materialPerSf": 0,
-      "shopHrsPerSf": 0
+      "perSf": 0
     },
     "slim-shaker": {
-      "materialPerSf": 5,
-      "shopHrsPerSf": 0.25
+      "perSf": 15
     },
     "shaker": {
-      "materialPerSf": 10,
-      "shopHrsPerSf": 0.5
+      "perSf": 30
     }
   },
   "hardware": {
     "brass": {
-      "material": 20,
-      "shopHrs": 0.1,
-      "installHrs": 0.2
+      "material": 32
     },
     "black": {
-      "material": 15,
-      "shopHrs": 0.1,
-      "installHrs": 0.2
+      "material": 27
     },
     "steel": {
-      "material": 12,
-      "shopHrs": 0.1,
-      "installHrs": 0.2
+      "material": 24
     },
     "push": {
-      "material": 25,
-      "shopHrs": 0.1,
-      "installHrs": 0.3
+      "material": 41
     }
   },
   "recipes": {
     "base-lf": {
       "what": "Base cabinets",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "wall-lf": {
       "what": "Wall cabinets (36 in high)",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "tall-lf": {
       "what": "Tall cabinets (90 in high)",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "island-back-sf": {
       "what": "Finished island or bar back",
       "unit": "sq ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "end-panel-ea": {
       "what": "Finished end panel",
       "unit": "each",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "vanity-lf": {
       "what": "Vanity cabinet",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "vanity-float-ea": {
       "what": "Wall-hung vanity mounting",
       "unit": "each",
-      "box": 40,
+      "box": 100,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 0.5,
-      "installHrs": 1,
       "sub": 0
     },
     "closet-lf": {
       "what": "Closet units (84 in high)",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
-      "sub": 0,
-      "paintSf": 4
+      "paintSf": 4,
+      "sub": 0
     },
     "closet-door-sf": {
       "what": "Closet doors",
       "unit": "sq ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "panel-flat-sf": {
       "what": "Flat wall paneling",
       "unit": "sq ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "panel-shaker-sf": {
       "what": "Shaker wall paneling",
       "unit": "sq ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "panel-fluted-sf": {
       "what": "Fluted wall paneling",
       "unit": "sq ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "builtin-lf": {
       "what": "Built-ins (90 in high)",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
-      "sub": 0,
-      "paintSf": 4
+      "paintSf": 4,
+      "sub": 0
     },
     "bench-lf": {
       "what": "Bench",
       "unit": "ft",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
-      "sub": 0,
-      "paintSf": 4
+      "paintSf": 4,
+      "sub": 0
     },
     "counter-sf": {
       "what": "Stone countertop (Raphael Stone)",
@@ -208,38 +173,30 @@ export const RATES: Rates = {
       "box": 0,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 0,
-      "installHrs": 0,
       "sub": 30
     },
     "sink-cutout-ea": {
       "what": "Sink cutout in the stone",
       "unit": "each",
-      "box": 50,
+      "box": 130,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 1,
-      "installHrs": 1,
       "sub": 0
     },
     "corner-ea": {
       "what": "Corner fittings (lazy susan or blind corner pull-out)",
       "unit": "each",
-      "box": 50,
+      "box": 130,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 1,
-      "installHrs": 1,
       "sub": 0
     },
     "hardware-ea": {
       "what": "Handles, pulls or latches",
       "unit": "each",
-      "box": 10,
+      "box": 70,
       "fronts": 20,
       "frontSf": 2,
-      "shopHrs": 1,
-      "installHrs": 0.5,
       "sub": 0
     },
     "delivery-ea": {
@@ -248,9 +205,7 @@ export const RATES: Rates = {
       "box": 0,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 0,
-      "installHrs": 4,
-      "sub": 100
+      "sub": 260
     },
     "design-hr": {
       "what": "Design and drawings",
@@ -258,8 +213,14 @@ export const RATES: Rates = {
       "box": 0,
       "fronts": 0,
       "frontSf": 0,
-      "shopHrs": 1,
-      "installHrs": 0,
+      "sub": 0
+    },
+    "install-lf": {
+      "what": "Installation",
+      "unit": "ft",
+      "box": 0,
+      "fronts": 0,
+      "frontSf": 0,
       "sub": 0
     }
   },

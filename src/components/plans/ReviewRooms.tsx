@@ -9,7 +9,7 @@ import { MaterialsList } from "./ProposalMaterials";
 import { AreaDrawings } from "./ProposalDrawings";
 import { ReviewMaterials } from "./ReviewMaterials";
 import { ReviewSizes } from "./ReviewSizes";
-import { SelectInput, TextInput } from "./ReviewFields";
+import { Field, SelectInput, TextInput } from "./ReviewFields";
 import { ReviewPlanCrop, type PlanCropSource } from "./ReviewPlanCrop";
 
 export type AreaEditorComponent = ComponentType<{ area: Area; onChange: (a: Area) => void }>;
@@ -75,7 +75,7 @@ export function ReviewRooms({ spec, onSpec, images, numbers, summary, crops, ren
         <p className="font-display text-sm text-muted-foreground">{spec.areas.length} in this quote</p>
       </div>
 
-      <ProjectMaterials spec={spec} onChange={setProjectMaterial} />
+      <ProjectMaterials spec={spec} onChange={setProjectMaterial} onInstall={(install) => onSpec({ ...spec, install })} />
 
       <ol className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6">
         {spec.areas.map((area, i) => (
@@ -362,12 +362,19 @@ function AddsUp({ summary }: { summary: PriceSummary }) {
   );
 }
 
-function ProjectMaterials({ spec, onChange }: { spec: ProjectSpec; onChange: (field: keyof Materials, value: string) => void }) {
+function ProjectMaterials({
+  spec,
+  onChange,
+  onInstall,
+}: {
+  spec: ProjectSpec;
+  onChange: (field: keyof Materials, value: string) => void;
+  onInstall: (install: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const value = { ...DEFAULT_MATERIALS, ...spec.materials } as Materials;
-  const words = materialRows(spec, { id: "", kind: "kitchen", name: "" })
-    .map((r) => r.name)
-    .join(" · ");
+  const install = spec.install !== false;
+  const words = [...materialRows(spec, { id: "", kind: "kitchen", name: "" }).map((r) => r.name), install ? "Installed" : "Delivery only"].join(" · ");
   return (
     <div className="mt-6 rounded-2xl border border-border bg-card">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-4 px-5 py-3 text-left sm:px-6">
@@ -383,6 +390,12 @@ function ProjectMaterials({ spec, onChange }: { spec: ProjectSpec; onChange: (fi
       {open && (
         <div className="border-t border-border p-5 sm:p-6">
           <ReviewMaterials value={value} onChange={onChange} />
+          <Field label="Installation" hint="Delivery only takes installation out of the price." className="mt-3 sm:max-w-[calc(50%-0.375rem)]">
+            <SelectInput value={install ? "yes" : "no"} onChange={(v) => onInstall(v === "yes")} ariaLabel="Installation">
+              <option value="yes">We install it</option>
+              <option value="no">Delivery only</option>
+            </SelectInput>
+          </Field>
         </div>
       )}
     </div>

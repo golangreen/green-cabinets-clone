@@ -34,7 +34,7 @@ export const FAQS = [
   },
   {
     q: "What does the price include?",
-    a: "Design and drawings, building your cabinets, delivery and installation. Countertops are included when you pick one. Not included: appliances, sinks and faucets, plumbing, electrical and permits.",
+    a: "Design and drawings, building your cabinets, delivery and installation (or delivery only, if you have your own installer). Countertops are included when you pick one. Not included: appliances, sinks and faucets, plumbing, electrical and permits.",
   },
   { q: "What can I price here?", a: "Kitchens, bathroom vanities, closets, wall paneling, built-ins like bookcases and media walls, and bars." },
 ];

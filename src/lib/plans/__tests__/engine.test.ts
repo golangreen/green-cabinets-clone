@@ -86,12 +86,15 @@ describe.skipIf(!REAL_RATES)("calibration to the published prices", () => {
   });
 
   it("the sell table holds sell prices only, in whole dollars", () => {
-    expect(Object.keys(t).sort()).toEqual(["minimum", "rangeHigh", "rangeLow", "units", "version"]);
+    expect(Object.keys(t).sort()).toEqual(["installMinimum", "minimum", "rangeHigh", "rangeLow", "units", "version"]);
     expect(t.rangeLow).toBe(RATES.rangeLow);
     expect(t.rangeHigh).toBe(RATES.rangeHigh);
     expect(t.minimum).toBe(RATES.minimum);
+    // the smallest install is sold like every unit: whole dollars, above its cost, never the cost itself
+    expect(Number.isInteger(t.installMinimum)).toBe(true);
+    expect(t.installMinimum).toBeGreaterThan(RATES.install.minimum);
     const json = JSON.stringify(t);
-    expect(json).not.toMatch(/labor|overhead|contingency|profit|shopHrs|installHrs|box|fronts|salt/);
+    expect(json).not.toMatch(/labor|overhead|contingency|profit|shopHrs|installHrs|box|fronts|salt|perFt|designHour|paintPerFrontSf/);
     expect(json).not.toContain(RATES.salt);
     for (const v of Object.values(t.units)) {
       expect(v).toBeGreaterThan(0);
@@ -217,6 +220,7 @@ function randomSpec(r: () => number, i: number): ProjectSpec {
     areas.push(a);
   }
   const spec: ProjectSpec = { version: 1, areas, materials: mats() };
+  if (r() < 0.3) spec.install = false;
   if (r() < 0.2) spec.source = { pages: int(1, 60), files: 1, read: "ai" };
   if (r() < 0.35) {
     spec.extras = Array.from({ length: int(1, 3) }, (_, k) => {
@@ -256,7 +260,8 @@ describe("customer price equals the cost report", () => {
       // each line: sell = cost x markup x the unit's private shift (whole-dollar units)
       for (const l of rep.lines) {
         expect(Math.abs(l.cost * k - l.sell), `${tag} ${l.key}`).toBeLessThanOrEqual(l.cost * k * JITTER + 0.5 * l.qty + 0.05);
-        expect(Math.abs(l.labor - (l.shopHrs + l.installHrs) * RATES.labor)).toBeLessThan(0.75);
+        const perUnit = l.key === "install-lf" ? RATES.install.perFt : l.key === "design-hr" ? RATES.designHour : 0;
+        expect(Math.abs(l.labor - l.qty * perUnit), `${tag} ${l.key}`).toBeLessThan(0.01);
         expect(cents(l.cost)).toBe(cents(l.material + l.labor + l.sub));
       }
 
@@ -267,7 +272,11 @@ describe("customer price equals the cost report", () => {
       expect(cents(t.contingency)).toBe(cents(t.direct * RATES.contingency));
       expect(cents(t.floor)).toBe(cents(t.direct + t.overhead + t.contingency));
       expect(cents(t.floor + t.profit)).toBe(cents(t.sell));
-      expect(t.hours).toBeCloseTo(t.shopHrs + t.installHrs, 1);
+      // installation: its lines plus any top-up to the smallest install; the rest of labor is design
+      const installLines = rep.lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + l.labor, 0);
+      expect(t.install, tag).toBeCloseTo(installLines + rep.installMinimumCost, 1);
+      if (t.installFt > 0) expect(t.install, tag).toBeGreaterThanOrEqual(RATES.install.minimum - 0.01);
+      expect(t.labor - t.install, tag).toBeCloseTo(t.designHrs * RATES.designHour, 1);
       expect(t.margin).toBeCloseTo(t.sell > 0 ? t.profit / t.sell : 0, 3);
       const lineMaterial = rep.lines.reduce((s, l) => s + l.material, 0);
       expect(Math.abs(lineMaterial - t.material)).toBeLessThan(0.01 * rep.lines.length + 0.01);
@@ -338,15 +347,15 @@ describe("customer price equals the cost report", () => {
   });
 
   it("follows changed rates", () => {
-    const labor = RATES.labor + 15;
+    const install = { perFt: RATES.install.perFt + 15, minimum: RATES.install.minimum };
     const profit = RATES.profit + 0.08;
-    const rates: Rates = { ...RATES, labor, profit, version: "test" };
+    const rates: Rates = { ...RATES, install, profit, version: "test" };
     const spec = randomSpec(rng(7), 1);
     const rep = costReport(spec, rates);
     expect(rep.customer).toEqual(customerPrice(spec, sellTable(rates)));
     expect(cents(rep.totals.sell)).toBe(cents(rep.customer.total.mid));
     expect(rep.totals.sell).toBeGreaterThan(costReport(spec).totals.sell);
-    expect(rep.rates).toEqual({ labor, overhead: RATES.overhead, contingency: RATES.contingency, profit });
+    expect(rep.rates).toEqual({ install, designHour: RATES.designHour, overhead: RATES.overhead, contingency: RATES.contingency, profit });
   });
 });
 
@@ -358,6 +367,8 @@ describe("minimum, extras and spreading", () => {
     const spec: ProjectSpec = {
       version: 1,
       materials: mats,
+      // delivery only, so the smallest install does not lift the job over the minimum by itself
+      install: false,
       areas: [
         { id: "p1", kind: "paneling", name: "Panel 1", paneling: { length: 24, height: 24, style: "flat" } },
         { id: "p2", kind: "paneling", name: "Panel 2", paneling: { length: 48, height: 24, style: "flat" } },
@@ -570,5 +581,80 @@ describe("roundPrice and payment schedules", () => {
     expect(rows.reduce((s, r) => s + r.amount, 0)).toBe(100001);
     expect(rows.slice(1).every((r) => /net 30/.test(r.when))).toBe(true);
     for (const r of rows) expect(`${r.label} ${r.when}`).not.toMatch(/\u2014/);
+  });
+});
+
+describe("installation", () => {
+  const table = sellTable();
+  const mats: Materials = { door: "slab", finish: "tafisa-sheer-beauty", counter: "raphael-calacatta-statuario", hardware: "brass" };
+  const oneWall = (length: number): Area => ({
+    id: "k",
+    kind: "kitchen",
+    name: "Kitchen",
+    kitchen: { ...defaultKitchen(), shape: "one-wall", walls: [length], uppers: true, island: undefined, tallUnits: 0 },
+  });
+  const job = (areas: Area[], install?: boolean): ProjectSpec => ({ version: 1, materials: mats, areas, ...(install === undefined ? {} : { install }) });
+  const installFt = (spec: ProjectSpec) => takeoff(spec).filter((l) => l.key === "install-lf").reduce((s, l) => s + l.qty, 0);
+
+  it("costs $50 a foot of cabinets, base and the wall cabinets over it counted once", () => {
+    const spec = job([oneWall(144)]);
+    const lines = takeoff(spec);
+    const base = lines.find((l) => l.key === "base-lf")!.qty;
+    const wall = lines.find((l) => l.key === "wall-lf")?.qty || 0;
+    const ft = installFt(spec);
+    expect(wall).toBeGreaterThan(0);
+    // one wall of 12 ft: the installer is paid for the wall once, not for base plus wall
+    expect(ft).toBeLessThanOrEqual(12.01);
+    expect(ft).toBeGreaterThanOrEqual(Math.min(base, 12) - 0.01);
+    expect(ft).toBeLessThan(base + wall - 1);
+    const rep = costReport(spec);
+    const line = rep.lines.find((l) => l.key === "install-lf")!;
+    expect(line.labor).toBeCloseTo(line.qty * RATES.install.perFt, 2);
+    expect(line.material).toBe(0);
+    expect(rep.totals.installFt).toBeCloseTo(ft, 2);
+  });
+
+  it("never costs less than the smallest install", () => {
+    const vanity: Area = { id: "v", kind: "vanity", name: "Vanity", vanity: { width: 30, depth: 21, sinks: 1, mount: "standing" } };
+    const spec = job([vanity]);
+    const ft = installFt(spec);
+    expect(ft * RATES.install.perFt).toBeLessThan(RATES.install.minimum);
+    const rep = costReport(spec);
+    expect(rep.totals.install).toBeCloseTo(RATES.install.minimum, 2);
+    expect(rep.installMinimumCost).toBeCloseTo(RATES.install.minimum - ft * RATES.install.perFt, 2);
+    const installSell = rep.lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + l.sell, 0) + rep.installMinimumAdded;
+    expect(installSell).toBeCloseTo(table.installMinimum!, 2);
+    expect(cents(rep.totals.sell)).toBe(cents(rep.customer.total.mid));
+  });
+
+  it("can be left out, and the price says what it adds", () => {
+    const areas = [oneWall(168), { id: "c", kind: "closet", name: "Closet", closet: { type: "reach-in", walls: [96], height: 96, doors: true } } as Area];
+    const withIt = customerPrice(job(areas), table);
+    const without = customerPrice(job(areas, false), table);
+    expect(withIt.install).toEqual({ included: true, amount: withIt.total.mid - without.total.mid });
+    expect(without.install).toEqual({ included: false, amount: withIt.install!.amount });
+    expect(withIt.install!.amount).toBeGreaterThan(0);
+    expect(takeoff(job(areas, false)).some((l) => l.key === "install-lf")).toBe(false);
+    // every other line keeps its price
+    const sells = (spec: ProjectSpec) => costReport(spec).lines.filter((l) => l.key !== "install-lf").map((l) => [l.key, l.areaId, l.sell]);
+    expect(sells(job(areas, false))).toEqual(sells(job(areas)));
+    const rep = costReport(job(areas, false));
+    expect(rep.totals.install).toBe(0);
+    expect(rep.totals.installFt).toBe(0);
+    expect(rep.installMinimumAdded).toBe(0);
+  });
+
+  it("counts every copy of a room", () => {
+    const one = installFt(job([oneWall(120)]));
+    const two = installFt(job([{ ...oneWall(120), count: 2 }]));
+    expect(two).toBeCloseTo(one * 2, 1);
+  });
+
+  it("a cabinet list shares the wall between base and wall cabinets", () => {
+    const k = oneWall(144);
+    k.kitchen!.cabinets = ["B24", "B24", "SB36", "B36", "W3036", "W3036", "W2436"].map((code) => ({ ...parseCabinetCode(code)!, qty: 1 }));
+    const ft = installFt(job([k]));
+    // 10 ft of base, 7 ft of wall above it: 10 ft to install
+    expect(ft).toBeCloseTo(10, 1);
   });
 });

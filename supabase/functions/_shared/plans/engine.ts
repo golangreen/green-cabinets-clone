@@ -4,9 +4,10 @@
 //
 // One pricing source: rates.ts. sellTable() turns it into sell prices per
 // unit (the only numbers that leave the server for customers). costReport()
-// prices the same takeoff lines with the full breakdown (material, hours,
-// labor, outsourced, overhead, contingency, profit) for the owner, and its
-// `customer` part is the exact price the browser shows.
+// prices the same takeoff lines with the full breakdown (material, installation
+// and design, outsourced, overhead, contingency, profit) for the owner, and its
+// `customer` part is the exact price the browser shows. There are no shop hours:
+// cabinets are priced at what they cost us built (rates.ts).
 //
 // The published units are NOT cost x markup exactly: each one is shifted by a
 // private factor between 0.96 and 1.04 (keyed by rates.salt) and rounded to
@@ -35,9 +36,10 @@ export function markup(rates: Rates = RATES): number {
 }
 
 export interface UnitCost {
+  /** Cabinets, panels, hardware and fittings, built and finished. */
   material: number;
-  shopHrs: number;
-  installHrs: number;
+  /** Our people: installation and design time. */
+  labor: number;
   sub: number;
 }
 
@@ -52,29 +54,29 @@ export function unitCost(key: string, rates: Rates = RATES): UnitCost {
   if (lineKey === "hardware-ea") {
     const h = rates.hardware[(option || "brass") as keyof Rates["hardware"]];
     if (!h) throw new Error(`No hardware price for ${option}`);
-    return { material: h.material, shopHrs: h.shopHrs, installHrs: h.installHrs, sub: 0 };
+    return { material: h.material, labor: 0, sub: 0 };
   }
+  if (lineKey === "install-lf") return { material: 0, labor: rates.install.perFt, sub: 0 };
+  if (lineKey === "design-hr") return { material: 0, labor: rates.designHour, sub: 0 };
   let material = r.box + r.fronts;
-  let shopHrs = r.shopHrs;
   if (tier && tier !== "*") {
     const mult = rates.tiers[tier as keyof Rates["tiers"]];
     if (typeof mult !== "number") throw new Error(`No finish tier ${tier}`);
     material = r.box + r.fronts * mult;
     // closets and built-ins are painted all over, not only on the doors
-    if (tier === "paint") shopHrs += rates.paintHrsPerFrontSf * (r.paintSf ?? r.frontSf);
+    if (tier === "paint") material += rates.paintPerFrontSf * (r.paintSf ?? r.frontSf);
   }
   if (door && door !== "*") {
     const d = rates.doors[door as keyof Rates["doors"]];
     if (!d) throw new Error(`No door style ${door}`);
-    material += d.materialPerSf * r.frontSf;
-    shopHrs += d.shopHrsPerSf * r.frontSf;
+    material += d.perSf * r.frontSf;
   }
-  return { material, shopHrs, installHrs: r.installHrs, sub: r.sub };
+  return { material, labor: 0, sub: r.sub };
 }
 
 /** Direct cost of one unit, $. */
-export function unitDollars(u: UnitCost, rates: Rates = RATES): number {
-  return u.material + (u.shopHrs + u.installHrs) * rates.labor + u.sub;
+export function unitDollars(u: UnitCost): number {
+  return u.material + u.labor + u.sub;
 }
 
 // ---------------------------------------------------------------- keyed hash (pure TS, runs in Deno, Node and browsers)
@@ -188,7 +190,7 @@ export function sellTable(rates: Rates = RATES): SellTable {
   const units: Record<string, number> = {};
   const add = (line: Pick<Line, "key" | "tier" | "door" | "option">) => {
     const key = unitKey(line);
-    const exact = unitDollars(unitCost(key, rates), rates) * k * unitJitter(key, rates);
+    const exact = unitDollars(unitCost(key, rates)) * k * unitJitter(key, rates);
     units[key] = Math.max(1, Math.round(exact));
   };
   const tiers = Object.keys(rates.tiers);
@@ -204,7 +206,9 @@ export function sellTable(rates: Rates = RATES): SellTable {
     else add({ key, tier: "tfl", door: "slab", option: "stone" });
   }
   for (const key of FLAT_KEYS) add({ key, tier: "tfl", door: "slab" });
-  return { version: rates.version, units, rangeLow: rates.rangeLow, rangeHigh: rates.rangeHigh, minimum: rates.minimum };
+  // the smallest install, sold like every unit: cost x markup x its own private shift
+  const installMinimum = Math.max(0, Math.round(rates.install.minimum * k * unitJitter("install-min|*|*", rates)));
+  return { version: rates.version, units, rangeLow: rates.rangeLow, rangeHigh: rates.rangeHigh, minimum: rates.minimum, installMinimum };
 }
 
 function r2(v: number) {
@@ -225,6 +229,10 @@ export interface EngineReport extends CostReport {
   extras: CostExtra[];
   /** Added to reach the minimum job, $ (0 when the job is bigger). */
   minimumAdded: number;
+  /** Added to reach the smallest install, $ sell (0 when the install is bigger or left out). */
+  installMinimumAdded: number;
+  /** The same top-up at cost, $ (in totals.labor and totals.install). */
+  installMinimumCost: number;
   /** Sell table version the customer price used. */
   tableVersion: string;
 }
@@ -241,34 +249,40 @@ export function costReport(spec: ProjectSpec, rates: Rates = RATES): EngineRepor
   const p = priceCents(spec, table);
 
   let material = 0;
-  let shopHrs = 0;
-  let installHrs = 0;
+  let labor = 0;
   let sub = 0;
+  let installFt = 0;
+  let installCost = 0;
+  let designHrs = 0;
   const lines: CostLine[] = p.lines.map((l) => {
     const u = unitCost(unitKey(l), rates);
     const m = l.qty * u.material;
-    const sh = l.qty * u.shopHrs;
-    const ih = l.qty * u.installHrs;
+    const lb = l.qty * u.labor;
     const s = l.qty * u.sub;
-    const labor = (sh + ih) * rates.labor;
     const lineSell = lineSellCents(l, table);
     material += m;
-    shopHrs += sh;
-    installHrs += ih;
+    labor += lb;
     sub += s;
+    if (l.key === "install-lf") {
+      installFt += l.qty;
+      installCost += lb;
+    }
+    if (l.key === "design-hr") designHrs += l.qty;
     // rounded parts, and a cost that adds up from them, so every row of the report sums on paper
-    const row = { material: r2(m), labor: r2(labor), sub: r2(s) };
+    const row = { material: r2(m), labor: r2(lb), sub: r2(s) };
     return {
       ...l,
       material: row.material,
-      shopHrs: r2(sh),
-      installHrs: r2(ih),
       labor: row.labor,
       sub: row.sub,
       cost: r2(row.material + row.labor + row.sub),
       sell: lineSell / 100,
     };
   });
+  // the smallest install: priceCents tops the sell up, and the cost follows
+  const installMinimumCost = p.installMinimumAdded > 0 ? r2(Math.max(0, rates.install.minimum - installCost)) : 0;
+  labor += installMinimumCost;
+  installCost += installMinimumCost;
 
   const extras: CostExtra[] = (spec.extras || []).map((e) => {
     const price = Number(e.price) || 0;
@@ -280,7 +294,6 @@ export function costReport(spec: ProjectSpec, rates: Rates = RATES): EngineRepor
   // the same total the customer sees: minimum job applied, whole dollars
   const sell = p.total / 100;
 
-  const labor = (shopHrs + installHrs) * rates.labor;
   const tMaterial = r2(material);
   const tLabor = r2(labor);
   const tSub = r2(sub);
@@ -294,10 +307,10 @@ export function costReport(spec: ProjectSpec, rates: Rates = RATES): EngineRepor
     lines,
     totals: {
       material: tMaterial,
-      shopHrs: r2(shopHrs),
-      installHrs: r2(installHrs),
-      hours: r2(shopHrs + installHrs),
       labor: tLabor,
+      installFt: r2(installFt),
+      install: r2(installCost),
+      designHrs: r2(designHrs),
       sub: tSub,
       direct,
       overhead,
@@ -307,10 +320,12 @@ export function costReport(spec: ProjectSpec, rates: Rates = RATES): EngineRepor
       sell,
       margin: sell > 0 ? Math.round((profit / sell) * 10000) / 10000 : 0,
     },
-    rates: { labor: rates.labor, overhead: rates.overhead, contingency: rates.contingency, profit: rates.profit },
+    rates: { install: { ...rates.install }, designHour: rates.designHour, overhead: rates.overhead, contingency: rates.contingency, profit: rates.profit },
     customer,
     extras,
     minimumAdded: p.minimumAdded / 100,
+    installMinimumAdded: p.installMinimumAdded / 100,
+    installMinimumCost,
     tableVersion: table.version,
   };
 }

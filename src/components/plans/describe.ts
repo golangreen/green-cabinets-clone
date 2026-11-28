@@ -106,6 +106,12 @@ export const READER_OFF_WORDS = "Add your plans, then tell us your rooms and siz
 export const INCLUDED = ["Design and drawings", "Building your cabinets", "Delivery", "Installation"];
 export const NOT_INCLUDED = ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"];
 
+/** The same lists for a job with or without installation (delivery only moves it to "not included"). */
+export function includedFor(install: boolean): { included: string[]; notIncluded: string[] } {
+  if (install) return { included: INCLUDED, notIncluded: NOT_INCLUDED };
+  return { included: INCLUDED.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...NOT_INCLUDED] };
+}
+
 /** "Engineered Stone" -> "Quartz": countertop kinds in plain words, never repeating the name. */
 export function stoneWords(category: string | undefined, name = ""): string {
   const c = (category || "").trim();

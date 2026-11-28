@@ -206,7 +206,8 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   // the sinks exactly as the 3D view cuts them (rectangular undermount bowls)
   const cuts = new Map<number, SinkCut[]>();
   for (const seg of counterSegments(layout)) cuts.set(seg.run, [...(cuts.get(seg.run) || []), ...seg.sinks]);
-  const solids: Box[] = [];
+  // what each run puts on the floor (cabinets, stools): view letters stay off them
+  const solids: Box[][] = geos.map(() => []);
   const basins: Box[] = [];
 
   // 1. stools (under the counter overhang)
@@ -219,7 +220,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
         [cx - r, cy - r],
         [cx + r, cy + r],
       ]);
-      solids.push({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
+      solids[g.index].push({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
     }
   }
 
@@ -256,7 +257,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
       const fill = p.kind === "range" || p.kind === "fridge" ? pal.appliance : underCounter(g, p) ? "none" : pal.fill;
       sh.push(poly(q, `fill="${fill}" stroke="${pal.ink}" stroke-width="${n(lw)}"`));
       grow(q);
-      solids.push(aabb(q));
+      solids[g.index].push(aabb(q));
       basins.push(...drawSymbol(sh, g, p, P, sc, pal, lw, opts.area, cuts.get(g.index) || []));
     }
     // finished end panels
@@ -287,6 +288,8 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   }
 
   // 6. labels: floor pieces first (they matter most), then the pieces above
+  // plain words carry the size their dimension string shows (fillers merged in)
+  const sizes = new Map(geos.map((g) => [g.index, chainSizes(g.floor, g.upper, g.run.length)]));
   const halo = (g: RunGeo, p: Piece) => (p.kind === "range" || p.kind === "fridge" ? pal.appliance : underCounter(g, p) ? pal.counter : pal.fill);
   const upperOver = (g: RunGeo, p: Piece) => {
     const over = g.upper.filter((u) => u.kind !== "hood" && Math.min(u.x + u.width, p.x + p.width) - Math.max(u.x, p.x) > p.width * 0.3);
@@ -297,7 +300,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
       const word = plain || p.kind === "vanity" ? null : APPLIANCE_WORDS[p.kind];
       // shop: the code (and a word under appliances); plain: the first customer words that fit
       const options: Array<Array<{ text: string; size: number; bold: boolean }>> = plain
-        ? plainLabel(p).map((t) => [{ text: t, size: F.label, bold: true }])
+        ? sizedPlainLabel(p, sizes.get(g.index)!).map((t) => [{ text: t, size: F.label, bold: true }])
         : [[{ text: p.label, size: F.label, bold: true }, ...(word ? [{ text: word, size: F.small, bold: false }] : [])]];
       if (word && !plain) options.push(options[0].slice(0, 1));
       if (!options.length) continue;
@@ -350,7 +353,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
         [s0, s0 + span * 0.34],
         [s1 - span * 0.34, s1],
       ];
-      const texts = plain ? plainLabel(p) : [p.label];
+      const texts = plain ? sizedPlainLabel(p, sizes.get(g.index)!) : [p.label];
       let done = false;
       // clear of the other runs' cabinets first; a wall cabinet that hangs over a corner cabinet may sit on it
       for (const avoid of [others, []]) {
@@ -399,7 +402,8 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   }
 
   // 9. view tags: a letter per run, pointing at the run, matching the front views
-  for (const g of geos) drawTag(sh, g, P, sc, pal, k, solids);
+  const tops = geos.map((g) => (g.run.counter && g.counterIn ? aabb(quad(g, g.run.counter.from, g.run.counter.to, g.counterIn[0], g.counterIn[1])) : null));
+  drawTags(sh, geos, P, sc, pal, k, solids, tops);
 
   return { sheet: sh, geom };
 }
@@ -440,6 +444,37 @@ export function mergeSlivers(segs: Array<{ a: number; b: number }>, min = SLIVER
     i--;
   }
   return out;
+}
+
+/**
+ * The size each piece reads on its dimension string, for pieces that took in the
+ * slivers beside them (a 12 in cabinet and a 2 1/4 in filler read 14 1/4). Plain
+ * labels use it, so "Cabinet 14 1/4 in" sits over the 14 1/4" its dimension shows.
+ * Floor pieces read the bottom string; wall pieces their own string.
+ */
+export function chainSizes(floor: Piece[], uppers: Piece[], L: number): Map<Piece, number> {
+  const out = new Map<Piece, number>();
+  // pieces measured from u0 along a string len long (wall pieces start at the first one)
+  const take = (pieces: Piece[], u0: number, len: number) => {
+    const shifted = pieces.map((p) => ({ ...p, x: p.x - u0 }));
+    for (const s of mergeSlivers(chainSegs(shifted, len))) {
+      const inside = shifted.filter((p) => p.width >= SLIVER && p.x >= s.a - 0.01 && p.x + p.width <= s.b + 0.01);
+      if (inside.length === 1 && Math.abs(inside[0].width - (s.b - s.a)) > 0.01) out.set(pieces[shifted.indexOf(inside[0])], s.b - s.a);
+    }
+  };
+  take(floor, 0, L);
+  const walls = uppers.filter((p) => p.kind !== "hood");
+  if (walls.length) {
+    const u0 = Math.min(...walls.map((p) => p.x));
+    take(walls, u0, Math.max(...walls.map((p) => p.x + p.width)) - u0);
+  }
+  return out;
+}
+
+/** A piece's plain words, sized the way its dimension string reads. */
+export function sizedPlainLabel(p: Piece, sizes: Map<Piece, number>): string[] {
+  const w = sizes.get(p);
+  return plainLabel(w ? { ...p, width: w } : p);
 }
 
 export function chainSegs(pieces: Piece[], L: number): Array<{ a: number; b: number }> {
@@ -701,36 +736,123 @@ function endGapDim(sh: Sheet, W: RunGeo, I: RunGeo, P: PFn, sc: number, st: DimS
   chainDim(sh, f, [{ a: 0, b: g.gap * sc, text }], 0, 0, st);
 }
 
-function drawTag(sh: Sheet, g: RunGeo, P: PFn, sc: number, pal: Palette, k: number, solids: Box[]) {
+function boxOverlap(a: Box, b: Box): number {
+  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+}
+
+interface TagSpot {
+  cx: number;
+  cy: number;
+  /** A square around the circle and its pointer. */
+  box: Box;
+  /** Just the circle and its pointer. */
+  shape: Box;
+  /** The circle alone. */
+  ring: Box;
+}
+
+const padBox = (b: Box, p: number): Box => ({ x0: b.x0 - p, y0: b.y0 - p, x1: b.x1 + p, y1: b.y1 + p });
+
+/**
+ * The letters of the front views, each in front of its run with a pointer at it.
+ * Every run gets its letter, even on a crowded phone plan: first the usual roomy
+ * spots, run by run; when any run finds none, every letter is placed together on
+ * the spots that cover the least (labels and other letters count far more than
+ * cabinets, a letter may sit on its own run's cabinets, nearer is better, and
+ * only the circle and its pointer count, not the square around them).
+ */
+function drawTags(sh: Sheet, geos: RunGeo[], P: PFn, sc: number, pal: Palette, k: number, solids: Box[][], tops: Array<Box | null>) {
   const r = 8.5 * k;
-  const L = g.run.length;
-  const letter = runLetter(g.index);
+  const tip = r + 6 * k;
+  const at = (g: RunGeo, fr: number, gp: number): TagSpot => {
+    const [cx, cy] = P(g, g.run.length * fr, g.front + gp / sc);
+    const [ax, ay] = [cx - g.inw[0] * tip, cy - g.inw[1] * tip];
+    return {
+      cx,
+      cy,
+      box: { x0: cx - tip, y0: cy - tip, x1: cx + tip, y1: cy + tip },
+      shape: { x0: Math.min(cx - r, ax), y0: Math.min(cy - r, ay), x1: Math.max(cx + r, ax), y1: Math.max(cy + r, ay) },
+      ring: { x0: cx - r - k, y0: cy - r - k, x1: cx + r + k, y1: cy + r + k },
+    };
+  };
+  const all = solids.flat();
+  const hits = (b: Box, list: Box[]) => list.some((s) => boxOverlap(b, s) > 0);
   const fracs = [0.5, 0.38, 0.62, 0.25, 0.75, 0.12, 0.88];
-  const gaps = [10 * k + r, 22 * k + r, 36 * k + r];
-  for (const gp of gaps) {
-    for (const fr of fracs) {
-      const [cx, cy] = P(g, L * fr, g.front + gp / sc);
-      const tip = r + 6 * k;
-      const box: Box = { x0: cx - tip, y0: cy - tip, x1: cx + tip, y1: cy + tip };
-      if (!sh.free(box, 2, false)) continue;
-      if (solids.some((s) => s.x0 < box.x1 && box.x0 < s.x1 && s.y0 < box.y1 && box.y0 < s.y1)) continue;
-      // pointer toward the run
-      const ux = -g.inw[0];
-      const uy = -g.inw[1];
-      const px = -uy;
-      const py = ux;
-      const apex: V2 = [cx + ux * (r + 6 * k), cy + uy * (r + 6 * k)];
-      const b1: V2 = [cx + ux * r * 0.35 + px * r * 0.82, cy + uy * r * 0.35 + py * r * 0.82];
-      const b2: V2 = [cx + ux * r * 0.35 - px * r * 0.82, cy + uy * r * 0.35 - py * r * 0.82];
-      sh.push(poly([apex, b1, b2], `fill="${pal.accent}"`));
-      sh.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${pal.accent}"/>`);
-      sh.text({ x: cx, y: cy, text: letter, size: 10 * k, bold: true, fill: pal.onAccent });
-      sh.blocks.push(box);
-      sh.extend(box.x0, box.y0, box.x1, box.y1);
-      solids.push(box);
-      return;
-    }
+
+  // 1. the usual roomy spots, clear of every label, cabinet and letter
+  let picks: TagSpot[] = [];
+  for (const g of geos) {
+    const spot = [10 * k + r, 22 * k + r, 36 * k + r]
+      .flatMap((gp) => fracs.map((fr) => at(g, fr, gp)))
+      .find((s) => sh.free(s.box, 2, false) && !hits(s.box, all) && !hits(s.box, picks.map((p) => p.box)));
+    if (!spot) break;
+    picks.push(spot);
   }
+
+  // 2. crowded: each run's cheapest distinct spots, then the cheapest set of letters that do not cover each other
+  const crowded = picks.length < geos.length;
+  if (crowded) {
+    const near = r + 3 * k;
+    const sum = (list: Box[], b: Box) => list.reduce((t, o) => t + boxOverlap(b, o), 0);
+    const cands = geos.map((g) => {
+      const others = solids.filter((_, i) => i !== g.index).flat();
+      const soft = tops.filter((t, i): t is Box => !!t && i !== g.index);
+      const list: Array<TagSpot & { cost: number }> = [];
+      for (let gp = near - Math.floor((g.front * sc) / (3 * k)) * 3 * k; gp <= r + 60 * k; gp += 3 * k) {
+        for (const fr of [...fracs, 0.06, 0.94]) {
+          const s = at(g, fr, gp);
+          const cost =
+            sum(sh.texts, padBox(s.shape, 1)) * 100 + sum(others, s.ring) * 2 + sum(soft, s.ring) * 0.5 + sum(solids[g.index], s.ring) * 0.3 + Math.abs(gp - near) + Math.abs(fr - 0.5) * 20;
+          list.push({ ...s, cost });
+        }
+      }
+      list.sort((a, b) => a.cost - b.cost);
+      const keep: typeof list = [];
+      for (const s of list) {
+        if (keep.length >= 16) break;
+        if (keep.every((q) => Math.hypot(q.cx - s.cx, q.cy - s.cy) >= 6 * k)) keep.push(s);
+      }
+      return keep;
+    });
+    const rest = cands.map((_, i) => cands.slice(i).reduce((t, c) => t + c[0].cost, 0)).concat(0);
+    let best = Infinity;
+    let budget = 20000;
+    const cur: TagSpot[] = [];
+    const search = (d: number, acc: number) => {
+      if (d === cands.length) {
+        if (acc < best) {
+          best = acc;
+          picks = [...cur];
+        }
+        return;
+      }
+      for (const s of cands[d]) {
+        if (budget-- <= 0 || acc + s.cost + rest[d + 1] >= best) return;
+        const c = acc + s.cost + cur.slice(0, d).reduce((t, o) => t + boxOverlap(padBox(s.shape, 2), o.shape), 0) * 200;
+        if (c + rest[d + 1] >= best) continue;
+        cur[d] = s;
+        search(d + 1, c);
+      }
+    };
+    search(0, 0);
+  }
+
+  geos.forEach((g, i) => {
+    const { cx, cy, box, shape } = picks[i];
+    // pointer toward the run
+    const ux = -g.inw[0];
+    const uy = -g.inw[1];
+    const px = -uy;
+    const py = ux;
+    const apex: V2 = [cx + ux * tip, cy + uy * tip];
+    const b1: V2 = [cx + ux * r * 0.35 + px * r * 0.82, cy + uy * r * 0.35 + py * r * 0.82];
+    const b2: V2 = [cx + ux * r * 0.35 - px * r * 0.82, cy + uy * r * 0.35 - py * r * 0.82];
+    sh.push(poly([apex, b1, b2], `fill="${pal.accent}"`));
+    sh.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${pal.accent}"/>`);
+    sh.text({ x: cx, y: cy, text: runLetter(g.index), size: 10 * k, bold: true, fill: pal.onAccent });
+    sh.blocks.push(crowded ? shape : box);
+    sh.extend(box.x0, box.y0, box.x1, box.y1);
+  });
 }
 
 function drawLegend(sh: Sheet, layout: AreaLayout, geos: RunGeo[], pal: Palette, k: number, left: number, avail: number, hatchId: string, plain = false) {
@@ -781,8 +903,8 @@ function drawLegend(sh: Sheet, layout: AreaLayout, geos: RunGeo[], pal: Palette,
 
   // code key: what the letters on the cabinets mean
   const labels = layout.runs.flatMap((r) => r.pieces.map((p) => p.label));
-  // plain drawings carry words, not codes: no code key needed
-  const key = plain ? [] : codeKey(labels);
+  // plain drawings carry words, not codes; only "DW" (where "Dishwasher" does not fit) needs its key
+  const key = plain ? (sh.texts.some((t) => t.text === "DW") ? [{ code: "DW", words: "dishwasher" }] : []) : codeKey(labels);
   if (key.length) {
     y += rowH + 2 * k;
     x = left;
@@ -797,7 +919,8 @@ function drawLegend(sh: Sheet, layout: AreaLayout, geos: RunGeo[], pal: Palette,
       sh.text({ x: x + wc + 4 * k, y, text: words, size, fill: pal.ink2, anchor: "start" });
       x += w + 14 * k;
     }
-    const ex = labels.find((l) => /^(B|SB|DB|BC|V|CL[HSD]|LB|BR|BK|BN|DD|DK|TP|W)\d/.test(l));
+    // codes with sizes appear on shop drawings only
+    const ex = plain ? undefined : labels.find((l) => /^(B|SB|DB|BC|V|CL[HSD]|LB|BR|BK|BN|DD|DK|TP|W)\d/.test(l));
     const num = ex?.match(/\d+/)?.[0];
     if (ex && num) {
       const w0 = parseInt(num.length > 2 ? num.slice(0, 2) : num, 10);

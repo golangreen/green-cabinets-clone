@@ -42,6 +42,8 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@plans': path.resolve(__dirname, './supabase/functions/_shared/plans'),
+      // the server's validator imports zod by its Deno URL; tests use the same zod from npm
+      'https://deno.land/x/zod@v3.22.4/mod.ts': 'zod',
     },
   },
 });

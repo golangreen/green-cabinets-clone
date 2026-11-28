@@ -289,3 +289,21 @@ describe("AI reading switched off", () => {
     expect(await screen.findByRole("button", { name: "Read my plans" })).toBeInTheDocument();
   });
 });
+
+describe("installation choice", () => {
+  it("is part of the customer's spec, yes until they pick delivery only", async () => {
+    const { InstallPicker } = await import("../MaterialPickers");
+    const { fireEvent } = await import("@testing-library/react");
+    const changes: boolean[] = [];
+    render(<InstallPicker value={true} onChange={(v) => changes.push(v)} adds={1234} />);
+    const yes = screen.getByRole("radio", { name: /We install it/ });
+    expect(yes).toHaveAttribute("aria-checked", "true");
+    expect(yes).toHaveTextContent("Adds about $1,200");
+    fireEvent.click(screen.getByRole("radio", { name: /Delivery only/ }));
+    expect(changes).toEqual([false]);
+
+    expect(S().spec.install).toBeUndefined();
+    act(() => S().setInstall(false));
+    expect(S().spec.install).toBe(false);
+  });
+});

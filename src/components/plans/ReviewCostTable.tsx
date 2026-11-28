@@ -3,15 +3,25 @@
 import { Fragment } from "react";
 import type { CostLine, CostReport, ProjectSpec } from "@plans/types.ts";
 import { DOOR_STYLES, TIER_WORDS, type FinishTier } from "@plans/catalog.ts";
-import { groupLines, hoursSplit, hrs, lineName, lineQty, money, pct, type LineGroup } from "./ProposalFormat";
+import { groupLines, lineName, lineQty, money, pct, type LineGroup } from "./ProposalFormat";
 
 const num = "px-2.5 py-2 text-right whitespace-nowrap";
 const $ = (v: number) => (Math.abs(v) < 0.5 ? "" : money(v));
-const h = (v: number) => (Math.abs(v) < 0.05 ? "" : hrs(v));
-const NO_TIER = new Set(["counter-sf", "hardware-ea", "delivery-ea", "design-hr", "vanity-float-ea", "sink-cutout-ea", "corner-ea"]);
+const NO_TIER = new Set(["counter-sf", "hardware-ea", "delivery-ea", "design-hr", "vanity-float-ea", "sink-cutout-ea", "corner-ea", "install-lf"]);
 
-/** The server's report also lists the owner's added items and any minimum-job top-up (in the totals, not in lines). */
-export type ReviewReport = CostReport & { extras?: Array<{ id: string; label: string; price: number; cost: number }>; minimumAdded?: number };
+/** Whole feet, as the owner reads them ("22 ft"). */
+const feet = (v: number) => `${Math.round(Number.isFinite(v) ? v : 0)} ft`;
+
+/**
+ * The server's report also lists the owner's added items, any minimum-job top-up and any
+ * smallest-install top-up (in the totals, not in lines).
+ */
+export type ReviewReport = CostReport & {
+  extras?: Array<{ id: string; label: string; price: number; cost: number }>;
+  minimumAdded?: number;
+  installMinimumAdded?: number;
+  installMinimumCost?: number;
+};
 
 function extraGroup(report: ReviewReport): LineGroup | null {
   const rows: CostLine[] = (report.extras || []).map((e) => ({
@@ -22,19 +32,21 @@ function extraGroup(report: ReviewReport): LineGroup | null {
     door: "slab",
     label: e.label,
     material: 0,
-    shopHrs: 0,
-    installHrs: 0,
     labor: 0,
     sub: e.cost,
     cost: e.cost,
     sell: e.price,
   }));
+  if (report.installMinimumAdded && report.installMinimumAdded > 0) {
+    const c = report.installMinimumCost || 0;
+    rows.push({ areaId: "extras", key: "install-lf", qty: 1, tier: "", door: "slab", label: "Smallest install top-up", material: 0, labor: c, sub: 0, cost: c, sell: report.installMinimumAdded });
+  }
   if (report.minimumAdded && report.minimumAdded > 0) {
-    rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Minimum job top-up", material: 0, shopHrs: 0, installHrs: 0, labor: 0, sub: 0, cost: 0, sell: report.minimumAdded });
+    rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Minimum job top-up", material: 0, labor: 0, sub: 0, cost: 0, sell: report.minimumAdded });
   }
   if (!rows.length) return null;
-  const sum = (k: "sub" | "cost" | "sell") => rows.reduce((s, r) => s + r[k], 0);
-  return { areaId: "extras", name: "Added items", lines: rows, totals: { material: 0, shopHrs: 0, installHrs: 0, labor: 0, sub: sum("sub"), cost: sum("cost"), sell: sum("sell") } };
+  const sum = (k: "labor" | "sub" | "cost" | "sell") => rows.reduce((s, r) => s + r[k], 0);
+  return { areaId: "extras", name: "Added items", lines: rows, totals: { material: 0, labor: sum("labor"), sub: sum("sub"), cost: sum("cost"), sell: sum("sell") } };
 }
 
 /** Finish tier, door style and handle words under a line's name ("Durable panel · Slim shaker"). */
@@ -50,8 +62,8 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
   const extra = extraGroup(report);
   const groups = [...groupLines(report.lines, spec), ...(extra ? [extra] : [])];
   const t = report.totals;
-  const cols = ["Qty", "Material", "Shop hrs", "Install hrs", "Labor", "Stone, subs", "Cost", "Sell"];
-  const hours = hoursSplit(t.shopHrs, t.installHrs);
+  const cols = ["Qty", "Cabinets, parts", "Install, design", "Stone, delivery", "Cost", "Sell"];
+  const r = report.rates;
   return (
     <section aria-labelledby="cost-title" className="pp-report pp-avoid-none">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -59,11 +71,11 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
           Cost report
         </h2>
         <p className="pp-num font-display text-sm text-muted-foreground print:text-[7.5pt]">
-          Labor {money(report.rates.labor)}/hr &middot; overhead {pct(report.rates.overhead)} &middot; contingency {pct(report.rates.contingency)} &middot; profit {pct(report.rates.profit)}
+          Install {money(r.install.perFt)}/ft, smallest {money(r.install.minimum)} &middot; design {money(r.designHour)}/hr &middot; overhead {pct(r.overhead)} &middot; contingency {pct(r.contingency)} &middot; profit {pct(r.profit)}
         </p>
       </div>
 
-      <MoneyFlow report={report} finalPrice={finalPrice} />
+      <MoneyFlow report={report} finalPrice={finalPrice} installOff={spec.install === false} />
 
       <h3 className="mt-10 font-display text-[0.72rem] uppercase tracking-[0.2em] text-primary print:mt-5">Line by line</h3>
       <div className="mt-3 overflow-x-auto rounded-2xl border border-border print:overflow-visible print:rounded-none">
@@ -82,7 +94,7 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
             {groups.map((g) => (
               <Fragment key={g.areaId}>
                 <tr className="border-t border-border bg-foreground/[0.025] print:bg-muted/60">
-                  <td colSpan={9} className="px-3 py-2 font-medium text-foreground">
+                  <td colSpan={7} className="px-3 py-2 font-medium text-foreground">
                     {g.name}
                   </td>
                 </tr>
@@ -94,8 +106,6 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
                     </td>
                     <td className={num}>{g.areaId === "extras" ? "" : lineQty(l.qty, l.key)}</td>
                     <td className={num}>{$(l.material)}</td>
-                    <td className={num}>{h(l.shopHrs)}</td>
-                    <td className={num}>{h(l.installHrs)}</td>
                     <td className={num}>{$(l.labor)}</td>
                     <td className={num}>{$(l.sub)}</td>
                     <td className={num}>{$(l.cost)}</td>
@@ -106,8 +116,6 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
                   <td className="px-3 py-2 text-muted-foreground">Subtotal</td>
                   <td className={num} />
                   <td className={num}>{$(g.totals.material)}</td>
-                  <td className={num}>{h(g.totals.shopHrs)}</td>
-                  <td className={num}>{h(g.totals.installHrs)}</td>
                   <td className={num}>{$(g.totals.labor)}</td>
                   <td className={num}>{$(g.totals.sub)}</td>
                   <td className={num}>{money(g.totals.cost)}</td>
@@ -122,8 +130,6 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
               <td className="px-3 py-2.5">Total</td>
               <td className={num} />
               <td className={num}>{money(t.material)}</td>
-              <td className={num}>{hours.shop}</td>
-              <td className={num}>{hours.install}</td>
               <td className={num}>{money(t.labor)}</td>
               <td className={num}>{money(t.sub)}</td>
               <td className={num}>{money(t.direct)}</td>
@@ -138,16 +144,19 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
 }
 
 /** Where the money goes: direct costs, then overhead, contingency, floor, profit, sell. */
-export function MoneyFlow({ report, finalPrice }: { report: ReviewReport; finalPrice?: number }) {
+export function MoneyFlow({ report, finalPrice, installOff }: { report: ReviewReport; finalPrice?: number; installOff?: boolean }) {
   const t = report.totals;
   const r = report.rates;
   const sell = t.sell || 1;
-  const hours = hoursSplit(t.shopHrs, t.installHrs);
+  const design = t.labor - t.install;
+  const toppedUp = (report.installMinimumCost || 0) > 0;
   const rows: Array<{ label: string; value: number; strong?: boolean; note?: string }> = [
-    { label: "Material", value: t.material },
-    { label: `Shop labor, ${hours.shop} hrs at ${money(r.labor)}`, value: t.shopHrs * r.labor },
-    { label: `Install labor, ${hours.install} hrs at ${money(r.labor)}`, value: t.installHrs * r.labor },
-    { label: report.extras?.length ? "Stone and added items (outsourced)" : "Stone, cut and installed (outsourced)", value: t.sub },
+    { label: "Cabinets, panels and hardware, built", value: t.material },
+    installOff
+      ? { label: "Installation", value: 0, note: "Left out: supply and delivery only." }
+      : { label: `Installation, ${feet(t.installFt)} at ${money(r.install.perFt)}`, value: t.install, note: toppedUp ? `Smallest install, ${money(r.install.minimum)}.` : undefined },
+    { label: `Design, ${Math.round(t.designHrs)} hrs at ${money(r.designHour)}`, value: design },
+    { label: report.extras?.length ? "Stone, delivery and added items (outsourced)" : "Stone and delivery (outsourced)", value: t.sub },
     { label: "Direct cost", value: t.direct, strong: true },
     { label: `Overhead ${pct(r.overhead)}`, value: t.overhead },
     { label: `Contingency ${pct(r.contingency)}`, value: t.contingency },
@@ -187,7 +196,15 @@ export function MoneyFlow({ report, finalPrice }: { report: ReviewReport; finalP
       </div>
       <div className="grid content-start gap-3 font-display text-[0.9rem] text-muted-foreground print:text-[8pt]">
         <p>
-          <span className="text-foreground">{hours.total} hours</span> in total: {hours.shop} building and {hours.install} installing.
+          {installOff ? (
+            <>
+              <span className="text-foreground">No installation:</span> the customer chose supply and delivery only.
+            </>
+          ) : (
+            <>
+              <span className="text-foreground">{feet(t.installFt)}</span> of cabinets to install, base and wall counted once.
+            </>
+          )}
         </p>
         <p>
           A 5% discount ({money(t.sell * 0.05)}) still leaves <span className="text-foreground">{money(t.profit + t.contingency - t.sell * 0.05)}</span> of profit and contingency.

@@ -149,20 +149,29 @@ Tokens: 32 random bytes base64url. Stored as sha256 hashes. Customer link
 Email "New plans priced: Kitchen + 2 vanities, $18,500 to $22,000" with customer, areas, cost
 summary (cost, floor, profit, margin), flags, plan pages, and a big "Review and send final price"
 button. Review page: plans with highlights, editable areas/sizes/materials, internal cost table per
-line (qty, unit, material, shop hrs, install hrs, labor, stone, cost, sell), totals (material, labor,
-hours, overhead, contingency, profit, floor), final price override, payment schedule (homeowner
+line (qty, unit, cabinets and parts, install and design, stone and delivery, cost, sell), totals
+(material, installation feet and dollars, design hours, overhead, contingency, profit, floor), final price override, payment schedule (homeowner
 50/40/10, contractor 35/30/30/5 with net 30), note, "Send final price", "Print cost report",
 status won/lost. Final email to customer with the final proposal link.
 
 ## Pricing model
 
-Sell = (material + hours x labor rate + outsourced) x (1 + overhead + contingency) x (1 + profit).
+Sell = (built cost + installation + design + outsourced) x (1 + overhead + contingency) x (1 + profit).
+
+No shop hours (owner, 2026-11-28): our millwork suppliers build the cabinets, so each recipe is what a
+unit costs us built and finished. The only labor is installation and design time. Installation is
+priced per foot of cabinets, a base and the wall cabinets over it counted once (each room's runs are
+measured as the wall length their cabinets cover; a cabinet list without positions uses tall + the
+longer of base or wall), with a smallest install. Installation is optional: the customer picks "We
+install it" or "Delivery only" on the materials step (ProjectSpec.install, missing = yes), and the
+owner can switch it at review. The price shows what installation adds; every other line keeps its
+price either way.
 All numbers live in supabase/functions/_shared/plans/rates.ts, which is in .gitignore (the repo is
 public) and deployed with the functions from the owner's Mac; a backup sits in the private table
 plan_settings (key "rates"). CI uses rates.example.ts: same shape, same public sell prices, made-up
 internals. Recipes are calibrated to the published prices above. Finish tiers scale the fronts'
-material (Tafisa lowest, Shinnoki veneer highest, painted adds paint hours). Door styles add material
-and shop hours per front sq ft (Shaker > Slim shaker > Flat). Customers see a range around the
+material (Tafisa lowest, Shinnoki veneer highest, painted adds paint $ per sq ft). Door styles add $
+per front sq ft (Shaker > Slim shaker > Flat). Customers see a range around the
 computed sell, rounded. There is a minimum job.
 
 ## What's left to the builder
