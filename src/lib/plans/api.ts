@@ -77,6 +77,14 @@ export interface CreateResult {
   skipped?: string[];
 }
 
+/** A second design with payments switched on: it waits until it is paid for. */
+export interface PaymentNeeded {
+  ok: false;
+  id: string;
+  status: "draft";
+  payment: { needed: true; design: number; monthly: number };
+}
+
 export interface FinalizeResult {
   ok: true;
   id: string;
@@ -112,6 +120,8 @@ export interface PaymentRow {
 
 export interface FinalPrice {
   price: number;
+  /** A paid design fee that comes off the price, $ (the rows add up to price - credit). */
+  credit?: number;
   schedule: "homeowner" | "contractor";
   rows: PaymentRow[];
   note: string;
@@ -141,6 +151,20 @@ export interface QuoteView {
   final: FinalPrice | null;
   files: FileLinks;
   photos: Photo[];
+  /** Paying for a second design (see @plans/paywall.ts). */
+  payment?: PaymentView;
+}
+
+/** What a page may show about paying for a design. */
+export interface PaymentView {
+  /** The design waits for payment before it comes to us. */
+  waiting: boolean;
+  /** How it was paid for, when it was. */
+  paid: "design" | "monthly" | null;
+  /** $ that comes off the cabinet order. */
+  credit: number;
+  /** The customer has the monthly plan. */
+  monthly: boolean;
 }
 
 export interface OwnerPhoto extends Photo {
@@ -191,6 +215,8 @@ export interface QuoteReview {
   id: string;
   status: QuoteStatus;
   createdAt: string;
+  /** Paying for a second design (see @plans/paywall.ts). */
+  payment?: PaymentView;
   updatedAt: string;
   role: Role;
   customer: CustomerDetails;
@@ -395,8 +421,18 @@ export function createQuote(input: CreateInput): Promise<CreateResult> {
 }
 
 /** After the uploads: marks the design sent and emails the customer and us (once). */
-export function finalizeQuote(id: string, viewToken: string, opts: { skipMissing?: boolean } = {}): Promise<FinalizeResult> {
-  return call<FinalizeResult>("plan-quote", { action: "finalize", id, viewToken, ...(opts.skipMissing ? { skipMissing: true } : {}) });
+export function finalizeQuote(id: string, viewToken: string, opts: { skipMissing?: boolean } = {}): Promise<FinalizeResult | PaymentNeeded> {
+  return call<FinalizeResult | PaymentNeeded>("plan-quote", { action: "finalize", id, viewToken, ...(opts.skipMissing ? { skipMissing: true } : {}) });
+}
+
+/** Stripe Checkout for a design that waits for payment: one design, or the monthly plan. */
+export function checkoutQuote(id: string, viewToken: string, plan: "design" | "monthly"): Promise<{ url: string }> {
+  return call<{ url: string }>("plan-quote", { action: "checkout", id, viewToken, plan });
+}
+
+/** Stripe's page to update the card or cancel the monthly plan. */
+export function billingPortal(id: string, viewToken: string): Promise<{ url: string }> {
+  return call<{ url: string }>("plan-quote", { action: "billing", id, viewToken });
 }
 
 export function getQuote(id: string, viewToken: string): Promise<QuoteView> {

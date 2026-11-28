@@ -52,6 +52,10 @@ export function stillShows(sent: SentFinal | null | undefined): string {
 
 interface Props {
   report: CostReport;
+  /** $ the customer already paid as a design fee: the schedule is on the price minus this. */
+  credit?: number;
+  /** How the design was paid for. */
+  paidWith?: "free" | "design" | "monthly";
   /** The range the customer was shown when they sent the plans. */
   customerSaw?: { low: number; high: number };
   /** The customer saw "priced by hand" instead of a range. */
@@ -96,7 +100,8 @@ export function ReviewPriceBox(p: Props) {
   const profit = final - t.floor;
   const margin = final > 0 ? profit / final : 0;
   const below = final > 0 && final < t.floor;
-  const rows = paymentSchedule(p.schedule, final, p.report.customer.install?.included !== false);
+  const credit = Math.min(final, Math.max(0, p.credit || 0));
+  const rows = paymentSchedule(p.schedule, final - credit, p.report.customer.install?.included !== false);
   const range = p.customerSaw || p.report.customer.total;
   const canSend = canSendFinal(final, p);
   const words = sendWords(final, p.sent, { schedule: p.schedule, note: p.note, hasDraft: p.hasDraft });
@@ -166,6 +171,13 @@ export function ReviewPriceBox(p: Props) {
       </dl>
 
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3">
+        {p.paidWith && p.paidWith !== "free" && (
+          <p className="rounded-lg bg-primary/10 px-3 py-2 font-display text-[0.84rem] text-foreground" data-testid="paid-with">
+            {p.paidWith === "design"
+              ? `Design fee paid: ${money(p.credit || 0)}. It comes off what they pay, so the schedule below is on ${money(final - credit)}.`
+              : "Monthly plan member: this design was included."}
+          </p>
+        )}
         <Field label="Payment schedule">
           <SelectInput value={p.schedule} onChange={(v) => p.onSchedule(v as ScheduleKind)}>
             <option value="homeowner">Homeowner: 50, 40, 10</option>

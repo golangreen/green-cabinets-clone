@@ -184,3 +184,26 @@ em dashes), and the AI prompts, tuned against private test plan sets (kept outsi
 Unit tests (layout, codes, takeoff, engine calibration, sell table equals engine), plan-read eval on
 the 4 test sets, Playwright screenshots at 390px and 1440px, then four judges (homeowner UX,
 estimator accuracy, visual design and rendering, security and cost) must each score 9/10 or better.
+
+## Paying for a second design (owner, 2026-11-28)
+
+The first design per person is free: 3D, drawings, the instant range and the owner's final price.
+From the second design on, each design is $29 (it comes off the cabinet order: the final price
+shows the credit and the payment schedule is on what is left) or $4.99 a month for unlimited
+designs (aimed at trade clients; monthly fees are not credited). All charges start from the
+second design; there are no other fees.
+
+- A person is one email key (lower case, no +tag, no Gmail dots), stored on every design
+  (plan_quotes.email_key). "Earlier designs" counts that key's sent designs (status new, sent,
+  won, lost); drafts do not count.
+- The gate sits in finalize: the design is saved, its files checked and kept, and it stays a
+  draft with payment.needed. The browser shows the choice and opens Stripe Checkout (checkout
+  action). Stripe's webhook (POST plan-quote?hook=stripe, signature checked, each event once
+  through plan_stripe_events) marks the design paid and sends it on exactly like a free one.
+  Coming back to /price-my-plans?paid=1 the page waits for that and shows the sent screen;
+  ?paid=0 shows the choice again. Unpaid drafts go with the 7-day draft cleanup.
+- Monthly members live in plan_members, kept in step by customer.subscription.updated and
+  .deleted; a member's design is sent free. Members manage the plan (card, cancel) through
+  Stripe's customer portal from their design page (billing action).
+- Off until both STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set; plan_settings "paywall" =
+  "off" turns it off again. With it off every design is free, as before.

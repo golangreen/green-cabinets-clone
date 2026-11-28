@@ -287,6 +287,23 @@ export function customerPageUrl(id: string, viewToken: string): string {
   return `/price-my-plans/p/${encodeURIComponent(id)}#k=${encodeURIComponent(viewToken)}`;
 }
 
+/**
+ * A second design with payments switched on: it is saved with us but waits until it is paid
+ * for. The send step shows the choice ($29 this design, or the monthly plan).
+ */
+export class PaymentNeededError extends Error {
+  constructor(
+    public readonly id: string,
+    public readonly viewToken: string,
+    public readonly design: number,
+    public readonly monthly: number,
+    public readonly skippedFiles: string[],
+  ) {
+    super("This design waits for payment.");
+    this.name = "PaymentNeededError";
+  }
+}
+
 export interface SendResult {
   id: string;
   viewToken: string;
@@ -428,6 +445,7 @@ export async function sendDesign(
   }
   pendingSend = null;
   onProgress({ stage: "finish", fraction: 1 });
+  if (fin.ok === false) throw new PaymentNeededError(created.id, created.viewToken, fin.payment.design, fin.payment.monthly, resume.skippedFiles);
   return {
     id: created.id,
     viewToken: created.viewToken,

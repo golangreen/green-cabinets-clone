@@ -15,7 +15,7 @@ export interface ProposalModel {
   firstName?: string;
   spec: ProjectSpec;
   price: CustomerPrice;
-  final?: { price: number; rows: PaymentRow[]; note?: string; sentAt?: string } | null;
+  final?: { price: number; credit?: number; rows: PaymentRow[]; note?: string; sentAt?: string } | null;
   images: Record<string, RoomImages>;
   /** The customer's plan pages with every room we found marked. */
   planPages: Array<{ name: string; url: string }>;
@@ -334,6 +334,11 @@ function PriceStatus({ model, isFinal }: { model: ProposalModel; isFinal: boolea
           <p className="mt-3 font-display text-[0.92rem] text-muted-foreground print:text-[8.5pt]">
             {model.spec.install === false ? "Design, building and delivery. Installation is not included." : "Design, building, delivery and installation."}
           </p>
+          {(final!.credit || 0) > 0 && (
+            <p className="pp-num mt-2 font-display text-[0.95rem] text-foreground print:text-[9pt]" data-testid="design-credit">
+              Your {money(final!.credit!)} design fee comes off: you pay {money(final!.price - final!.credit!)}.
+            </p>
+          )}
           {final!.note && (
             <blockquote className="mt-6 border-l-2 border-primary pl-4 font-lux text-[1.2rem] italic leading-snug text-foreground/90 print:text-[11pt]">
               <p className="whitespace-pre-line">{final!.note}</p>

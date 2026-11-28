@@ -49,6 +49,10 @@ export interface QuoteRow {
   draft_pricing: Record<string, unknown> | null;
   ip: string | null;
   user_agent?: string | null;
+  /** One key per person (paywall.ts emailKey): finds a returning customer. */
+  email_key?: string | null;
+  /** Paying for a second design (paywall.ts Payment). */
+  payment?: Record<string, unknown> | null;
 }
 
 /** How long an owner review link works. */

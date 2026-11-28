@@ -7,6 +7,7 @@ import { FLOW_STEPS, canReach, usePlanFlow, type FlowStep } from "@/lib/plans/st
 import { disposeCaptureScene } from "./captures";
 import { CheckStep } from "./CheckStep";
 import { useFlowHistory } from "./flowHistory";
+import { PaySheet } from "./PaySheet";
 import { PlansStep } from "./PlansStep";
 import { checkReader, restorePlanFiles } from "./reading";
 import { StepBar } from "./StepBar";
@@ -97,6 +98,8 @@ export function PlanFlow() {
           {step === "sent" && <SentScreen focus={moved} />}
         </div>
       </Suspense>
+      {/* A second design waiting for payment, and the way back from Stripe */}
+      <PaySheet />
     </div>
   );
 }

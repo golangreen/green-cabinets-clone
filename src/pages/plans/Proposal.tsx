@@ -10,7 +10,7 @@ import { ProposalDocument, type ProposalModel } from "@/components/plans/Proposa
 import { DocBar, DocFooter, DocLoading, LinkProblem, LoadFailed, printDoc } from "@/components/plans/ProposalShell";
 import { planPages, roomImages } from "@/components/plans/ProposalFormat";
 import { forgetLinkToken, isExpiredLink, takeLinkToken } from "@/components/plans/ProposalToken";
-import { getQuote, type QuoteView } from "@/lib/plans/api";
+import { billingPortal, getQuote, type QuoteView } from "@/lib/plans/api";
 import "@/lib/plans/print.css";
 
 type State = { kind: "loading" } | { kind: "invalid" } | { kind: "expired" } | { kind: "failed" } | { kind: "ready"; model: ProposalModel };
@@ -25,7 +25,7 @@ export function toProposalModel(v: QuoteView): ProposalModel {
     firstName: v.firstName || undefined,
     spec,
     price: v.customerPrice,
-    final: v.final && v.final.price > 0 ? { price: v.final.price, rows: v.final.rows || [], note: v.final.note, sentAt: v.final.sentAt } : null,
+    final: v.final && v.final.price > 0 ? { price: v.final.price, credit: Number(v.final.credit) || 0, rows: v.final.rows || [], note: v.final.note, sentAt: v.final.sentAt } : null,
     images: roomImages(spec, files, v.photos || []),
     planPages: planPages(spec, files.marked || []),
   };
@@ -42,6 +42,18 @@ export default function Proposal() {
   // Read once: the address bar is scrubbed right after, and in-page anchors change the hash.
   const [k] = useState(() => takeLinkToken("view", id, location));
   const [state, setState] = useState<State>({ kind: "loading" });
+  // Monthly plan members can manage the plan (card, cancel) on Stripe's page.
+  const [monthly, setMonthly] = useState(false);
+  const [billing, setBilling] = useState<"idle" | "going" | "failed">("idle");
+  const manage = async () => {
+    setBilling("going");
+    try {
+      const { url } = await billingPortal(id, k || "");
+      window.location.assign(url);
+    } catch {
+      setBilling("failed");
+    }
+  };
 
   const load = useCallback(async () => {
     if (!id || !k) {
@@ -51,6 +63,7 @@ export default function Proposal() {
     setState({ kind: "loading" });
     try {
       const v = await getQuote(id, k);
+      setMonthly(Boolean(v.payment?.monthly));
       setState({ kind: "ready", model: toProposalModel(v) });
     } catch (e) {
       if (isExpiredLink(e)) setState({ kind: "expired" });
@@ -74,6 +87,11 @@ export default function Proposal() {
         <style>{"@page { size: letter portrait; margin: 0.5in 0.55in 0.55in; }"}</style>
       </Helmet>
       <DocBar label={state.kind === "ready" ? "Private design" : undefined}>
+        {state.kind === "ready" && monthly && (
+          <button type="button" onClick={() => void manage()} disabled={billing === "going"} className="lux-btn-ghost !min-h-11 !px-4 text-sm print:hidden">
+            {billing === "failed" ? "Try again: your monthly plan" : "Your monthly plan"}
+          </button>
+        )}
         {state.kind === "ready" && (
           <button type="button" onClick={() => void printDoc()} className="lux-btn-ghost !min-h-11 !px-4 text-sm">
             <Download className="h-4 w-4" aria-hidden="true" /> Save as PDF

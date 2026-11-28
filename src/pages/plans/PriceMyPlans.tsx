@@ -9,6 +9,7 @@ import { PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "@/components/plans/describe"
 import { useReading } from "@/components/plans/reading";
 import { usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
+import { PAY_WORDS } from "@plans/paywall.ts";
 
 const PATH = "/price-my-plans";
 
@@ -31,6 +32,10 @@ export const FAQS = [
   {
     q: "Is the price on screen final?",
     a: "It is a range built from our real prices. We check every size and material by hand and send your final price within 1 business day.",
+  },
+  {
+    q: "Is it free?",
+    a: PAY_WORDS.faq,
   },
   {
     q: "What does the price include?",

@@ -146,6 +146,8 @@ describe("plan api: security pass 2 contracts", () => {
   it("returns the receipt reason and the review draft fields as sent", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, id: "q1", status: "new", emailed: { receipt: false, owner: true }, receiptLimited: true, receiptReason: "daily-cap" }));
     const f = await finalizeQuote("q1", "v");
+    expect(f.ok).toBe(true);
+    if (!f.ok) return;
     expect(f.receiptLimited).toBe(true);
     expect(f.receiptReason).toBe("daily-cap");
 

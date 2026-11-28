@@ -149,6 +149,23 @@ describe("Proposal page", () => {
     expect(screen.getAllByRole("link", { name: /Book your measure/ })[0]).toHaveClass("lux-btn");
   });
 
+  it("takes a paid design fee off the final price, and lets a monthly member manage the plan", async () => {
+    const v = customerView({ final: true }) as unknown as { final: { price: number; credit?: number }; payment?: unknown };
+    v.final.credit = 29;
+    v.payment = { waiting: false, paid: "design", credit: 29, monthly: false };
+    get.mockResolvedValue(v as never);
+    const { unmount } = open();
+    expect(await screen.findByTestId("design-credit")).toHaveTextContent("Your $29 design fee comes off: you pay $48,471.");
+    expect(screen.queryByRole("button", { name: /monthly plan/i })).not.toBeInTheDocument();
+    unmount();
+
+    get.mockResolvedValue({ ...(customerView({ final: true }) as object), payment: { waiting: false, paid: "monthly", credit: 0, monthly: true } } as never);
+    open();
+    await screen.findByTestId("final-price");
+    expect(screen.queryByTestId("design-credit")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Your monthly plan" })).toBeInTheDocument();
+  });
+
   it("Save as PDF prints the page", async () => {
     get.mockResolvedValue(customerView({ final: true }) as never);
     const print = vi.spyOn(window, "print").mockImplementation(() => {});

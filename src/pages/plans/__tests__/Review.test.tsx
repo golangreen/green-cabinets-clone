@@ -250,6 +250,14 @@ describe("Review page", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Changes not sent yet" })).not.toBeInTheDocument());
   });
 
+  it("says when the customer paid a design fee, and builds the schedule on what is left", async () => {
+    const data = { ...reviewView(), payment: { waiting: false, paid: "design", credit: 29, monthly: false } };
+    review.mockResolvedValue(data as never);
+    open();
+    const note = await screen.findByTestId("paid-with");
+    expect(note).toHaveTextContent(/Design fee paid: \$29\. It comes off what they pay, so the schedule below is on \$[\d,]+\./);
+  });
+
   it("shows installation in feet, no shop hours, and one quantity per line", async () => {
     const data = reviewView();
     review.mockResolvedValue(data as never);

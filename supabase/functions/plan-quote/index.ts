@@ -5,7 +5,11 @@
 // POST JSON { action, ... }. Actions:
 //   table                                   sell table for the browser (cached)
 //   create      customer, spec, files       -> { id, viewToken, customerPrice, uploads, skipped }
-//   finalize    id, viewToken               -> status new, two emails (once)
+//   finalize    id, viewToken               -> status new, two emails (once); or, for a second design
+//                                              with payments on, { ok: false, payment } and it waits
+//   checkout    id, viewToken, plan         -> { url } Stripe Checkout for a waiting design
+//   billing     id, viewToken               -> { url } Stripe page to manage a monthly plan
+//   POST ?hook=stripe                        Stripe's webhook: a paid design is sent on (see pay.ts)
 //   get         id, viewToken               -> customer-safe view
 //   review      id, adminToken              -> everything, with costs (the owner's draft when there is one)
 //   reprice     id, adminToken, spec        -> save the owner's edits as a draft, price them, review payload
@@ -42,6 +46,7 @@ import {
 } from "../_shared/plans-server/db.ts";
 import {
   customerPageUrl,
+  siteUrl,
   emailStatus,
   finalEmail,
   isTestCustomer,
@@ -67,6 +72,8 @@ import {
   z,
 } from "../_shared/plans-server/validate.ts";
 import { safeFirstName } from "../_shared/plans-server/words.ts";
+import { billingUrl, checkoutUrl, gate, keyOf, payOn, stripeWebhook } from "../_shared/plans-server/pay.ts";
+import { DESIGN_FEE, MONTHLY_FEE, designCredit, emailKey, type Payment } from "../_shared/plans/paywall.ts";
 
 const MAX_BODY = 2 * 1024 * 1024;
 const HOUR = 3600;
@@ -88,8 +95,7 @@ const EMAIL_LINK_SECONDS = 7 * DAY;
 
 let tableCache: SellTable | null = null;
 
-Deno.serve(
-  serve("plan-quote", async (req) => {
+const handler = serve("plan-quote", async (req) => {
     if (req.method === "GET") {
       const action = new URL(req.url).searchParams.get("action");
       if (action === "table") return table();
@@ -118,11 +124,27 @@ Deno.serve(
         return json(await setStatus(body));
       case "cleanup":
         return json(await cleanup(body, req));
+      case "checkout":
+        return json(await checkout(body, req));
+      case "billing":
+        return json(await billing(body));
       default:
         throw new HttpError(400, "Unknown action.");
     }
-  }),
-);
+  });
+
+Deno.serve(async (req) => {
+  // Stripe's webhook: server to server, signed, raw body (pay.ts checks the signature)
+  if (req.method === "POST" && new URL(req.url).searchParams.get("hook") === "stripe") {
+    try {
+      return await stripeWebhook(req, releasePaid);
+    } catch (e) {
+      console.error("plan-quote stripe hook", redact(String((e as Error)?.message || e)).slice(0, 300));
+      return json({ error: "Failed." }, 500);
+    }
+  }
+  return handler(req);
+});
 
 // ---------------------------------------------------------------- table
 
@@ -152,6 +174,7 @@ function publicPrice(cp: CustomerPrice | Record<string, unknown> | null | undefi
     total: priceRange(c.total),
   };
   if (c.handPriced) out.handPriced = { reason: String(c.handPriced.reason || "").slice(0, 300) };
+  if (c.install) out.install = { included: c.install.included !== false, amount: hundred(c.install.amount) };
   return out;
 }
 
@@ -235,6 +258,7 @@ async function create(body: Record<string, unknown>, req: Request) {
       status: "draft",
       role: d.role,
       customer: d.customer,
+      email_key: emailKey(d.customer.email),
       spec,
       read,
       pricing: report,
@@ -270,6 +294,8 @@ async function finalize(body: Record<string, unknown>) {
 
   if (row.status === "draft") {
     const meta = (row.files || {}) as { planned?: Planned[]; skipped?: string[] };
+    // A design that waited for payment already has its files checked and saved.
+    const checked = savedFiles(row.files);
     const planned = (meta.planned || []) as Planned[];
     const stored = await listFiles(row.id);
     const storedByPath = new Map<string, StoredFile>();
@@ -279,26 +305,37 @@ async function finalize(body: Record<string, unknown>) {
       const s = storedByPath.get(f.path);
       return Boolean(s && (!s.size || s.size <= f.size));
     };
-    const missing = planned.filter((f) => !ok(f));
+    const missing = checked ? [] : planned.filter((f) => !ok(f));
     if (missing.length && body.skipMissing !== true) {
       throw new HttpError(409, "Some files did not finish uploading. Please try again.", { missing: missing.map((m) => m.name) });
     }
-    const files = {} as Record<FileKind, StoredFile[]> & { skipped?: string[] };
-    for (const k of FILE_KINDS) files[k] = [];
-    for (const f of planned) {
-      const s = storedByPath.get(f.path);
-      if (s && ok(f)) files[f.kind].push({ name: f.name, path: f.path, type: s.type || f.type, size: s.size || f.size });
+    let files = {} as Record<FileKind, StoredFile[]> & { skipped?: string[] };
+    if (checked) files = checked;
+    else {
+      for (const k of FILE_KINDS) files[k] = [];
+      for (const f of planned) {
+        const s = storedByPath.get(f.path);
+        if (s && ok(f)) files[f.kind].push({ name: f.name, path: f.path, type: s.type || f.type, size: s.size || f.size });
+      }
+      if (meta.skipped?.length) files.skipped = meta.skipped;
     }
-    if (meta.skipped?.length) files.skipped = meta.skipped;
     // "Send my plans as they are" (no rooms) is only a lead when a plan actually arrived.
     const areas = (row.spec as { areas?: unknown[] } | null)?.areas;
     if (!(Array.isArray(areas) && areas.length) && !files.plan.length) {
       throw new HttpError(409, "Your plans did not reach us. Please add them again and send, or tell us about at least one room.", { code: "no-plans" });
     }
+    // From the second design on (payments switched on): the design waits until it is paid for.
+    const pay = await gate(row);
+    if (pay.needed) {
+      const payment: Payment = { ...((row.payment || {}) as Payment), needed: true, neededAt: ((row.payment || {}) as Payment).neededAt || new Date().toISOString() };
+      await db().from("plan_quotes").update({ files, payment }).eq("id", row.id).eq("status", "draft");
+      return { ok: false, id: row.id, status: "draft", payment: { needed: true, design: DESIGN_FEE, monthly: MONTHLY_FEE } };
+    }
+    const payment = pay.member ? { ...((row.payment || {}) as Payment), member: true } : row.payment;
     // Only one caller moves draft -> new. From here on the upload links stop working (plan_guard_upload).
     const { data, error } = await db()
       .from("plan_quotes")
-      .update({ status: "new", files })
+      .update({ status: "new", files, payment })
       .eq("id", row.id)
       .eq("status", "draft")
       .select("*")
@@ -314,6 +351,67 @@ async function finalize(body: Record<string, unknown>) {
     status: row.status,
     emailed: { receipt: emailed.receipt, owner: emailed.owner },
     ...(emailed.receiptLimited ? { receiptLimited: true, receiptReason: emailed.receiptReason || "recipient-limit" } : {}),
+  };
+}
+
+/** Files a waiting design already checked and saved (the final shape, not the upload plan). */
+function savedFiles(v: unknown): (Record<FileKind, StoredFile[]> & { skipped?: string[] }) | null {
+  const f = (v || {}) as Record<string, unknown>;
+  if (Array.isArray(f.planned) || !FILE_KINDS.every((k) => Array.isArray(f[k]))) return null;
+  return f as Record<FileKind, StoredFile[]> & { skipped?: string[] };
+}
+
+/** Stripe said a waiting design is paid: send it on, exactly as a free one goes (status new, two emails). */
+async function releasePaid(id: string): Promise<void> {
+  const { data, error } = await db().from("plan_quotes").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`load paid: ${error.message}`);
+  let row = data as QuoteRow | null;
+  if (!row) return;
+  if (row.status === "draft") {
+    const files = savedFiles(row.files);
+    // Paid before the files were checked (should not happen): the customer's page finishes it.
+    if (!files) return;
+    const { data: moved, error: e2 } = await db().from("plan_quotes").update({ status: "new", files }).eq("id", id).eq("status", "draft").select("*").maybeSingle();
+    if (e2) throw new Error(`release paid: ${e2.message}`);
+    if (moved) row = moved as QuoteRow;
+  }
+  await sendSubmitEmails(row);
+}
+
+const CHECKOUT_LIMITS: Limit[] = [{ scope: "ip", max: 12, seconds: HOUR }];
+
+/** A Stripe Checkout page for a design that waits for payment. */
+async function checkout(body: Record<string, unknown>, req: Request) {
+  const row = await loadQuote(body.id, body.viewToken, "view");
+  const plan = body.plan === "monthly" ? "monthly" : body.plan === "design" ? "design" : null;
+  if (!plan) throw new HttpError(400, "Please pick one design or the monthly plan.");
+  const pay = (row.payment || {}) as Payment;
+  if (row.status !== "draft" || pay.paid) throw new HttpError(409, "This design is on its way to us already.", { code: "not-needed" });
+  if (!pay.needed) throw new HttpError(409, "This design does not need paying for.", { code: "not-needed" });
+  if (!(await payOn())) throw new HttpError(503, "Card payments are not open yet. Please write to us at orders@greencabinetsny.com.", { code: "pay-off" });
+  const over = await limit("checkout", ipOf(req), CHECKOUT_LIMITS, row.id);
+  if (over) throw new HttpError(429, "Please wait a little, then try again.", { code: "too-many-tries" });
+  const s = await checkoutUrl(row, plan, siteUrl());
+  await db().from("plan_quotes").update({ payment: { ...pay, plan, session: s.session } }).eq("id", row.id);
+  return { url: s.url };
+}
+
+/** Stripe's page to update the card or cancel a monthly plan. */
+async function billing(body: Record<string, unknown>) {
+  const row = await loadQuote(body.id, body.viewToken, "view");
+  const url = await billingUrl(keyOf(row), siteUrl());
+  if (!url) throw new HttpError(404, "We could not find a monthly plan for this email.", { code: "no-plan" });
+  return { url };
+}
+
+/** What a customer may see about paying for their design. */
+function paymentView(row: QuoteRow) {
+  const p = (row.payment || {}) as Payment;
+  return {
+    waiting: row.status === "draft" && Boolean(p.needed) && !p.paid,
+    paid: p.paid ? p.paid.plan : null,
+    credit: designCredit(p),
+    monthly: Boolean(p.member) || p.paid?.plan === "monthly",
   };
 }
 
@@ -399,6 +497,7 @@ async function sendSubmitEmails(row: QuoteRow): Promise<{ receipt: boolean; owne
           skipped: ((row.files || {}) as { skipped?: string[] }).skipped || [],
           test: isTestCustomer(customer.email),
           receiptHeld,
+          payment: (row.payment || null) as Payment | null,
         });
         // Replies go to orders@ (the default), never to the customer: this email has our costs.
         const r = await sendEmail({ to: ownerRecipients(customer.email), ...mail });
@@ -479,9 +578,10 @@ function customerView(row: QuoteRow, s: SignedFiles) {
     role: row.role,
     spec,
     customerPrice: publicPrice(row.customer_price),
-    final: shown && f ? { price: f.price, schedule: f.schedule, rows: f.rows, note: f.note || "", sentAt: f.sentAt } : null,
+    final: shown && f ? { price: f.price, credit: Number(f.credit) || 0, schedule: f.schedule, rows: f.rows, note: f.note || "", sentAt: f.sentAt } : null,
     files: fileList(row, s),
     photos: photoList(row, s, false),
+    payment: paymentView(row),
   };
 }
 
@@ -527,6 +627,7 @@ async function reviewPayload(row: QuoteRow, withEmailStatus = false) {
     adminLinkExpiresAt: row.admin_token_expires_at,
     skippedFiles: ((row.files || {}) as { skipped?: string[] }).skipped || [],
     emails,
+    payment: paymentView(row),
   };
 }
 
@@ -598,11 +699,13 @@ async function sendFinal(body: Record<string, unknown>) {
     return { ...(await reviewPayload(row)), emailed: true, duplicate: true };
   }
 
-  const finalSpec = (row.draft_spec || row.spec || {}) as ProjectSpec;
+  const finalSpec = (row.draft_spec || row.spec || {}) as unknown as ProjectSpec;
   const install = finalSpec.install !== false;
-  const rows = paymentSchedule(d.schedule, price, install);
+  // a paid design fee comes off what the customer pays
+  const credit = Math.min(price, designCredit((row.payment || {}) as Payment));
+  const rows = paymentSchedule(d.schedule, price - credit, install);
   const sentAt = new Date().toISOString();
-  const final = { price, schedule: d.schedule, rows, note, sentAt };
+  const final = { price, credit, schedule: d.schedule, rows, note, sentAt };
   // The owner's draft becomes what the customer sees, priced again now; the link gets a fresh 400 days.
   const patch: Record<string, unknown> = { final, status: "sent", view_expires_at: new Date(Date.now() + VIEW_LINK_DAYS * DAY * 1000).toISOString() };
   const promoted = row.draft_spec ? costReport(row.draft_spec as unknown as ProjectSpec) : null;
@@ -618,6 +721,7 @@ async function sendFinal(body: Record<string, unknown>) {
     rows,
     note,
     install,
+    credit,
     pageUrl: customerPageUrl(row.id, String(row.view_token || "")),
   });
   const r = await sendEmail({ to: [String(customer.email)], ...mail });

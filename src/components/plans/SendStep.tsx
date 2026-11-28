@@ -10,7 +10,8 @@ import { useReading } from "./reading";
 import { HAND_ONLY_TITLE, HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
 import { ReAddPlans } from "./ReAddPlans";
 import { usePrice } from "./price";
-import { LIMIT_WORDS, prepareDesign, sendDesign, type SendProgress, type SendStage } from "./submit";
+import { LIMIT_WORDS, PaymentNeededError, prepareDesign, sendDesign, type SendProgress, type SendStage } from "./submit";
+import { usePayFlow } from "./PaySheet";
 import { ActionBar, ChoiceGroup, StepHeading } from "./ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -149,6 +150,23 @@ export function SendStep({ focus }: { focus: boolean }) {
       });
       setProgress(null);
     } catch (err) {
+      // A second design: it is saved with us and waits for payment (the sheet asks).
+      if (err instanceof PaymentNeededError) {
+        setProgress(null);
+        usePayFlow.getState().open({
+          id: err.id,
+          viewToken: err.viewToken,
+          design: err.design,
+          monthly: err.monthly,
+          email: contact.email.trim(),
+          firstName: contact.name.trim().split(/\s+/)[0] || "",
+          areas: spec.areas.map((a) => ({ id: a.id, name: a.name })),
+          handOnly,
+          skippedFiles: err.skippedFiles,
+          at: Date.now(),
+        });
+        return;
+      }
       setSendError(sendErrorWords(err));
     }
   };

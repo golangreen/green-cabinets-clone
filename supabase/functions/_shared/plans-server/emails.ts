@@ -10,6 +10,7 @@
 import { resendAuthHeaders, RESEND_GATEWAY_URL } from "../resendGateway.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../plans/types.ts";
 import type { Flag } from "./flags.ts";
+import { designCredit, feeWords, type Payment } from "../plans/paywall.ts";
 import { redact } from "./http.ts";
 import { areaLabels, areaMaterials, areaSummary, customerMaterialsLine, materialsLine, money, pct, ROLE_WORDS, sizeWords, stripUrls } from "./words.ts";
 
@@ -225,6 +226,8 @@ export function ownerEmail(input: {
   test: boolean;
   /** The customer got no receipt from us (our daily cap for receipts was reached): write to them yourself. */
   receiptHeld?: boolean;
+  /** Paying for a second design (null for a free first design). */
+  payment?: Payment | null;
 }): { subject: string; html: string } {
   const { spec, report, customer } = input;
   const t = report.totals;
@@ -244,6 +247,16 @@ export function ownerEmail(input: {
   if (customer.address) cust.push(["Address", esc(customer.address)]);
   if (customer.zip) cust.push(["ZIP", esc(customer.zip)]);
   cust.push(["I am a", esc(ROLE_WORDS[input.role] || input.role)]);
+  const paid = input.payment?.paid;
+  const credit = designCredit(input.payment);
+  cust.push([
+    "Design fee",
+    paid?.plan === "design"
+      ? `<strong>Paid ${feeWords(credit)}</strong>: take it off their cabinet order`
+      : paid?.plan === "monthly" || input.payment?.member
+        ? "Monthly plan member"
+        : "First design, free",
+  ]);
   if (customer.timing) cust.push(["Timing", esc(customer.timing)]);
 
   // Per-area sell and cost from the cost lines.
@@ -376,13 +389,20 @@ export function finalEmail(input: {
   pageUrl: string;
   /** False when the customer chose supply and delivery only. */
   install?: boolean;
+  /** A paid design fee that comes off the price, $. */
+  credit?: number;
 }): { subject: string; html: string } {
   const hi = `${greet(input.firstName)} we`;
+  const credit = Math.max(0, Number(input.credit) || 0);
   const sched: Array<[string, string, boolean?]> = input.rows.map((r) => [
     `${esc(r.label)} (${Math.round(r.pct)}%)<br><span style="font-size:13px;color:${C.muted};">${esc(r.when)}</span>`,
     money(r.amount),
   ]);
-  sched.push(["Total", money(input.price), true]);
+  if (credit > 0) {
+    sched.push(["Your price", money(input.price)]);
+    sched.push(["Your design fee, already paid", `- ${money(credit)}`]);
+    sched.push(["Left to pay", money(input.price - credit), true]);
+  } else sched.push(["Total", money(input.price), true]);
   const body = [
     h1("Your price is ready"),
     p(`${hi} checked your plans. Here is your price from Green Cabinets.`),

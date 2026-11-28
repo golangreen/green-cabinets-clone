@@ -66,6 +66,10 @@ export interface ReviewModel {
   customerUrl?: string;
   photos: Photo[];
   media: { render3d: Array<{ name: string; url: string }>; marked: Array<{ name: string; url: string }> };
+  /** $ the customer already paid as a design fee: it comes off their price. */
+  credit: number;
+  /** How this design was paid for: free first design, one design, or the monthly plan. */
+  paidWith: "free" | "design" | "monthly";
 }
 
 export function toReviewModel(r: QuoteReview): ReviewModel {
@@ -94,6 +98,8 @@ export function toReviewModel(r: QuoteReview): ReviewModel {
     customerUrl: r.customerUrl || undefined,
     photos: r.photos || [],
     media: { render3d: files.render3d || [], marked: files.marked || [] },
+    credit: Number(r.payment?.credit) || 0,
+    paidWith: r.payment?.paid === "design" ? "design" : r.payment?.monthly || r.payment?.paid === "monthly" ? "monthly" : "free",
   };
 }
 
@@ -437,6 +443,8 @@ export default function Review() {
                 report={model.pricing}
                 customerSaw={model.customerSaw?.total || model.pricing.customer.total}
                 customerSawHand={Boolean(model.customerSaw?.handPriced)}
+                credit={model.credit}
+                paidWith={model.paidWith}
                 finalText={finalText}
                 onFinalText={(v) => {
                   priceTouched.current = true;
