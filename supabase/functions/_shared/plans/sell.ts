@@ -127,11 +127,17 @@ export const HAND_PRICE_COUNT = 2;
 export const HAND_PRICE_BAR_OTHERS = 2;
 /** A walkway narrower than this (inches) means the sizes cannot be right. */
 export const HAND_PRICE_WALKWAY_IN = 30;
+/** Benches and banquettes longer than this (feet) are restaurant work. */
+export const HAND_PRICE_BENCH_FT = 20;
+/** This many rooms that are not kitchens or vanities reads as commercial or a whole-house job. */
+export const HAND_PRICE_OTHER_AREAS = 3;
+/** A plan set this big with a bar in it is commercial. */
+export const HAND_PRICE_BAR_SET_PAGES = 15;
 
 export const HAND_REASONS = {
   pages: "Your plan set is a big one, so we price it by hand to get every detail right.",
   plansOnly: "We will read your plans and price them by hand.",
-  business: "We price restaurants, shops and offices by hand, so every detail is right.",
+  business: "We price restaurants, offices, shops and buildings by hand, so every detail is right.",
   skipped: "We did not get to read every page of your plans, so we price this one by hand.",
   sizes: "Some sizes do not fit together. We will check them with you.",
   copies: "Many matching rooms are priced by hand, so the price is right for all of them.",
@@ -141,6 +147,9 @@ export const HAND_REASONS = {
   barAndMore: "A bar with this much other woodwork is priced by hand, so we get it just right.",
   paneling: "This much wall paneling is priced by hand, so we can get it just right.",
   big: "A project this size gets a price from us by hand.",
+  island: "The island or peninsula you asked for does not fit as drawn. We will work it out with you and price it by hand.",
+  banquette: "Long benches and banquettes are custom work, so we price them by hand.",
+  manyRooms: "With this much built-in work, we price it by hand to get every detail right.",
 } as const;
 
 /** The number behind a walkway check: its value, or the smallest "N in" in its words ("The tightest walkway is 28 in; 42 in is comfortable"). */
@@ -155,6 +164,8 @@ export function impossibleLayout(layout: AreaLayout): boolean {
   return (layout.checks || []).some((c) => {
     if (c.ok) return false;
     if (c.id === "fit") return true;
+    // an island or peninsula that was asked for but left out: never price the job without it
+    if (c.id === "island" || c.id === "peninsula") return true;
     if (c.id === "walkway" || c.id === "aisle") {
       const gap = walkwayInches(c);
       return gap !== undefined && gap < HAND_PRICE_WALKWAY_IN;
@@ -181,6 +192,7 @@ export function handPricedReason(spec: ProjectSpec, lines: Line[], totalDollars:
   if ((Number(spec.source?.skipped) || 0) > 0) return HAND_REASONS.skipped;
   // do not price nonsense: sizes that cannot be built as typed or read
   const lays = layouts && layouts.length === areas.length ? layouts : areas.map((a) => layoutArea(a));
+  if (lays.some((l) => (l.checks || []).some((c) => !c.ok && (c.id === "island" || c.id === "peninsula")))) return HAND_REASONS.island;
   if (lays.some(impossibleLayout)) return HAND_REASONS.sizes;
   if (areas.some((a) => areaCount(a) > HAND_PRICE_COUNT)) return HAND_REASONS.copies;
   if (areas.reduce((s, a) => s + areaCount(a), 0) > HAND_PRICE_AREAS) return HAND_REASONS.areas;
@@ -189,6 +201,10 @@ export function handPricedReason(spec: ProjectSpec, lines: Line[], totalDollars:
   if (bars.length === 1 && areaCount(bars[0]) === 1 && barLength(bars[0]) > HAND_PRICE_BAR_IN) return HAND_REASONS.longBar;
   if (bars.reduce((s, a) => s + barLength(a) * areaCount(a), 0) > HAND_PRICE_BAR_IN) return HAND_REASONS.bars;
   if (bars.length && areas.filter((a) => a.kind !== "kitchen").length - 1 >= HAND_PRICE_BAR_OTHERS) return HAND_REASONS.barAndMore;
+  if (bars.length && pages > HAND_PRICE_BAR_SET_PAGES) return HAND_REASONS.business;
+  const benchFt = lines.filter((l) => l.key === "bench-lf").reduce((s, l) => s + l.qty, 0);
+  if (benchFt > HAND_PRICE_BENCH_FT) return HAND_REASONS.banquette;
+  if (areas.filter((a) => a.kind !== "kitchen" && a.kind !== "vanity").reduce((s, a) => s + areaCount(a), 0) >= HAND_PRICE_OTHER_AREAS) return HAND_REASONS.manyRooms;
   const panelSf = lines.filter((l) => l.key === "panel-flat-sf" || l.key === "panel-shaker-sf" || l.key === "panel-fluted-sf").reduce((s, l) => s + l.qty, 0);
   if (panelSf > HAND_PRICE_PANEL_SF) return HAND_REASONS.paneling;
   if (totalDollars > HAND_PRICE_OVER) return HAND_REASONS.big;

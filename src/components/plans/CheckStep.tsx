@@ -293,6 +293,8 @@ function FoundList({ focus }: { focus: boolean }) {
   const firstPage = usePlanFiles((s) => s.pages[0]?.index ?? 0);
   // Not answered yet: asked above the rooms. Answered before: below them, to change. (Fixed for the visit, so it never jumps.)
   const [askFirst] = useState(() => !(usePlanFlow.getState().spec as FlowSpec).projectType);
+  // Required before any price: a business job is always priced by hand.
+  const projectType = usePlanFlow((s) => (s.spec as FlowSpec).projectType);
   const [browse, setBrowse] = useState(false);
 
   // A room just added from another screen opens its sizes right away.
@@ -410,8 +412,18 @@ function FoundList({ focus }: { focus: boolean }) {
           Back
         </button>
         <span className="flex-1" />
-        <button type="button" disabled={empty} onClick={() => goTo("materials")} className="lux-btn !min-h-[52px] flex-1 disabled:opacity-40 sm:flex-none sm:min-w-[260px]">
-          Next: choose materials
+        {!empty && !projectType && (
+          <p className="hidden text-sm text-foreground/70 sm:block" role="status">
+            First tell us: home or business?
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={empty || !projectType}
+          onClick={() => goTo("materials")}
+          className="lux-btn !min-h-[52px] flex-1 disabled:opacity-40 sm:flex-none sm:min-w-[260px]"
+        >
+          {!empty && !projectType ? "Answer home or business first" : "Next: choose materials"}
         </button>
       </ActionBar>
 
