@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+# Never publish the private development history of "Price my plans": it holds the
+# real pricing rates and client test data. Only the squashed release goes to GitHub.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_ref" in
+    refs/heads/private-history-*)
+      echo "pre-push: refusing to push $local_ref (private history, never published)" >&2
+      exit 1
+      ;;
+  esac
+  if [ -n "$local_sha" ] && git cat-file -e d24ecb5e 2>/dev/null && git merge-base --is-ancestor d24ecb5e "$local_sha" 2>/dev/null; then
+    echo "pre-push: refusing to push $local_ref: it contains the private Price my plans history" >&2
+    exit 1
+  fi
+done
+exit 0

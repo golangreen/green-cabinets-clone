@@ -1,3 +1,4 @@
+import { limitKeyFor } from "./ipkey.ts";
 // Price my plans (server only): HTTP helpers shared by plan-quote, plan-render and plan-read.
 // Friendly JSON errors, never a stack trace, never a token, email or key in a log.
 
@@ -146,13 +147,14 @@ export function redact(s: string): string {
  */
 export function ipOf(req: Request): string {
   const cf = req.headers.get("cf-connecting-ip")?.trim();
-  if (cf) return cf.slice(0, 64);
+  if (cf) return limitKeyFor(cf);
   const hops = (req.headers.get("x-forwarded-for") || "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  return (hops[hops.length - 1] || "unknown").slice(0, 64);
+  return limitKeyFor(hops[hops.length - 1] || "unknown");
 }
+
 
 /** Read a JSON body with a hard size cap. */
 export async function readJson(req: Request, maxBytes: number): Promise<Record<string, unknown>> {

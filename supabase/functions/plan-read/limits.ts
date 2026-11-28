@@ -1,3 +1,4 @@
+import { limitKeyFor } from "../_shared/plans-server/ipkey.ts";
 // Price my plans: who is calling, and how much plan reading the site allows.
 // Pure TypeScript (no Deno APIs) so the browser tests can check it too.
 
@@ -48,7 +49,7 @@ export function ipOf(headers: Headers): string {
     .split(",")
     .map((h) => h.trim())
     .filter(Boolean);
-  return (cf || hops[hops.length - 1] || "unknown").slice(0, 64);
+  return limitKeyFor(cf || hops[hops.length - 1] || "unknown");
 }
 
 /** Customer words while the owner's switch (plan_settings read_mode) is off. */

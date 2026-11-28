@@ -78,6 +78,8 @@ const IP_CREATE_LIMITS: Limit[] = [
 ];
 /** Past this the design is still saved and sent to the owner; only the customer receipt waits. */
 const DAY_CREATE_LIMITS: Limit[] = [{ scope: "global", max: 150, seconds: DAY }];
+/** A hard ceiling for everyone, so nobody can flood the owner's inbox or storage. */
+const HARD_CREATE_LIMITS: Limit[] = [{ scope: "global", max: 400, seconds: DAY, name: "hard-day" }];
 const RECEIPT_LIMITS: Limit[] = [{ scope: "detail", max: 3, seconds: DAY }];
 const CLEANUP_LIMITS: Limit[] = [{ scope: "global", max: 6, seconds: HOUR }];
 
@@ -186,6 +188,9 @@ async function create(body: Record<string, unknown>, req: Request) {
   const ip = ipOf(req);
   const over = await limit("create", ip, IP_CREATE_LIMITS, id);
   if (over) throw limitError(over);
+  if ((await limit("create-hard", ip, HARD_CREATE_LIMITS, id)) !== null) {
+    throw new HttpError(429, "We are getting a very large number of designs today. Please write to us at orders@greencabinetsny.com and we will price yours by hand.", { code: "busy-today" });
+  }
   inBackground("plan-quote cleanup", cleanupIfDue);
   // Past the daily cap for everyone we still keep the lead; only the customer receipt waits.
   const busyDay = (await limit("create-day", ip, DAY_CREATE_LIMITS, id)) !== null;
