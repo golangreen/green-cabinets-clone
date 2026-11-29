@@ -106,11 +106,15 @@ export default defineConfig(async ({ mode, isSsrBuild }): Promise<UserConfig> =>
   // refuses the build machine's default one ("Failed to load native binding", since
   // 2026-11-18). Pick swc's documented cache settings that work there (scripts/swc-env.mjs)
   // before swc loads, which is why the React plugin is imported here and not at the top.
-  if (process.env.WORKERS_CI === "1") {
-    const env = findSwcEnv((line) => console.log(`[swc-env] ${line}`));
+  // If no setting works there, build with the standard React plugin (Babel, plain JavaScript).
+  let swcOk = true;
+  if (process.env.WORKERS_CI === "1" || process.env.PLAN_FORCE_BABEL === "1") {
+    const env = process.env.PLAN_FORCE_BABEL === "1" ? null : findSwcEnv((line) => console.log(`[swc-env] ${line}`));
     if (env) Object.assign(process.env, env);
+    else swcOk = false;
   }
-  const { default: react } = await import("@vitejs/plugin-react-swc");
+  if (!swcOk) console.log("[swc-env] swc cannot load here: building with @vitejs/plugin-react (Babel)");
+  const { default: react } = swcOk ? await import("@vitejs/plugin-react-swc") : await import("@vitejs/plugin-react");
   return {
   server: {
     host: "::",
