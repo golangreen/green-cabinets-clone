@@ -20,7 +20,6 @@ const STEPS = [
 ];
 
 export const FAQS = [
-  { q: "Is it free?", a: "Yes. Pricing your plans is free, with no obligation." },
   {
     q: "What plans can I upload?",
     a: "PDF, JPG or PNG. An architect's set, a designer's drawings, a sketch on paper or a photo of a plan all work. Big sets are fine.",
