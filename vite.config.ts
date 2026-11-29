@@ -1,5 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
-import react from "@vitejs/plugin-react-swc";
+import { defineConfig, type Plugin, type UserConfig } from "vite";
 import path from "path";
 import { spawnSync } from "node:child_process";
 import { componentTagger } from "lovable-tagger";
@@ -101,7 +100,16 @@ function swatchDevProxyPlugin(): Plugin {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode, isSsrBuild }) => ({
+export default defineConfig(async ({ mode, isSsrBuild }): Promise<UserConfig> => {
+  // Cloudflare Workers Builds (WORKERS_CI=1): swc unpacks its compiler into a cache whose
+  // parent folder another user may write to, and refuses to load it ("Failed to load native
+  // binding", since 2026-11-18). Each build there is an isolated, single-use machine, the
+  // case swc documents this switch for. Set before swc loads, so the plugin is imported here.
+  if (process.env.WORKERS_CI === "1" && !process.env.SWC_NATIVE_BINDING_CACHE_SKIP_SECURITY_CHECK) {
+    process.env.SWC_NATIVE_BINDING_CACHE_SKIP_SECURITY_CHECK = "1";
+  }
+  const { default: react } = await import("@vitejs/plugin-react-swc");
+  return {
   server: {
     host: "::",
     port: 8080,
@@ -161,4 +169,5 @@ export default defineConfig(({ mode, isSsrBuild }) => ({
     },
     chunkSizeWarningLimit: 1000,
   },
-}));
+};
+});
