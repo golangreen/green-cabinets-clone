@@ -3,6 +3,7 @@ import path from "path";
 import { spawnSync } from "node:child_process";
 import { componentTagger } from "lovable-tagger";
 import { handleSwatch } from "./worker/index";
+import { findSwcEnv } from "./scripts/swc-env.mjs";
 
 // Runs the LocalBusiness JSON-LD validator at build start. Fails the build on errors.
 function validateJsonLdPlugin(): Plugin {
@@ -101,12 +102,13 @@ function swatchDevProxyPlugin(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig(async ({ mode, isSsrBuild }): Promise<UserConfig> => {
-  // Cloudflare Workers Builds (WORKERS_CI=1): swc unpacks its compiler into a cache whose
-  // parent folder another user may write to, and refuses to load it ("Failed to load native
-  // binding", since 2026-11-18). Each build there is an isolated, single-use machine, the
-  // case swc documents this switch for. Set before swc loads, so the plugin is imported here.
-  if (process.env.WORKERS_CI === "1" && !process.env.SWC_NATIVE_BINDING_CACHE_SKIP_SECURITY_CHECK) {
-    process.env.SWC_NATIVE_BINDING_CACHE_SKIP_SECURITY_CHECK = "1";
+  // Cloudflare Workers Builds (WORKERS_CI=1): swc unpacks its compiler into a cache and
+  // refuses the build machine's default one ("Failed to load native binding", since
+  // 2026-11-18). Pick swc's documented cache settings that work there (scripts/swc-env.mjs)
+  // before swc loads, which is why the React plugin is imported here and not at the top.
+  if (process.env.WORKERS_CI === "1") {
+    const env = findSwcEnv((line) => console.log(`[swc-env] ${line}`));
+    if (env) Object.assign(process.env, env);
   }
   const { default: react } = await import("@vitejs/plugin-react-swc");
   return {

@@ -1,29 +1,40 @@
-// Prints what the build machine is, which native packages npm installed, and why
-// @swc/core (Vite's React compiler) does or does not load. Never fails the build.
-// Added 2026-11-28: Cloudflare Workers Builds fails with "Failed to load native binding"
-// since 2026-11-18 while the same commits build on GitHub Actions.
-import { createRequire } from "node:module";
-import { existsSync, readdirSync } from "node:fs";
+// Prints what the build machine is, which native packages npm installed, and which swc
+// cache settings let @swc/core (Vite's React compiler) load. Never fails the build.
+// Added 2026-11-28 for Cloudflare Workers Builds ("Failed to load native binding" since
+// 2026-11-18 while the same commits build on GitHub Actions). See scripts/swc-env.mjs.
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { findSwcEnv } from "./swc-env.mjs";
 
-const require = createRequire(import.meta.url);
 const say = (...a) => console.log("[build-doctor]", ...a);
 
 try {
   const report = typeof process.report?.getReport === "function" ? process.report.getReport() : null;
-  say(`node ${process.version} ${process.platform}-${process.arch} glibc=${report?.header?.glibcVersionRuntime || "none"}`);
-  say(`npm_config_omit=${process.env.npm_config_omit || ""} npm_config_optional=${process.env.npm_config_optional || ""} CI=${process.env.CI || ""} WORKERS_CI=${process.env.WORKERS_CI || ""}`);
+  say(`node ${process.version} ${process.platform}-${process.arch} glibc=${report?.header?.glibcVersionRuntime || "none"} uid=${process.getuid?.()}`);
+  say(`CI=${process.env.CI || ""} WORKERS_CI=${process.env.WORKERS_CI || ""} HOME=${process.env.HOME || ""} XDG_CACHE_HOME=${process.env.XDG_CACHE_HOME || ""} TMPDIR=${process.env.TMPDIR || ""}`);
   for (const scope of ["@swc", "@rollup", "@esbuild"]) {
     const dir = `node_modules/${scope}`;
     const names = existsSync(dir) ? readdirSync(dir).filter((n) => /linux|darwin|win32|wasm/.test(n)) : [];
     say(`${scope}: ${names.join(", ") || "(none)"}`);
   }
-  try {
-    require("@swc/core");
-    say("@swc/core loads");
-  } catch (e) {
-    say("@swc/core FAILS:", e?.message);
-    for (const c of [].concat(e?.cause || [])) say("  cause:", String(c?.message || c).split("\n")[0]);
+  if (process.platform === "linux") {
+    for (const d of ["/", "/opt", "/opt/buildhome", "/opt/buildhome/.cache", "/tmp"]) {
+      try {
+        const s = statSync(d);
+        say(`${d} mode=${(s.mode & 0o7777).toString(8)} uid=${s.uid}`);
+      } catch {
+        say(`${d} missing`);
+      }
+    }
+    try {
+      const mounts = execFileSync("sh", ["-c", "grep -E ' (/|/tmp|/opt[^ ]*) ' /proc/mounts || true"], { encoding: "utf8" });
+      for (const line of mounts.trim().split("\n").filter(Boolean)) say(`mount ${line.split(" ").slice(1, 4).join(" ")}`);
+    } catch {
+      /* ignore */
+    }
   }
+  const env = findSwcEnv((line) => say(`swc ${line}`));
+  say(env ? `swc loads with ${JSON.stringify(env)}` : "swc loads with NO candidate");
 } catch (e) {
   say("could not check:", e?.message);
 }
