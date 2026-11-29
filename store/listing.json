@@ -22,5 +22,5 @@
     "phone": "+1 718 804 5488"
   },
   "ageRating": "4+ (all content questions: None; unrestricted web access: No)",
-  "whatToTest": "New: Design my kitchen (Home > Tools). Pick a shape and sizes, or try the sample room: new cabinets appear on the walls in 3D with the price and NKBA checks. Try door colors and countertops, then Add to my project and send a quote."
+  "whatToTest": "New in 1.1: built for the iPhone Duo. Open the Duo: the app should fill the whole inner screen and turn sideways and upright. Closed, and on every other iPhone, it stays upright as before. Check Home, Our work, Plan (3D kitchen, scan), Materials and Quote on the open screen, and that nothing sits under the camera in the corner or across the fold."
 }
