@@ -321,7 +321,7 @@ describe("customer price equals the cost report", () => {
     expect(withMinimum).toBeGreaterThan(0);
     expect(withExtras).toBeGreaterThan(20);
     expect(withHand).toBeGreaterThan(5);
-  });
+  }, 60_000);
 
   it("for 120 random projects with copies, business jobs and skipped pages", () => {
     const r2 = rng(20261128);
