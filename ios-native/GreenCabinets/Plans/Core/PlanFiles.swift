@@ -44,6 +44,8 @@ final class PlanFileStore: @unchecked Sendable {
     /// The website's limits (src/components/plans/reading.ts): at most 12 files, each up to 150 MB.
     static let maxFiles = 12
     static let maxFileBytes = 150 * 1024 * 1024
+    /// The website's cap on the whole set (MAX_PAGES in src/lib/plans/pdf.ts): 200 pages across every file.
+    static let maxPages = 200
     /// Never draw more pixels than a phone can safely hold (the website's canvas cap).
     static let maxPixels = 16_000_000
     static let thumbLongSide = 320
@@ -51,6 +53,7 @@ final class PlanFileStore: @unchecked Sendable {
     /// The website's words for a file we cannot use or that is too big.
     static let fileWords = "We added the files we can read. PDF, JPG and PNG files up to 150 MB work best."
     static let tooManyWords = "You can add up to 12 files."
+    static let tooManyPagesWords = "That is more than 200 pages. Please send the pages with kitchens, baths, closets and millwork."
     static let saveWords = "We could not save this file. Please try again."
 
     private static let pdfType = "application/pdf"
@@ -156,14 +159,17 @@ final class PlanFileStore: @unchecked Sendable {
                 throw PlanError(code: "invalid", words: "\"\(name)\" is locked with a password. Please send a copy without a password.")
             }
             let count = doc.pageCount
+            try requirePages(count)
             file = PlanFile(id: id, name: Self.named(name, as: .pdf), type: Self.pdfType, size: size, pageCount: count)
             try Self.move(staging, to: Self.storedURL(file, in: directory))
         case .jpeg, .png:
             guard Self.storedSize(of: staging) != nil else { throw Self.cannotOpenImage(name) }
+            try requirePages(1)
             file = PlanFile(id: id, name: Self.named(name, as: kind), type: kind == .png ? "image/png" : "image/jpeg", size: size, pageCount: 1)
             try Self.move(staging, to: Self.storedURL(file, in: directory))
         case .heic:
             guard Self.storedSize(of: staging) != nil else { throw Self.cannotOpenImage(name) }
+            try requirePages(1)
             let converted = Self.storedURL(PlanFile(id: id, name: "", type: "image/jpeg", size: 0, pageCount: 1), in: directory)
             guard let bytes = Self.convertToJPEG(staging, to: converted) else {
                 try? FileManager.default.removeItem(at: converted)
@@ -181,6 +187,7 @@ final class PlanFileStore: @unchecked Sendable {
     func add(jpegPages pages: [Data], name: String) throws(PlanError) -> PlanFile {
         guard !pages.isEmpty else { throw PlanError(code: "empty") }
         try requireRoom()
+        try requirePages(pages.count)
         let cleaned = Self.cleanName(name)
         var total = 0
         for data in pages {
@@ -264,10 +271,17 @@ final class PlanFileStore: @unchecked Sendable {
         if lock.withLock({ list.count }) >= Self.maxFiles { throw Self.tooMany }
     }
 
+    /// Would `extra` more pages take the whole set over 200? Asked early, once a file's page count is known, so
+    /// nothing is stored for a file that cannot be kept. `register` asks again under the lock.
+    private func requirePages(_ extra: Int) throws(PlanError) {
+        if lock.withLock({ list.reduce(0) { $0 + $1.pageCount } }) + extra > Self.maxPages { throw Self.tooManyPages }
+    }
+
     /// Puts a stored file on the list and saves the list. On any trouble the stored original is deleted again.
     private func register(_ file: PlanFile) throws(PlanError) {
         let failure: PlanError? = lock.withLock {
             guard list.count < Self.maxFiles else { return Self.tooMany }
+            guard list.reduce(0, { $0 + $1.pageCount }) + file.pageCount <= Self.maxPages else { return Self.tooManyPages }
             list.append(file)
             do {
                 try persistLocked()
@@ -293,6 +307,7 @@ final class PlanFileStore: @unchecked Sendable {
 
     private static let tooBig = PlanError(code: "too-big", words: fileWords)
     private static let tooMany = PlanError(code: "too-big", words: tooManyWords)
+    private static let tooManyPages = PlanError(code: "too-many-pages", words: tooManyPagesWords)
     private static let invalid = PlanError(code: "invalid", words: fileWords)
 
     private static func cannotOpenImage(_ name: String) -> PlanError {

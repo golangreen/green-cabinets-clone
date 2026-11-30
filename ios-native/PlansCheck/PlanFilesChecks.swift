@@ -474,6 +474,72 @@ extension PlansCheck {
             try expect(PlanFileStore(directory: dir).files.isEmpty, "a missing original is dropped")
         }
 
+        // ------------------------------------------------------------ the 200 page cap (the website's MAX_PAGES)
+
+        let pagesWords = "That is more than 200 pages. Please send the pages with kitchens, baths, closets and millwork."
+        func smallPDF(_ pages: Int) -> URL {
+            let url = temp.appendingPathComponent("pages-\(pages)-\(UUID().uuidString).pdf")
+            makePDF(at: url, pages: pages) { ctx, _ in ctx.stroke(CGRect(x: 100, y: 100, width: 50, height: 50)) }
+            return url
+        }
+        func pageTotal(_ store: PlanFileStore) -> Int { store.files.reduce(0) { $0 + $1.pageCount } }
+
+        await check("plan files: 150 pages, then 50 pages, makes exactly 200 and is allowed") {
+            let (store, dir) = newStore()
+            try expectEqual(try store.add(url: smallPDF(150)).pageCount, 150, "150 pages")
+            try expectEqual(try store.add(url: smallPDF(50)).pageCount, 50, "50 pages")
+            try expectEqual(pageTotal(store), 200, "total pages")
+            try expectEqual(store.pages().count, 200, "pages()")
+            try expectEqual(store.pages().last?.index, 199, "last index")
+
+            // At 200 nothing more fits: a photo, a camera photo and a scan are each refused, in the same words.
+            let before = listing(dir)
+            var e = try await planError("a photo at 200") { _ = try store.add(url: try pick("one more.jpg", solidJPEG(60, 40))) }
+            try expectEqual(e.code, "too-many-pages", "photo code")
+            try expectEqual(e.words, pagesWords, "photo words")
+            e = try await planError("a camera photo at 200") { _ = try store.add(jpegPages: [solidJPEG(60, 40)], name: "Camera") }
+            try expectEqual(e.code, "too-many-pages", "camera code")
+            e = try await planError("a scan at 200") { _ = try store.add(jpegPages: [solidJPEG(60, 40), solidJPEG(60, 40)], name: "Scan") }
+            try expectEqual(e.code, "too-many-pages", "scan code")
+            e = try await planError("a PDF at 200") { _ = try store.add(url: smallPDF(1)) }
+            try expectEqual(e.code, "too-many-pages", "pdf code")
+            try expectEqual(listing(dir), before, "nothing new in the folder")
+            try expectEqual(pageTotal(store), 200, "still 200")
+            try expect(!e.words.contains("\u{2014}"), "no em dashes")
+
+            // A removed file frees its pages.
+            store.remove(id: store.files[1].id)
+            _ = try store.add(url: try pick("fits now.jpg", solidJPEG(60, 40)))
+            try expectEqual(pageTotal(store), 151, "after remove and add")
+        }
+
+        await check("plan files: 150 pages, then 51 pages throws too-many-pages and leaves nothing behind") {
+            let (store, dir) = newStore()
+            _ = try store.add(url: smallPDF(150))
+            let before = listing(dir)
+            let e = try await planError("51 more pages") { _ = try store.add(url: smallPDF(51)) }
+            try expectEqual(e.code, "too-many-pages", "code")
+            try expectEqual(e.words, pagesWords, "words")
+            try expectEqual(listing(dir), before, "the folder has no new files")
+            try expectEqual(store.files.count, 1, "files")
+            try expectEqual(pageTotal(store), 150, "pages")
+            try expectEqual(PlanFileStore(directory: dir).files.count, 1, "the saved list is unchanged")
+
+            // A scan that crosses the line, and one PDF that is over 200 alone.
+            let scan = try await planError("scan over") { _ = try store.add(jpegPages: (0..<51).map { _ in solidJPEG(30, 20) }, name: "Scan") }
+            try expectEqual(scan.code, "too-many-pages", "scan code")
+            try expectEqual(listing(dir), before, "the folder is unchanged after a scan")
+            let (empty, emptyDir) = newStore()
+            let alone = try await planError("201 alone") { _ = try empty.add(url: smallPDF(201)) }
+            try expectEqual(alone.code, "too-many-pages", "a single 201 page PDF")
+            try expectEqual(listing(emptyDir).filter { $0 != "plan-files.json" }, [], "nothing stored for it")
+            // 12 files is checked first.
+            let (full, _) = newStore()
+            for n in 0..<12 { _ = try full.add(url: try pick("p\(n).jpg", solidJPEG(30, 20))) }
+            let twelve = try await planError("13th and over") { _ = try full.add(url: smallPDF(201)) }
+            try expectEqual(twelve.code, "too-big", "the 12 file rule comes first")
+        }
+
         // ------------------------------------------------------------ memory (Review Focus 2)
 
         await check("plan files: 120 big pages at 2200 px grow memory by under 300 MB") {
