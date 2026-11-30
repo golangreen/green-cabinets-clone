@@ -502,12 +502,12 @@ struct ScanResultView: View {
     private var actions: some View {
         VStack(spacing: Space.m) {
             if scan.sample {
-                Text("This is a sample. On an iPhone Pro or iPad Pro, scan your own room from the Plan tab.")
+                Text("This is an example. Back in My kitchen, type your own sizes or scan your room.")
                     .secondaryText().fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if added {
-                Button { model.tab = .quote } label: {
-                    ActionLabel(title: "Review and send", systemImage: "paperplane")
+                Button { model.openKitchen() } label: {
+                    ActionLabel(title: "Back to My kitchen", systemImage: "checkmark")
                 }
                 .primaryActionStyle()
             } else {
@@ -515,7 +515,7 @@ struct ScanResultView: View {
                     let lines = layoutLines
                     prepare { model.attach(scan: scan, pictures: $0, lead: lines.lead, tail: lines.tail); added = true }
                 } label: {
-                    ActionLabel(title: working ? "Preparing…" : "Add to my project", systemImage: "plus")
+                    ActionLabel(title: working ? "Preparing…" : "Add to My kitchen", systemImage: "plus")
                 }
                 .primaryActionStyle()
                 .disabled(working)

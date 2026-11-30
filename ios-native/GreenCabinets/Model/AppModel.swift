@@ -1,8 +1,9 @@
 import SwiftUI
 import Observation
 
+/// Four tabs: Home, My kitchen (the three steps and the send), Colors, Our work.
 enum AppTab: Hashable {
-    case home, work, plan, materials, quote
+    case home, kitchen, colors, work
 }
 
 /// Something the person made with a tool, waiting to go out with their request.
@@ -74,6 +75,7 @@ struct ProjectBasket: Codable {
 @Observable
 final class AppModel {
     var tab: AppTab = .home
+    /// Screens open on the My kitchen tab: "sizes", "board", "send" or a room's id
     var planPath: [String] = []
     var toast: String?
     /// "Match a color" is open
@@ -134,7 +136,7 @@ final class AppModel {
         guard !new.isEmpty else { return }
         basket.items.append(contentsOf: new)
         if quiet { return }
-        say(new.count == 1 ? "1 picture added to your project" : "\(new.count) pictures added to your project")
+        say(new.count == 1 ? "1 picture added to My kitchen" : "\(new.count) pictures added to My kitchen")
     }
 
     func add(lengths: [Double]) {
@@ -154,7 +156,7 @@ final class AppModel {
                 basket.items.append(Attachment(kind: .scan, title: title, jpeg: data))
             }
         }
-        say("Room scan added to your project")
+        say("Your kitchen plan is in My kitchen")
     }
 
     func keep(scan room: ScannedRoom, typed: String? = nil, picked: Set<Int>? = nil) -> SavedScan {
@@ -173,15 +175,15 @@ final class AppModel {
 
     func isPicked(_ line: String) -> Bool { basket.picks.contains(line) }
 
-    /// "Add to quote": keeps the choice with the request, without leaving the page.
+    /// "Add to my kitchen": keeps the choice with the request, without leaving the page.
     func togglePick(_ line: String) {
         if let i = basket.picks.firstIndex(of: line) {
             basket.picks.remove(at: i)
             Haptics.light()
-            say("Removed from your quote", haptic: false)
+            say("Taken out of My kitchen", haptic: false)
         } else {
             basket.picks.append(line)
-            say("Added to your quote")
+            say("Added to My kitchen")
         }
     }
 

@@ -52,7 +52,7 @@ struct MaterialsView: View {
             .scrollIndicators(.hidden)
             .debugScroll()
             .background(Brand.ink)
-            .navigationTitle("Materials")
+            .navigationTitle("Colors")
             .navigationDestination(for: PanelRoute.self) { r in
                 PanelDetailView(panel: r.panel).zoomDestination(r.zoomID, in: zoom)
             }
@@ -217,7 +217,7 @@ struct PanelTile: View {
         .buttonStyle(PressableStyle())
         .contextMenu {
             Button { model.togglePick(panel.requestLine) } label: {
-                picked ? Label("Remove from quote", systemImage: "minus.circle") : Label("Add to quote", systemImage: "text.badge.plus")
+                picked ? Label("Take out of my kitchen", systemImage: "minus.circle") : Label("Add to my kitchen", systemImage: "plus.circle")
             }
             if Tools.arSupported {
                 Button { panel.openInAR(model) } label: {
@@ -229,7 +229,7 @@ struct PanelTile: View {
             panel.swatch(px: 600, large: true).frame(width: 300, height: 300)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([panel.name, panel.code, picked ? "in your quote" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([panel.name, panel.code, picked ? "in My kitchen" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens the color")
     }
 }
@@ -497,14 +497,14 @@ private struct FinishTile: View {
         .buttonStyle(PressableStyle())
         .contextMenu {
             Button { model.togglePick(finish.requestLine) } label: {
-                picked ? Label("Remove from quote", systemImage: "minus.circle") : Label("Add to quote", systemImage: "text.badge.plus")
+                picked ? Label("Take out of my kitchen", systemImage: "minus.circle") : Label("Add to my kitchen", systemImage: "plus.circle")
             }
             if Tools.arSupported {
                 Button { model.openCabinets(wearing: finish) } label: { Label("See it in your room", systemImage: "cube.transparent") }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(picked ? "\(finish.name), in your quote" : finish.name)
+        .accessibilityLabel(picked ? "\(finish.name), in My kitchen" : finish.name)
     }
 }
 

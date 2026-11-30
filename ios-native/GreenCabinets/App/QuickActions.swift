@@ -13,14 +13,14 @@ enum QuickActions {
         case "text":
             model.textUs()
         case "measure":
-            model.tab = .plan
+            model.openKitchen()
             model.openMeasure()
         case "quote":
-            model.tab = .quote
+            model.openKitchen()
         case "match":
             model.showColorMatch = true
-        case "board":
-            model.openBoard()
+        case "board", "kitchen":
+            model.openKitchen()
         default:
             break
         }

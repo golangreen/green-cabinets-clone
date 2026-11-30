@@ -11,25 +11,25 @@ struct GreenCabinetsApp: App {
         _model = State(initialValue: m)
         #if DEBUG
         // Screenshots and checks only (compiled out of App Store builds):
-        //   -tab plan|work|materials|quote   open on that tab
+        //   -tab home|kitchen|colors|work|send   open on that tab
         //   -open sample|wood:<slug>         push a screen there
         let args = ProcessInfo.processInfo.arguments
         func arg(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         switch arg("-tab") {
         case "work": m.tab = .work
-        case "plan": m.tab = .plan
-        case "materials": m.tab = .materials
+        case "kitchen", "plan": m.tab = .kitchen
+        case "colors", "materials": m.tab = .colors
         case "home": m.tab = .home
-        case "quote": m.tab = .quote
+        case "send", "quote": m.tab = .kitchen; m.planPath = ["send"]
         default: break
         }
-        if arg("-open") == "sample" { m.tab = .plan; m.planPath = ["sample"] }
-        if arg("-open") == "sizes" { m.tab = .plan; m.planPath = ["sizes"] }
+        if arg("-open") == "sample" { m.tab = .kitchen; m.planPath = ["sample"] }
+        if arg("-open") == "sizes" { m.tab = .kitchen; m.planPath = ["sizes"] }
         //   -typed l|u|galley|one            a kitchen from typed sizes, opened
         if let t = arg("-typed"), let shape = KitchenShape.allCases.first(where: { $0.rawValue.lowercased().hasPrefix(t) }) {
             let (room, picked) = shape.room(shape.start, ceiling: 8, window: true)
             let s = m.keep(scan: room, typed: shape.line(shape.start, ceiling: 8, window: true), picked: picked)
-            m.tab = .plan; m.planPath = [s.id]
+            m.tab = .kitchen; m.planPath = [s.id]
         }
         //   -quick text|measure|quote        as if picked from the app icon
         if let q = arg("-quick") { QuickActions.pending = q }
@@ -59,8 +59,9 @@ struct GreenCabinetsApp: App {
     }
 }
 
-/// Five tabs: the work, the tools to plan a room, the materials, and the quote
-/// that collects everything. Each tab keeps its own navigation.
+/// Four tabs. Home says who we are, My kitchen is the one path (your room, your
+/// colors, send it to us), Colors and Our work are there to browse. Each tab keeps
+/// its own navigation.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -71,19 +72,15 @@ struct RootView: View {
             HomeView()
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(AppTab.home)
+            MyKitchenView()
+                .tabItem { Label("My kitchen", systemImage: "square.split.bottomrightquarter") }
+                .tag(AppTab.kitchen)
+            MaterialsView()
+                .tabItem { Label("Colors", systemImage: "swatchpalette") }
+                .tag(AppTab.colors)
             WorkView()
                 .tabItem { Label("Our work", systemImage: "photo.on.rectangle.angled") }
                 .tag(AppTab.work)
-            PlanView()
-                .tabItem { Label("Plan", systemImage: "ruler") }
-                .tag(AppTab.plan)
-            MaterialsView()
-                .tabItem { Label("Materials", systemImage: "square.stack.3d.up") }
-                .tag(AppTab.materials)
-            QuoteView()
-                .tabItem { Label("Quote", systemImage: "paperplane") }
-                .badge(model.basket.count)
-                .tag(AppTab.quote)
         }
         .minimizesTabBarOnScroll()
         .sensoryFeedback(.selection, trigger: model.tab)

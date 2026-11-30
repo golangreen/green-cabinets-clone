@@ -29,8 +29,8 @@ extension View {
             }
             Button { model.togglePick(p.requestLine) } label: {
                 model.isPicked(p.requestLine)
-                    ? Label("Remove from quote", systemImage: "minus.circle")
-                    : Label("Add to quote", systemImage: "text.badge.plus")
+                    ? Label("Take out of my kitchen", systemImage: "minus.circle")
+                    : Label("Add to my kitchen", systemImage: "plus.circle")
             }
             ShareLink(item: Image(p.id), subject: Text(p.title), message: Text(Content.shareLine),
                       preview: SharePreview(p.title, image: Image(p.id)))

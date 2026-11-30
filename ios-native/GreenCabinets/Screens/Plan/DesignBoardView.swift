@@ -25,7 +25,7 @@ struct DesignBoardView: View {
                     } else {
                         Text("Your kitchen, so far").eyebrow()
                     }
-                    Text("Design board").heroTitle()
+                    Text("On one page").heroTitle()
                     Text("Keep adding as you go. Save it, print it, or share it with anyone helping you decide.")
                         .secondaryText().fixedSize(horizontal: false, vertical: true)
                 }
@@ -45,7 +45,7 @@ struct DesignBoardView: View {
         .scrollIndicators(.hidden)
         .debugScroll()
         .background(Brand.ink)
-        .navigationTitle("Design board")
+        .navigationTitle("Save or print")
         .task {
             #if DEBUG
             // -export: writes the printed page to Documents, for checking
@@ -78,12 +78,12 @@ struct DesignBoardView: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: Space.l) {
-            Text("Nothing here yet. Try cabinets in AR, scan the room, or pick finishes you like. It all collects here.")
+            Text("Nothing here yet. Your room and the colors you pick in My kitchen show up here.")
                 .bodyText().fixedSize(horizontal: false, vertical: true)
             ActionRow {
-                Button { model.tab = .plan } label: { ActionLabel(title: "Plan the room", systemImage: "ruler") }
+                Button { model.openKitchen() } label: { ActionLabel(title: "My kitchen", systemImage: "square.split.bottomrightquarter") }
                     .primaryActionStyle()
-                Button { model.tab = .materials } label: { ActionLabel(title: "Pick finishes", systemImage: "swatchpalette") }
+                Button { model.tab = .colors } label: { ActionLabel(title: "Pick colors", systemImage: "swatchpalette") }
                     .secondaryActionStyle()
             }
         }
@@ -180,7 +180,7 @@ struct DesignBoardView: View {
     private var actions: some View {
         VStack(spacing: Space.m) {
             if !showingSent {
-                Button { model.tab = .quote } label: { ActionLabel(title: "Send it to Green Cabinets", systemImage: "paperplane") }
+                Button { model.openSend() } label: { ActionLabel(title: "Send it to Green Cabinets", systemImage: "paperplane") }
                     .primaryActionStyle()
             }
             ActionRow {
@@ -301,7 +301,7 @@ struct BoardPoster: View {
 
     /// One US letter page, the board scaled down to fit if it runs long.
     @MainActor func pdf() -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Green Cabinets design board.pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Green Cabinets - my kitchen.pdf")
         try? FileManager.default.removeItem(at: url)
         let r = ImageRenderer(content: self.frame(width: Self.page.width).fixedSize(horizontal: false, vertical: true))
         var ok = false
@@ -332,7 +332,7 @@ struct BoardPoster: View {
                 Spacer()
                 Text(date.formatted(date: .long, time: .omitted)).font(.system(size: 9)).foregroundStyle(soft)
             }
-            Text("Design board").font(.custom("CormorantGaramond-Medium", size: 40)).foregroundStyle(inkText)
+            Text("My kitchen").font(.custom("CormorantGaramond-Medium", size: 40)).foregroundStyle(inkText)
 
             if let hero = pictures.first {
                 Color.clear.frame(height: pictures.count > 1 ? 230 : 320)
