@@ -1,0 +1,27 @@
+{
+  "areas": [
+    {
+      "areaId": "k1",
+      "name": "Kitchen",
+      "low": 11250,
+      "high": 13500,
+      "mid": 12074
+    },
+    {
+      "areaId": "v1",
+      "name": "Bathroom vanity",
+      "low": 1200,
+      "high": 1500,
+      "mid": 1301
+    }
+  ],
+  "total": {
+    "low": 12500,
+    "high": 15000,
+    "mid": 13375
+  },
+  "install": {
+    "included": true,
+    "amount": 879
+  }
+}

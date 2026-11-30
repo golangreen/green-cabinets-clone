@@ -263,7 +263,7 @@ export function combineReads(reads: PlanRead[], triaged?: PlanPage[]): PlanRead 
 }
 
 /** Short words for the next read: what was already found, so names stay the same. */
-function contextFrom(areas: Area[], customer?: string): string {
+export function contextFrom(areas: Area[], customer?: string): string {
   const parts: string[] = [];
   if (customer) parts.push(customer);
   if (areas.length) {

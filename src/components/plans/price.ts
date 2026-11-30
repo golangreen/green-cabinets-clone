@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { CustomerPrice, ProjectSpec } from "@plans/types.ts";
 import { customerPrice, type SellTable } from "@plans/sell.ts";
 import { getSellTable } from "@/lib/plans/api";
+import { BUSINESS_REASON, withHandPricing } from "@/lib/plans/handPricing";
 
 let cached: SellTable | null = null;
 let pending: Promise<SellTable> | null = null;
@@ -41,15 +42,8 @@ export function useSellTable(): { table: SellTable | null; failed: boolean; retr
   return { table, failed, retry: () => setN((x) => x + 1) };
 }
 
-/** Restaurants, offices, shops and buildings: priced by hand, never an instant range. */
-export const BUSINESS_REASON = "We price restaurants, offices, shops and buildings by hand, so every detail is right.";
-
-/** The price with the hand-priced reasons the screens show (big jobs from pricing, business jobs here too). */
-export function withHandPricing(spec: ProjectSpec, price: CustomerPrice | null): CustomerPrice | null {
-  if (!price || price.handPriced) return price;
-  if ((spec as ProjectSpec & { projectType?: string }).projectType === "business") return { ...price, handPriced: { reason: BUSINESS_REASON } };
-  return price;
-}
+// The hand-pricing words live in a React-free module the iPhone app's engine shares.
+export { BUSINESS_REASON, withHandPricing };
 
 /** Live price for the spec, or null while the table loads (or with no rooms). */
 export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; failed: boolean; retry: () => void } {

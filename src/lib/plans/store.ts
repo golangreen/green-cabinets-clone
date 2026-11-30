@@ -16,6 +16,7 @@ import { DEFAULT_MATERIALS, hasCounter } from "@plans/catalog.ts";
 import { makeArea, readCoverage, specFromRead, type FlowSpec, type ProjectType } from "./areas";
 import { clearFiles as clearStoredFiles, saveFiles } from "./fileStore";
 import type { PlanPageImage } from "./pdf";
+import type { Timing } from "./timing";
 
 export type { PlanPageImage };
 // The pure room helpers live in areas.ts (shared with the iPhone app); the website still imports them from here.
@@ -26,7 +27,7 @@ export type FlowStep = "plans" | "check" | "materials" | "design" | "send" | "se
 export const FLOW_STEPS: FlowStep[] = ["plans", "check", "materials", "design", "send"];
 
 export type Role = "homeowner" | "designer" | "contractor";
-export type Timing = "asap" | "1-3" | "3-6" | "pricing";
+export type { Timing };
 /** How many of a room (kitchens, vanities, closets), default 1. */
 export type CountedArea = Area & { count?: number };
 

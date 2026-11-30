@@ -4,6 +4,7 @@ import type { Area, ProjectSpec } from "@plans/types.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { safeStorage, usePlanFiles, type ContactDraft } from "@/lib/plans/store";
+import { TIMING_WORDS } from "@/lib/plans/timing";
 import { createQuote, finalizeQuote, render3dName, uploadFile, type CreateResult, type FileKind, type UploadRequest } from "@/lib/plans/api";
 import { elevationSvg, markPage, planSvg, svgToPng } from "@/lib/plans/drawings";
 import { roomShots } from "./captures";
@@ -28,12 +29,8 @@ interface Item {
 export const MAX_UPLOAD_MB = 25;
 const MAX_ITEMS = 40;
 
-export const TIMING_WORDS: Record<Exclude<ContactDraft["timing"], "">, string> = {
-  asap: "As soon as possible",
-  "1-3": "In 1 to 3 months",
-  "3-6": "In 3 to 6 months",
-  pricing: "Just pricing for now",
-};
+// The words live in a React-free module the iPhone app's engine shares.
+export { TIMING_WORDS };
 
 /** "11222" or "123 Main St, Brooklyn, NY 11222" -> address and zip fields. */
 export function splitAddress(text: string): { address?: string; zip?: string } {
