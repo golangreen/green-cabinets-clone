@@ -5,9 +5,8 @@ import UIKit
 /// through the same email functions the website uses. With pictures or a
 /// scan it goes as one email with attachments; text only goes as a message.
 enum Sender {
-    private static let base = URL(string: "https://cqkvrqkelzdctlloobos.supabase.co/functions/v1/")!
-    /// The public (publishable) key the website also ships; it only allows calling these functions.
-    private static let publicKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNxa3ZycWtlbHpkY3RsbG9vYm9zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEzNjc2NDUsImV4cCI6MjEwNjk0MzY0NX0.rM63zdRewZbq1Ix4XuJzEZBCUrvx6Tc_4GH8Dxud1pA"
+    private static let base = SupabaseConfig.functionsBase
+    private static let publicKey = SupabaseConfig.publishableKey
 
     struct Request {
         var name: String
