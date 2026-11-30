@@ -396,7 +396,7 @@ struct PlansCheck {
             var e = try await planError("read") { _ = try await api(timeScale: 0.005).read(onePage, context: nil) }
             try expectEqual(e.code, "timeout", "read code")
             try expectEqual(e.status, 504, "read status")
-            try expectEqual(await api(timeScale: 0.01).readerOn(), false, "readerOn")
+            try expectEqual(await api(timeScale: 0.01).readerOn(), true, "readerOn when the status call hangs")
             Stub.install { _ in Stub.Reply(hang: true) }
             e = try await planError("table") { _ = try await api(timeScale: 0.01).sellTable() }
             try expectEqual(e, PlanError.noTable, "table")
@@ -494,17 +494,21 @@ struct PlansCheck {
             try expect(body["pages"]?.array?.first?["text"] == nil, "nil text must be left out")
         }
 
-        await check("readerOn: on, off, and any failure is off") {
+        await check("readerOn: only an explicit reading:false is off") {
             Stub.install { _ in Stub.Reply(status: 200, body: "{\"reading\":true}") }
             try expectEqual(await api().readerOn(), true, "on")
             let seen = try expectOne(Stub.log)
             try expectEqual(try JSONDecoder().decode(JSONValue.self, from: seen.body)["action"], .string("status"), "action")
             Stub.install { _ in Stub.Reply(status: 200, body: "{\"reading\":false}") }
             try expectEqual(await api().readerOn(), false, "off")
+            Stub.install { _ in Stub.Reply(status: 200, body: "not json") }
+            try expectEqual(await api().readerOn(), true, "a body that is not JSON")
             Stub.install { _ in Stub.Reply(status: 500, body: "nope") }
-            try expectEqual(await api().readerOn(), false, "server error")
+            try expectEqual(await api().readerOn(), true, "server error")
+            Stub.install { _ in Stub.Reply(failure: .notConnectedToInternet) }
+            try expectEqual(await api().readerOn(), true, "offline")
             Stub.install { _ in Stub.Reply(failure: .timedOut) }
-            try expectEqual(await api().readerOn(), false, "network error")
+            try expectEqual(await api().readerOn(), true, "network timeout")
         }
 
         // ------------------------------------------------------------ the sell table, offline

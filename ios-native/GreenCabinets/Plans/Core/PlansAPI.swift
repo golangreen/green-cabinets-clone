@@ -223,12 +223,12 @@ struct PlansAPI: Sendable {
 
     // MARK: plan-read
 
-    /// Is the plan reader switched on? Any failure counts as off (the screens then offer typing the sizes).
+    /// Is the plan reader switched on? Like the website's checkReader: only an explicit `{"reading": false}`
+    /// says off. Any other answer, a network failure or a timeout counts as on (the read itself then says what went wrong).
     func readerOn() async -> Bool {
         let request = makeRequest("plan-read", body: Data(#"{"action":"status"}"#.utf8), timeout: 6)
-        guard let (data, response) = try? await send(request, deadline: 6), (200..<300).contains(response.statusCode),
-              let reading = Self.parse(data)?.object?["reading"] else { return false }
-        return reading.bool != false
+        guard let (data, _) = try? await send(request, deadline: 6) else { return true }
+        return Self.parse(data)?["reading"]?.bool != false
     }
 
     /// Sorts every page of a big set (small images) and says which are cabinet pages.
