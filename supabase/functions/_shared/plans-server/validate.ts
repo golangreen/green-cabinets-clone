@@ -180,6 +180,8 @@ export const createSchema = z.object({
   role: roleSchema,
   guard: z.object({ hp: z.string().max(400), elapsedMs: z.number().finite() }),
   files: z.array(fileSchema).max(MAX_FILES).default([]),
+  /** Where the design was sent from. The iPhone app sends "app"; those designs stay free (pay.ts gate). */
+  channel: z.enum(["web", "app"]).default("web"),
 });
 
 export const MIN_DWELL_MS = 3000;
