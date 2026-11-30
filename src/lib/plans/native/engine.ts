@@ -26,7 +26,7 @@ import { FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishTabs } from "../finishTabs"
 import { withHandPricing } from "../handPricing";
 import { BUSY_WORDS, combineReads, contextFrom, planReads } from "../readPlans";
 import { TIMING_WORDS } from "../timing";
-import { areaSummary, checkWords, customerChecks, DOOR_WORDS, HARDWARE_WORDS, includedFor, PHOTO_AI_WORDS, PRIVACY_WORDS, READER_OFF_WORDS } from "../../../components/plans/describe";
+import { areaSummary, areaTags, checkWords, customerChecks, DOOR_WORDS, HARDWARE_WORDS, includedFor, PHOTO_AI_WORDS, PRIVACY_WORDS, READER_OFF_WORDS } from "../../../components/plans/describe";
 
 // Set by the build (esbuild define): the git commit the shared code was built from, and its date.
 declare const __GC_COMMIT__: string;
@@ -34,6 +34,8 @@ declare const __GC_BUILT__: string;
 
 /** The width the drawings are made at when the app does not say: a phone's list width, as the website's Design step draws them. */
 const DRAWING_WIDTH = 330;
+/** The width of the drawings sent with a design, and of their pictures (submit.ts drawingPictures). */
+const SEND_DRAWING_WIDTH = 1600;
 
 // The arguments come from JSON, so nothing about their shape is trusted until it is used.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,6 +109,34 @@ const calls: Record<string, (args: Args) => unknown> = {
     layout.runs.forEach((_, i) => add(runTitle(layout, i), () => elevationDrawing(layout, i, { theme: "dark", materials, width, area, title: false, labels: "plain" })));
     return out;
   },
+
+  // The drawings sent with a design, exactly as the website's submit.ts drawingPictures makes them:
+  // light paper, 1600 px, the shop labels and titles (the owner reads them), named <areaId>-plan.png
+  // and <areaId>-wall-N.png. Each is an SVG the app turns into a PNG `width` px wide.
+  sendDrawings: (a) => {
+    const area = need<Area>(a, "area");
+    const layout = layoutArea(area);
+    const materials: Materials = resolveMaterials(a.spec ?? { materials: undefined }, area);
+    const width = SEND_DRAWING_WIDTH;
+    const out: Array<{ name: string; svg: string; width: number }> = [];
+    // A drawing that cannot be made is left out, as the website does.
+    const add = (name: string, make: () => string) => {
+      try {
+        out.push({ name, svg: make(), width });
+      } catch {
+        /* skip this drawing */
+      }
+    };
+    add(`${area.id}-plan.png`, () => planDrawing(layout, { theme: "light", width, area }).svg);
+    layout.runs.forEach((_, r) => add(`${area.id}-wall-${r + 1}.png`, () => elevationDrawing(layout, r, { theme: "light", materials, width, area }).svg));
+    return out;
+  },
+
+  // A room's picks over the project's (the 3D view and the pictures of a room use these).
+  materials: (a) => resolveMaterials(a.spec ?? { materials: undefined }, need<Area>(a, "area")),
+
+  // Short tags that link a room to its marks on the plan pages: K1, V1, V2, C1 ...
+  tags: (a) => areaTags(need<Area[]>(a, "areas")),
 
   catalog: () => ({
     doors: DOOR_STYLES,

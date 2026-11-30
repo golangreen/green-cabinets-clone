@@ -30,7 +30,7 @@ import { counterOptions, lookupFinish } from "../finishLookup";
 import { combineReads, contextFrom, planReads, BUSY_WORDS } from "../readPlans";
 import { withHandPricing } from "../handPricing";
 import { TIMING_WORDS } from "../timing";
-import { areaSummary, checkWords, customerChecks, DOOR_WORDS, HARDWARE_WORDS, includedFor, PHOTO_AI_WORDS, PRIVACY_WORDS, READER_OFF_WORDS } from "@/components/plans/describe";
+import { areaSummary, areaTags, checkWords, customerChecks, DOOR_WORDS, HARDWARE_WORDS, includedFor, PHOTO_AI_WORDS, PRIVACY_WORDS, READER_OFF_WORDS } from "@/components/plans/describe";
 import { bundleProblems } from "../../../../scripts/lib/plansBundleGuard.mjs";
 
 const ROOT = path.resolve(__dirname, "../../../..");
@@ -256,6 +256,40 @@ describe("contract: every call answers { ok } or { error }, and never throws", (
     expect(noRunningIds(navy[1].svg)).not.toBe(noRunningIds(got[1].svg));
     // with only an area it still draws (default materials, phone width)
     expect(ok("drawings", { area: vanity }).length).toBeGreaterThan(1);
+  });
+
+  it("sendDrawings: the drawings the website sends with a design (submit.ts), named as it names them", () => {
+    const materials = resolveMaterials(s, kitchen);
+    const layout = layoutArea(kitchen);
+    const got = ok("sendDrawings", { area: kitchen, spec: s }) as Array<{ name: string; svg: string; width: number }>;
+    expect(got.map((d) => d.name)).toEqual(["k1-plan.png", ...layout.runs.map((_, r) => `k1-wall-${r + 1}.png`)]);
+    // light paper, 1600 px, the shop labels and titles (the owner reads these), as submit.ts drawingPictures
+    expect(noRunningIds(got[0].svg)).toBe(noRunningIds(planSvg(layout, { theme: "light", width: 1600, area: kitchen })));
+    layout.runs.forEach((_, r) => expect(noRunningIds(got[r + 1].svg)).toBe(noRunningIds(elevationSvg(layout, r, { theme: "light", materials, width: 1600, area: kitchen }))));
+    for (const d of got) expect(d.width).toBe(1600);
+    // a room's own picks reach its elevations
+    const own = { ...kitchen, materials: { finish: "paint:navy" } };
+    const navy = ok("sendDrawings", { area: own, spec: s });
+    expect(noRunningIds(navy[1].svg)).toBe(noRunningIds(elevationSvg(layoutArea(own), 0, { theme: "light", materials: resolveMaterials(s, own), width: 1600, area: own })));
+    expect(ok("sendDrawings", { area: vanity, spec: s })[0].name).toBe("v1-plan.png");
+    expect(call("sendDrawings", { spec: s }).error).toEqual(expect.any(String));
+  });
+
+  it("materials: a room's picks over the project's, as resolveMaterials", () => {
+    const panel = withId(makeArea("paneling"), "p1");
+    const closet = withId(makeArea("closet"), "c1");
+    const own = { ...kitchen, materials: { finish: "shinnoki-s4-pure-walnut", hardware: "black" as const } };
+    for (const area of [kitchen, vanity, panel, closet, own]) expect(ok("materials", { spec: s, area }), area.id).toEqual(resolveMaterials(s, area));
+    expect(ok("materials", { spec: s, area: panel })).toMatchObject({ counter: "none", hardware: "push" });
+    expect(ok("materials", { spec: s, area: own })).toMatchObject({ finish: "shinnoki-s4-pure-walnut", hardware: "black", counter: s.materials.counter });
+    expect(call("materials", { spec: s }).error).toEqual(expect.any(String));
+  });
+
+  it("tags: the short tags that link a room to its marks on the plan (K1, V1, V2 ...)", () => {
+    const areas = [kitchen, vanity, withId(makeArea("vanity"), "v2"), withId(makeArea("bar"), "r1")];
+    expect(ok("tags", { areas })).toEqual(areaTags(areas));
+    expect(ok("tags", { areas })).toEqual({ k1: "K1", v1: "V1", v2: "V2", r1: "R1" });
+    expect(ok("tags", { areas: [] })).toEqual({});
   });
 
   it("catalog: doors, handles, lead picks, the five finish tabs, countertops and paint, all FinishInfo", () => {

@@ -691,6 +691,10 @@ struct PlansCheck {
             try expectEqual(e.code, "render-room-limit", "code")
         }
 
+        // ------------------------------------------------------------ the pictures sent with a design
+
+        await designPicturesChecks(engine: engine)
+
         // ------------------------------------------------------------ plan files
 
         await planFileChecks(temp: temp)

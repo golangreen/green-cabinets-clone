@@ -31,6 +31,7 @@ struct GreenCabinetsApp: App {
             let s = m.keep(scan: room, typed: shape.line(shape.start, ceiling: 8, window: true), picked: picked)
             m.tab = .kitchen; m.planPath = [s.id]
         }
+        //   -panelCheck [-killPanel]         the Price my plans 3D panel check (Plans/UI/PanelCheckView.swift)
         //   -quick text|measure|quote        as if picked from the app icon
         if let q = arg("-quick") { QuickActions.pending = q }
         //   -seed                            a sample project (pictures, picks, lengths)
@@ -55,6 +56,10 @@ struct GreenCabinetsApp: App {
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .tint(Brand.brass)
+                #if DEBUG
+                // -panelCheck: the 3D panel check over the app (-killPanel: WebKit restarts it after 3 s)
+                .panelCheck()
+                #endif
         }
     }
 }
