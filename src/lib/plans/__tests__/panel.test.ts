@@ -15,7 +15,7 @@ import { defaultKitchen, layoutArea } from "@plans/layout.ts";
 import { bundleProblems } from "../../../../scripts/lib/plansBundleGuard.mjs";
 
 const ROOT = path.resolve(__dirname, "../../../..");
-const METHODS = ["show", "setView", "capture", "svgToPng", "markPage", "cropArea"] as const;
+const METHODS = ["show", "setView", "capture", "svgToPng", "markPage", "cropArea", "setQuality", "info"] as const;
 
 type Fn = (...args: unknown[]) => Promise<unknown> | unknown;
 type Panel = Record<(typeof METHODS)[number], Fn>;
@@ -57,15 +57,16 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("the panel page", () => {
-  // the real three.js renderer is imported here (slow on a busy machine)
-  it("registers window.gcPanel with all six methods, and makes no 3D scene yet", async () => {
+// each test imports the page afresh (slow on a busy machine)
+describe("the panel page", { timeout: 60_000 }, () => {
+  // the real three.js renderer is imported here
+  it("registers window.gcPanel with all eight methods, and makes no 3D scene yet", async () => {
     await import("../native/panel");
     const panel = win().gcPanel;
     expect(panel).toBeTruthy();
     for (const m of METHODS) expect(typeof panel?.[m], m).toBe("function");
     expect(document.querySelector("canvas")).toBeNull();
-  }, 60_000);
+  });
 
   it("tells the app it is ready", async () => {
     const post = listen();
@@ -160,6 +161,69 @@ describe("the panel page", () => {
     resized();
     expect(scene.setView).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+
+  it("setQuality: the sent pictures come from the website's capture scene (high), never two scenes at once", async () => {
+    let alive = 0;
+    let most = 0;
+    const made: Array<{ opts: { interactive?: boolean; quality?: string } | undefined; scene: ReturnType<typeof fakeScene> }> = [];
+    function fakeScene() {
+      return {
+        show: vi.fn(async () => {}),
+        setView: vi.fn(),
+        capture: vi.fn(async () => new Blob([PNG_BYTES], { type: "image/png" })),
+        resize: vi.fn(),
+        dispose: vi.fn(() => {
+          alive--;
+        }),
+        stats: {},
+      };
+    }
+    const createPlanScene = vi.fn((_host: HTMLElement, opts?: { interactive?: boolean; quality?: string }) => {
+      alive++;
+      most = Math.max(most, alive);
+      const scene = fakeScene();
+      made.push({ opts, scene });
+      return scene;
+    });
+    vi.doMock("../render3d", () => ({ createPlanScene }));
+    await import("../native/panel");
+    const panel = win().gcPanel as Panel & { setQuality: Fn; info: Fn };
+    expect(typeof panel.setQuality).toBe("function");
+
+    await panel.setView("front");
+    await panel.show(KITCHEN, WALNUT);
+    expect(made[0].opts).toMatchObject({ interactive: true });
+    expect(made[0].opts?.quality).toBeUndefined();
+    expect(panel.info()).toMatchObject({ quality: "auto", shown: true });
+
+    // high: the live scene goes first, the capture scene is made on the next show (as captures.ts makes it)
+    expect(panel.setQuality("high")).toBe(true);
+    expect(made[0].scene.dispose).toHaveBeenCalledTimes(1);
+    expect(alive).toBe(0);
+    await expect(panel.capture({ width: 1600, height: 1000, view: "angle" })).rejects.toThrow();
+    await panel.show(KITCHEN, WALNUT);
+    expect(createPlanScene).toHaveBeenCalledTimes(2);
+    expect(made[1].opts).toMatchObject({ interactive: false, quality: "high" });
+    expect(made[1].scene.show).toHaveBeenCalledWith(layoutArea(KITCHEN), WALNUT);
+    // the customer's view stays picked across scenes
+    expect(made[1].scene.setView).toHaveBeenCalledWith("front");
+    await panel.capture({ width: 1600, height: 1000, view: "angle" });
+    expect(made[1].scene.capture).toHaveBeenCalledWith({ width: 1600, height: 1000, view: "angle", type: "image/png" });
+    expect(panel.info()).toMatchObject({ quality: "high", shown: true });
+    // the same quality again changes nothing
+    expect(panel.setQuality("high")).toBe(true);
+    expect(made[1].scene.dispose).not.toHaveBeenCalled();
+
+    // back to the live scene
+    panel.setQuality("auto");
+    expect(made[1].scene.dispose).toHaveBeenCalledTimes(1);
+    await panel.show(KITCHEN, WALNUT);
+    expect(made[2].opts).toMatchObject({ interactive: true });
+    expect(made[2].opts?.quality).toBeUndefined();
+    expect(made[2].scene.setView).toHaveBeenCalledWith("front");
+    expect(most).toBe(1);
+    expect(() => panel.setQuality("ultra")).toThrow();
   });
 
   it("page errors reach the app", async () => {

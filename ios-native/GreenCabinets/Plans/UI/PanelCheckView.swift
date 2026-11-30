@@ -10,6 +10,9 @@ import WebKit
 //   2. then the live panel with the same kitchen.
 // With -killPanel as well, WebKit's page process is killed 3 s after the room shows (as iOS does for
 // memory): the panel must come back by itself with the same room, and a picture is taken after it.
+// With -panelCover instead: the live panel shows first, a screen is pushed over it (the panel is then on no
+// screen, as under the app's next step), the pictures a design sends are made under it, and it is popped: the
+// panel must show the room again, not an empty grey box. The angle picture is kept in Documents/panel-check-angle.png.
 
 extension View {
     /// -panelCheck: the 3D panel check, full screen over whatever the app shows.
@@ -25,11 +28,28 @@ struct PanelCheckView: View {
     @State private var crop: Data?
     @State private var afterRestart: Data?
     @State private var live = false
+    @State private var covered = false
     @State private var notes: [String] = []
     private let panel = PlanPanel.shared
     @State private var opened = Date()
 
     var body: some View {
+        // a pushed screen takes the one under it off the window (a full-screen cover may not)
+        NavigationStack {
+            content
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $covered) {
+                    Brand.ink.ignoresSafeArea()
+                        .overlay { Text("Covering the panel").foregroundStyle(Brand.ivory) }
+                        .toolbar(.hidden, for: .navigationBar)
+                }
+        }
+        // on the stack, not the screen under the pushed one (its task would be cancelled)
+        .task { await run() }
+        .onChange(of: panel.status.ready) { _, ready in note("page \(ready ? "ready" : "loading") at \(String(format: "%.1f s", Date().timeIntervalSince(opened)))") }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Group {
                 if live {
@@ -70,8 +90,6 @@ struct PanelCheckView: View {
         }
         .padding(Space.l)
         .background(Brand.ink.ignoresSafeArea())
-        .task { await run() }
-        .onChange(of: panel.status.ready) { _, ready in note("page \(ready ? "ready" : "loading") at \(String(format: "%.1f s", Date().timeIntervalSince(opened)))") }
     }
 
     private func thumb(_ data: Data) -> some View {
@@ -91,6 +109,12 @@ struct PanelCheckView: View {
         Logger(subsystem: "com.greencabinetsny.app", category: "panel-check").notice("\(text, privacy: .public)")
     }
 
+    /// Waits until the condition holds, or the time is up.
+    private func until(seconds: Double, _ done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { try await Task.sleep(for: .milliseconds(200)) }
+    }
+
     private func run() async {
         let started = opened
         func took() -> String { String(format: "%.1f s", Date().timeIntervalSince(started)) }
@@ -99,6 +123,30 @@ struct PanelCheckView: View {
             kitchen.sources = [SourceBox(page: 0, box: [240, 180, 720, 820])]
             let materials = Materials(door: .slimShaker, finish: "shinnoki-s4-pure-walnut", counter: "raphael-calacatta-statuario", hardware: .brass)
             let spec = ProjectSpec(areas: [kitchen], materials: materials)
+
+            if ProcessInfo.processInfo.arguments.contains("-panelCover") {
+                live = true
+                try await panel.show(kitchen, materials)
+                note("live room shown at \(took()), in a window: \(panel.webView.window != nil)")
+                // no animation: a busy machine can take many seconds to finish a push
+                withTransaction(Transaction.quick) { covered = true }
+                try await until(seconds: 60) { panel.webView.window == nil }
+                note("covered at \(took()), panel in a window: \(panel.webView.window != nil)")
+                let rooms = try await panel.roomPictures(spec)
+                pictures = rooms
+                if let angle = rooms.first {
+                    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    try angle.data.write(to: docs.appendingPathComponent("panel-check-angle.png"))
+                }
+                note("3D under the cover \(rooms.map { "\($0.name) \($0.data.count / 1024) KB" }.joined(separator: ", ")) at \(took())")
+                note("capture scene: \(panel.debugCaptureInfo ?? "-")")
+                withTransaction(Transaction.quick) { covered = false }
+                try await until(seconds: 60) { panel.webView.window != nil }
+                try await Task.sleep(for: .seconds(1))
+                note("uncovered at \(took()): panel in a window \(panel.webView.window != nil), in its host \(panel.webView.superview is PanelHostView)")
+                note("live scene: \(await panel.debugInfo() ?? "-")")
+                return
+            }
 
             let rooms = try await panel.roomPictures(spec)
             note("3D \(rooms.map { "\($0.name) \($0.data.count / 1024) KB" }.joined(separator: ", ")) at \(took())")
@@ -174,6 +222,15 @@ struct PanelCheckView: View {
             inner.stroke()
         }
         return image.jpegData(compressionQuality: 0.85) ?? Data()
+    }
+}
+
+private extension Transaction {
+    /// A change shown at once, without its animation.
+    static var quick: Transaction {
+        var t = Transaction()
+        t.disablesAnimations = true
+        return t
     }
 }
 #endif

@@ -111,6 +111,8 @@ final class PlanPanel: NSObject, DesignPictures {
     }
     private var lastShow: Shown?
     private var lastView: String?
+    /// "auto" (the live view) or "high" (while the pictures a design sends are made).
+    private var lastQuality = "auto"
 
     /// One job on the page at a time (a room's pictures are shown and taken together).
     private var busy = false
@@ -277,12 +279,28 @@ final class PlanPanel: NSObject, DesignPictures {
         try await onStage {
             try await exclusive {
                 let before = lastShow
+                // The website makes the pictures it sends in its high-quality scene (captures.ts: ambient occlusion,
+                // full-size textures). The live scene goes first and comes back after: never both at once.
+                do {
+                    try await setQualityNow("high")
+                } catch {
+                    lastQuality = "auto"
+                    log.error("3D panel: no pictures, the page did not switch: \(PanelError(error).description, privacy: .public)")
+                    return []
+                }
                 var out: [NamedFile] = []
+                var stopped: Error?
                 for area in spec.areas {
-                    try Task.checkCancellation()
+                    if Task.isCancelled {
+                        stopped = CancellationError()
+                        break
+                    }
                     do {
                         let materials: Materials = try engine.call("materials", RoomArgs(spec: spec, area: area))
                         try await showNow(try Shown(area: area, materials: materials))
+                        #if DEBUG
+                        debugCaptureInfo = try? await call("return JSON.stringify(gcPanel.info())", [:])
+                        #endif
                         var shots: [NamedFile] = []
                         for view in DesignPictureRules.roomViews {
                             let size = DesignPictureRules.roomPictureSize
@@ -295,8 +313,14 @@ final class PlanPanel: NSObject, DesignPictures {
                         log.error("3D panel: no pictures of a room: \(PanelError(error).description, privacy: .public)")
                     }
                 }
-                // back to the room the customer was looking at
-                if let before, before != lastShow { try? await showNow(before) }
+                // back to the live scene, with the room (and view) the customer was looking at
+                try? await setQualityNow("auto")
+                if let before {
+                    try? await showNow(before)
+                } else {
+                    lastShow = nil
+                }
+                if let stopped { throw stopped }
                 return out
             }
         }
@@ -379,10 +403,20 @@ final class PlanPanel: NSObject, DesignPictures {
         window.insertSubview(stand, at: 0)
         place(in: stand)
         defer {
-            if webView.superview === stand { webView.removeFromSuperview() }
+            if webView.superview === stand {
+                webView.removeFromSuperview()
+                // back to the panel it was taken from: still there, only off screen (under a pushed screen or a cover)
+                if let previous = hosts.last?.view { place(in: previous) }
+            }
             stand.removeFromSuperview()
         }
         return try await body()
+    }
+
+    /// A panel back on screen takes the web view when nothing holds it.
+    fileprivate func hostShown(_ host: PanelHostView) {
+        guard webView.superview == nil, hosts.contains(where: { $0.view === host }) else { return }
+        place(in: host)
     }
 
     private static func keyWindow() -> UIWindow? {
@@ -421,7 +455,12 @@ final class PlanPanel: NSObject, DesignPictures {
         let loaded = generation
         let view = lastView
         let shown = lastShow
+        let quality = lastQuality
         Task {
+            // a fresh page starts on the live scene
+            if quality != "auto" {
+                _ = try? await js("return gcPanel.setQuality(quality)", ["quality": quality])
+            }
             if let view {
                 _ = try? await js("return gcPanel.setView(view)", ["view": view])
             }
@@ -506,6 +545,12 @@ final class PlanPanel: NSObject, DesignPictures {
         }
     }
 
+    /// "high" for the pictures a design sends, "auto" for the live view. Kept, so a restarted page gets it back.
+    private func setQualityNow(_ quality: String) async throws {
+        lastQuality = quality
+        _ = try await call("return gcPanel.setQuality(quality)", ["quality": quality])
+    }
+
     private func captureNow(width: Int, height: Int, view: String) async throws -> Data {
         try Self.picture(try await call("return await gcPanel.capture({ width, height, view })", ["width": width, "height": height, "view": view]))
     }
@@ -563,6 +608,14 @@ final class PlanPanel: NSObject, DesignPictures {
     /// Debug builds only (-killPanel): kills WebKit's page process, as iOS does for memory.
     func debugKillPage() {
         webView.perform(Selector(("_killWebContentProcess")))
+    }
+
+    /// Debug builds only: the page's gcPanel.info() while the last room pictures were made.
+    private(set) var debugCaptureInfo: String?
+
+    /// Debug builds only: the page's gcPanel.info() now (quality, ambient occlusion, photo sources).
+    func debugInfo() async -> String? {
+        try? await exclusive { try await call("return JSON.stringify(gcPanel.info())", [:]) }
     }
     #endif
 }
@@ -749,6 +802,11 @@ struct PlanPanelView: UIViewRepresentable {
 /// Holds the panel's web view for one PlanPanelView.
 final class PanelHostView: UIView {
     fileprivate weak var panel: PlanPanel?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { panel?.hostShown(self) }
+    }
 }
 
 private struct WeakHost {

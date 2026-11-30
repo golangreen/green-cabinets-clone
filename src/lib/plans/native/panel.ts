@@ -12,6 +12,10 @@
 //   gcPanel.svgToPng(svg, width)                -> base64 PNG
 //   gcPanel.markPage(jpegBase64, marks, opts)   -> base64 JPEG (markup.ts markPage; opts.quality, default 0.88)
 //   gcPanel.cropArea(jpegBase64, box, opts)     -> base64 JPEG (markup.ts cropArea; opts.quality, default 0.88)
+//   gcPanel.setQuality("high" | "auto")         "high": the website's capture scene for the pictures a design
+//                                               sends (captures.ts); "auto": the live, turnable view. The
+//                                               scene in use goes at once; the next show makes the new one.
+//   gcPanel.info()                              { quality, shown, ambientOcclusion, sources } (checks)
 //
 // The page speaks to the app through webkit.messageHandlers.gc: { type: "ready" } once gcPanel is
 // there, { type: "error", message } for a failure outside a call. The 3D scene is made on the first
@@ -32,7 +36,11 @@ interface PanelApi {
   svgToPng(svg: string, width: number): Promise<string>;
   markPage(jpegBase64: string, marks: Mark[], opts?: MarkPageOptions & { quality?: number }): Promise<string>;
   cropArea(jpegBase64: string, box: NormBox, opts?: CropOptions & { quality?: number }): Promise<string>;
+  setQuality(quality: Quality): true;
+  info(): { quality: Quality; shown: boolean; ambientOcclusion: boolean; sources: Record<string, string> };
 }
+
+type Quality = "auto" | "high";
 
 type PanelWindow = Window & {
   gcPanel?: PanelApi;
@@ -62,8 +70,10 @@ function words(e: unknown): string {
 
 let scene: PlanScene | null = null;
 let host: HTMLElement | null = null;
+let watching = false;
 let view: View = "angle";
 let shown = false;
+let sceneQuality: Quality = "auto";
 /** The shape (width / height) the room was last framed for. */
 let framedFor = 0;
 
@@ -95,9 +105,15 @@ function stage(): PlanScene {
     host.id = "stage";
     document.body.appendChild(host);
   }
-  scene = createPlanScene(host, { interactive: true, onContextLost: () => tell({ type: "error", message: "The 3D view lost its graphics" }) });
-  // after the scene's own resize (it observes the same element first)
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(refit)).observe(host);
+  const onContextLost = () => tell({ type: "error", message: "The 3D view lost its graphics" });
+  // "high" is the website's scene for the pictures it sends (captures.ts: not turnable, ambient occlusion,
+  // full-size textures); "auto" is the live view, light on a phone as the website's own panel is
+  scene = createPlanScene(host, sceneQuality === "high" ? { interactive: false, quality: "high", onContextLost } : { interactive: true, onContextLost });
+  // after the scene's own resize (it observes the same element first); one watcher for every scene
+  if (!watching && typeof ResizeObserver !== "undefined") {
+    watching = true;
+    new ResizeObserver(() => requestAnimationFrame(refit)).observe(host);
+  }
   // a view picked before the first room: the room comes in already framed for it
   if (view !== "angle") scene.setView(view);
   return scene;
@@ -201,6 +217,23 @@ const api: PanelApi = {
     const { quality: q, ...options } = opts;
     const img = await imageFrom(jpegBase64);
     return canvasToBase64(markCanvas(img, Array.isArray(marks) ? marks : [], options), "image/jpeg", quality(q));
+  },
+
+  setQuality(q) {
+    if (q !== "auto" && q !== "high") throw new Error(`Unknown quality: ${String(q)}`);
+    if (q === sceneQuality) return true;
+    sceneQuality = q;
+    // never two scenes at once (GPU memory on a phone): the one in use goes now, the next show makes the new one
+    scene?.dispose();
+    scene = null;
+    shown = false;
+    framedFor = 0;
+    return true;
+  },
+
+  info() {
+    const debug = (scene as unknown as { __debug?: { gtao?: unknown } } | null)?.__debug;
+    return { quality: sceneQuality, shown, ambientOcclusion: Boolean(debug?.gtao), sources: { ...(scene?.stats.sources || {}) } };
   },
 
   async cropArea(jpegBase64, box, opts = {}) {
