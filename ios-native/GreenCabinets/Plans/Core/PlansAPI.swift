@@ -18,6 +18,9 @@ struct PlanError: Error, Equatable, Sendable, LocalizedError {
     var words: String
     /// The HTTP status, or 0 when nothing answered.
     var status: Int
+    /// Set by `readPlans` when no page could be read: ready for `ProjectSpec.source` (`{pages, files, read: "failed"}`),
+    /// like the website's `PlanReadError.source`. Nil for every other error.
+    var source: SpecSource? = nil
 
     init(code: String, words: String? = nil, status: Int = 0) {
         self.code = code

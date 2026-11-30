@@ -695,6 +695,10 @@ struct PlansCheck {
 
         await planFileChecks(temp: temp)
 
+        // ------------------------------------------------------------ reading plans
+
+        await planReaderChecks(temp: temp, engine: engine)
+
         // ------------------------------------------------------------ the real functions
 
         if live {
