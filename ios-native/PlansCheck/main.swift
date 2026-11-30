@@ -183,6 +183,8 @@ struct PlansCheck {
 
     static func main() async {
         let args = CommandLine.arguments
+        // The memory check makes its big PDF in a child process (see PlanFilesChecks.swift).
+        if args.count == 3, args[1] == "--make-big-pdf" { makeBigPDFAndExit(args[2]) }
         guard args.count >= 2 else {
             print("usage: plans-check <path to plans-engine.js> [--live]")
             exit(2)
@@ -688,6 +690,10 @@ struct PlansCheck {
             let e = try await planError("limit") { _ = try await api().renderPhoto(id: "q", viewToken: "vt", areaId: "k1", view: .front) }
             try expectEqual(e.code, "render-room-limit", "code")
         }
+
+        // ------------------------------------------------------------ plan files
+
+        await planFileChecks(temp: temp)
 
         // ------------------------------------------------------------ the real functions
 
