@@ -699,6 +699,10 @@ struct PlansCheck {
 
         await planReaderChecks(temp: temp, engine: engine)
 
+        // ------------------------------------------------------------ the flow state and the saved draft
+
+        await planFlowChecks(temp: temp, engine: engine)
+
         // ------------------------------------------------------------ the real functions
 
         if live {
