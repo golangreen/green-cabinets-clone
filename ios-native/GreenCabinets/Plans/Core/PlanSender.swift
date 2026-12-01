@@ -150,15 +150,169 @@ func sendDesign(flow: PlanFlow, api: PlansAPI, pictures: DesignPictures, read: P
     try await sendDesign(flow: flow, api: api, pictures: pictures, read: read, now: now, progress: progress, fresh: false)
 }
 
+/// A design the server already took (create done) whose files are not all up yet. Kept in memory per draft folder
+/// for 55 minutes (the upload links last 60), so a retry uploads only what is missing, as submit.ts `pendingSend`.
+private struct PendingSend {
+    struct Job {
+        var target: UploadTarget
+        var item: SendItem
+    }
+    var key: String
+    var at: Date
+    var created: CreateResult
+    var jobs: [Job]
+    /// Indexes of the jobs that are up.
+    var uploaded: Set<Int> = []
+}
+
+@MainActor
+private enum PendingSends {
+    static var byFolder: [String: PendingSend] = [:]
+    static let resumeFor: TimeInterval = 55 * 60
+
+    /// The unfinished send for this draft, only when the design, contact and plan files are the same and it is recent.
+    static func resumable(_ flow: PlanFlow, key: String, now: Date) -> PendingSend? {
+        guard let p = byFolder[flow.folder.path] else { return nil }
+        if flow.sent != nil || p.key != key || now.timeIntervalSince(p.at) >= resumeFor || now < p.at {
+            byFolder[flow.folder.path] = nil
+            return nil
+        }
+        return p
+    }
+}
+
+private struct SendKey: Encodable {
+    var spec: ProjectSpec
+    var contact: ContactDraft
+    var files: [String]
+}
+
+@MainActor
+private func sendKey(_ flow: PlanFlow) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let data = try? encoder.encode(SendKey(spec: flow.spec, contact: flow.contact, files: flow.planFiles.map { $0.id }))
+    return data.map { String(decoding: $0, as: UTF8.self) } ?? UUID().uuidString
+}
+
 @MainActor
 private func sendDesign(flow: PlanFlow, api: PlansAPI, pictures: DesignPictures, read: PlanRead?,
                         now: @escaping @Sendable () -> Date,
                         progress: @MainActor (SendStage, Double) -> Void, fresh: Bool) async throws(PlanError) -> SentInfo {
-    // A limit we already know about: say so now, before any slow work.
-    if let known = SendLog.knownLimit(in: flow.folder, now: now()) { throw known }
+    let folderKey = flow.folder.path
+    let key = sendKey(flow)
+    if fresh { PendingSends.byFolder[folderKey] = nil }
+    var pending = fresh ? nil : PendingSends.resumable(flow, key: key, now: now())
     // The draft is on disk before the first network call, so a kill mid-send never loses it.
-    flow.save()
+    if pending == nil {
+        // A limit we already know about: say so now, before any slow work. (Not on the one fresh retry: the tap already counted.)
+        if !fresh, let known = SendLog.knownLimit(in: flow.folder, now: now()) { throw known }
+        flow.save()
+        pending = try await createSend(flow: flow, api: api, pictures: pictures, read: read, now: now, progress: progress, key: key, fresh: fresh)
+    } else {
+        flow.save()
+    }
+    guard var send = pending else { throw PlanError(code: "failed") }
+    PendingSends.byFolder[folderKey] = send
+    let jobs = send.jobs
+    let created = send.created
 
+    var done = send.uploaded.count
+    func report() {
+        progress(.upload, 0.48 + Double(done) / Double(max(1, jobs.count)) * 0.44)
+    }
+    report()
+
+    // Only the files not up yet, three at a time. Each upload tries 3 times itself and counts 409 as done.
+    let todo = jobs.indices.filter { !send.uploaded.contains($0) }
+    var refused = false
+    var stopped = false
+    var next = 0
+    var ok: [Int] = []
+    await withTaskGroup(of: (Int, PlanError?).self) { group in
+        func start(_ i: Int) {
+            let job = jobs[i]
+            group.addTask {
+                guard let url = URL(string: job.target.signedUrl) else { return (i, PlanError(code: "failed")) }
+                do throws(PlanError) {
+                    try await api.upload(job.item.data, to: url, contentType: job.item.type)
+                    return (i, nil)
+                } catch {
+                    return (i, error)
+                }
+            }
+        }
+        while next < min(SendRules.uploadsAtOnce, todo.count) { start(todo[next]); next += 1 }
+        while let (i, error) = await group.next() {
+            if let error {
+                if error.code == "upload-refused" { refused = true }
+                if error.code == "stopped" { stopped = true }
+            } else {
+                ok.append(i)
+            }
+            done += ok.contains(i) ? 1 : 0
+            report()
+            if next < todo.count && !stopped { start(todo[next]); next += 1 }
+        }
+    }
+    send.uploaded.formUnion(ok)
+    PendingSends.byFolder[folderKey] = send
+    if stopped || Task.isCancelled { throw PlanError(code: "stopped") }
+
+    progress(.finish, 0.95)
+    // Plans and views matter most; if a drawing alone failed, the design still goes.
+    let failed = jobs.indices.filter { !send.uploaded.contains($0) }
+    let mustHave = failed.filter { jobs[$0].item.kind != .drawing }
+    if !mustHave.isEmpty {
+        if refused {
+            // An old or used upload link: start over once with a fresh send (it counts as the same tap).
+            PendingSends.byFolder[folderKey] = nil
+            if !fresh { return try await sendDesign(flow: flow, api: api, pictures: pictures, read: read, now: now, progress: progress, fresh: true) }
+            throw PlanError(code: "upload-refused", words: "Some files could not be added to your design. Please press Try again to send it fresh. Nothing is lost.")
+        }
+        // The design and the files that went stay: the next try uploads only the rest.
+        throw PlanError(code: "offline", words: "Some files did not finish sending. Please check your connection and try again. Nothing is lost.")
+    }
+
+    // Finalize: tried twice for a dropped connection; a "no" the server meant is final.
+    var outcome: FinalizeOutcome?
+    var lastError = PlanError(code: "failed")
+    for attempt in 0..<2 {
+        do {
+            outcome = try await api.finalize(id: created.id, viewToken: created.viewToken, skipMissing: !failed.isEmpty)
+            break
+        } catch {
+            lastError = error
+            let s = error.status
+            if s >= 400 && s < 500 && s != 408 && s != 429 { break }
+            if attempt == 0 { try? await Task.sleep(nanoseconds: UInt64(api.retryDelay * 0.6 * 1e9)) }
+        }
+    }
+    guard let outcome else {
+        // "Your plans did not reach us": the next try starts a fresh send with the plans.
+        if lastError.code == "no-plans" { PendingSends.byFolder[folderKey] = nil }
+        throw lastError
+    }
+    PendingSends.byFolder[folderKey] = nil
+    progress(.finish, 1)
+
+    switch outcome {
+    case .paymentNeeded:
+        flow.pendingPayment = PendingPayment(id: created.id, viewToken: created.viewToken)
+        flow.save()
+        throw PlanError(code: "payment", words: "This design waits for payment.")
+    case .done(let emailed):
+        let info = SentInfo(id: created.id, viewToken: created.viewToken, customerPrice: created.customerPrice, emailed: emailed.receipt)
+        flow.setSent(info)
+        return info
+    }
+}
+
+/// Makes the pictures, lists the files and asks the server to take the design (create). Counts the send once.
+@MainActor
+private func createSend(flow: PlanFlow, api: PlansAPI, pictures: DesignPictures, read: PlanRead?,
+                        now: @escaping @Sendable () -> Date,
+                        progress: @MainActor (SendStage, Double) -> Void, key: String, fresh: Bool) async throws(PlanError) -> PendingSend {
     let spec = flow.spec
     progress(.views, 0.02)
     let views = (try? await pictures.roomPictures(spec)) ?? []
@@ -225,90 +379,15 @@ private func sendDesign(flow: PlanFlow, api: PlansAPI, pictures: DesignPictures,
         SendLog.noteRefused(error.code, words: error.words, in: flow.folder, now: now())
         throw error
     }
-    SendLog.noteSent(in: flow.folder, now: now())
+    // One tap is one send: the fresh retry after a refused link does not count again.
+    if !fresh { SendLog.noteSent(in: flow.folder, now: now()) }
 
     // The server returns one signed link per accepted file, in order.
-    var jobs: [(target: UploadTarget, item: SendItem)] = []
-    for (i, target) in created.uploads.enumerated() where i < items.count { jobs.append((target, items[i])) }
-
-    var done = 0
-    func report() {
-        progress(.upload, 0.48 + Double(done) / Double(max(1, jobs.count)) * 0.44)
-    }
-    report()
-
-    // Three at a time. Each upload tries 3 times itself and counts 409 as done.
-    var failed: [(target: UploadTarget, item: SendItem)] = []
-    var refused = false
-    var stopped = false
-    var next = 0
-    await withTaskGroup(of: (Int, PlanError?).self) { group in
-        func start(_ i: Int) {
-            let job = jobs[i]
-            group.addTask {
-                guard let url = URL(string: job.target.signedUrl) else { return (i, PlanError(code: "failed")) }
-                do throws(PlanError) {
-                    try await api.upload(job.item.data, to: url, contentType: job.item.type)
-                    return (i, nil)
-                } catch {
-                    return (i, error)
-                }
-            }
-        }
-        while next < min(SendRules.uploadsAtOnce, jobs.count) { start(next); next += 1 }
-        while let (i, error) = await group.next() {
-            if let error {
-                failed.append(jobs[i])
-                if error.code == "upload-refused" { refused = true }
-                if error.code == "stopped" { stopped = true }
-            }
-            done += 1
-            report()
-            if next < jobs.count && !stopped { start(next); next += 1 }
-        }
-    }
-    if stopped || Task.isCancelled { throw PlanError(code: "stopped") }
-
-    progress(.finish, 0.95)
-    // Plans and views matter most: if a drawing alone failed, the design still goes.
-    let mustHave = failed.filter { $0.item.kind != .drawing }
-    if !mustHave.isEmpty {
-        if refused {
-            // An old or used upload link: start over once with a fresh send.
-            if !fresh { return try await sendDesign(flow: flow, api: api, pictures: pictures, read: read, now: now, progress: progress, fresh: true) }
-            throw PlanError(code: "upload-refused", words: "Some files could not be added to your design. Please press Try again to send it fresh. Nothing is lost.")
-        }
-        throw PlanError(code: "offline", words: "Some files did not finish sending. Please check your connection and try again. Nothing is lost.")
-    }
-
-    // Finalize: tried twice for a dropped connection; a "no" the server meant is final.
-    var outcome: FinalizeOutcome?
-    var lastError = PlanError(code: "failed")
-    for attempt in 0..<2 {
-        do {
-            outcome = try await api.finalize(id: created.id, viewToken: created.viewToken, skipMissing: !failed.isEmpty)
-            break
-        } catch {
-            lastError = error
-            let s = error.status
-            if s >= 400 && s < 500 && s != 408 && s != 429 { break }
-            if attempt == 0 { try? await Task.sleep(nanoseconds: UInt64(api.retryDelay * 0.6 * 1e9)) }
-        }
-    }
-    guard let outcome else { throw lastError }
-    progress(.finish, 1)
-
-    switch outcome {
-    case .paymentNeeded:
-        flow.pendingPayment = PendingPayment(id: created.id, viewToken: created.viewToken)
-        flow.save()
-        throw PlanError(code: "payment", words: "This design waits for payment.")
-    case .done(let emailed):
-        let info = SentInfo(id: created.id, viewToken: created.viewToken, customerPrice: created.customerPrice, emailed: emailed.receipt)
-        flow.setSent(info)
-        return info
-    }
+    var jobs: [PendingSend.Job] = []
+    for (i, target) in created.uploads.enumerated() where i < items.count { jobs.append(PendingSend.Job(target: target, item: items[i])) }
+    return PendingSend(key: key, at: now(), created: created, jobs: jobs)
 }
+
 
 @MainActor
 private func stopIfCancelled() throws(PlanError) {

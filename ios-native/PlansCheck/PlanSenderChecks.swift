@@ -2,6 +2,16 @@
 // The real functions are never called. Called from main.swift.
 import Foundation
 
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: Bool
+    init(_ v: Bool) { self.v = v }
+    var value: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return v }
+        set { lock.lock(); v = newValue; lock.unlock() }
+    }
+}
+
 private struct FakePictures: DesignPictures {
     func roomPictures(_ spec: ProjectSpec) async throws -> [NamedFile] {
         spec.areas.flatMap { a in
@@ -36,11 +46,15 @@ extension PlansCheck {
         }
 
         /// A server that lists what it was asked for. `finalizeReply` answers finalize; `putStatus` answers the PUTs.
-        func server(finalizeReply: String = #"{"ok":true,"emailed":{"receipt":true,"owner":true}}"#, putStatus: @escaping @Sendable (Int) -> Int = { _ in 200 }) {
+        func server(finalizeReply: String = #"{"ok":true,"emailed":{"receipt":true,"owner":true}}"#, putStatus: @escaping @Sendable (Int) -> Int = { _ in 200 },
+                    putFails: @escaping @Sendable (Int) -> Bool = { _ in false}) {
             let puts = Counter()
             Stub.install { seen in
                 let url = seen.request.url?.absoluteString ?? ""
-                if seen.request.httpMethod == "PUT" { return Stub.Reply(status: putStatus(puts.next())) }
+                if seen.request.httpMethod == "PUT" {
+                    if putFails(Int(seen.request.url?.lastPathComponent ?? "") ?? -1) { return Stub.Reply(failure: .notConnectedToInternet) }
+                    return Stub.Reply(status: putStatus(puts.next()))
+                }
                 guard url.hasSuffix("/plan-quote"), let body = try? JSONValue.parse(seen.body) else { return Stub.Reply(status: 404) }
                 if body["action"] == .string("create") {
                     let files = body["files"]?.array ?? []
@@ -130,6 +144,73 @@ extension PlansCheck {
             try expect(e2.words.contains("Nothing is lost"), "words: \(e2.words)")
             try expect(requests("finalize").isEmpty, "must not finalize with plans or views missing")
             try expect(flow.sent == nil, "not sent")
+        }
+
+        func putIndexes(_ since: Int) -> [Int] {
+            Stub.log.dropFirst(since).filter { $0.request.httpMethod == "PUT" }.compactMap { Int($0.request.url?.lastPathComponent ?? "") }
+        }
+
+        await check("send: after a dropped connection the next send resumes, with no new create and one log entry") {
+            let flow = try await readyFlow()
+            let down = Flag(true)
+            server(putFails: { i in down.value && i >= 3 })
+            let e = try await planError("offline") { _ = try await sendDesign(flow: flow, api: api, pictures: FakePictures()) { _, _ in } }
+            try expectEqual(e.code, "offline", "code")
+            try expectEqual(SendLog.read(in: flow.folder).sent.count, 1, "log after the first try")
+            let total = (try expectOne(requests("create"))["files"]?.array ?? []).count
+            let before = Stub.log.count
+            down.value = false
+            let info = try await sendDesign(flow: flow, api: api, pictures: FakePictures()) { _, _ in }
+            try expectEqual(info.id, "d-1", "id")
+            try expectEqual(requests("create").count, 1, "create is called once in all")
+            try expectEqual(Set(putIndexes(before)), Set(3..<total), "only the missing files go up")
+            try expectEqual(requests("finalize").count, 1, "finalize once")
+            try expectEqual(SendLog.read(in: flow.folder).sent.count, 1, "log after the resume")
+            // Changed contact: a different design, so a new create.
+            let other = try await readyFlow()
+            let down2 = Flag(true)
+            server(putFails: { i in down2.value && i >= 3 })
+            _ = try await planError("offline 2") { _ = try await sendDesign(flow: other, api: api, pictures: FakePictures()) { _, _ in } }
+            other.contact.notes = "Changed"
+            down2.value = false
+            _ = try await sendDesign(flow: other, api: api, pictures: FakePictures()) { _, _ in }
+            try expectEqual(requests("create").count, 2, "a changed contact makes a new create")
+        }
+
+        await check("send: a refused upload link restarts once and counts as one send, even at 5 of 6") {
+            let flow = try await readyFlow()
+            let now = Date()
+            for i in 0..<5 { SendLog.noteSent(in: flow.folder, now: now.addingTimeInterval(-Double(i + 1) * 60)) }
+            let creates = Counter()
+            Stub.install { seen in
+                if seen.request.httpMethod == "PUT" {
+                    return creates.peek() < 2 ? Stub.Reply(status: 400, body: "P0001") : Stub.Reply(status: 200)
+                }
+                guard let body = try? JSONValue.parse(seen.body) else { return Stub.Reply(status: 404) }
+                if body["action"] == .string("create") {
+                    _ = creates.next()
+                    let uploads = (body["files"]?.array ?? []).enumerated().map { i, f -> String in
+                        let n: String = { if case .string(let x)? = f["name"] { return x } else { return "" } }()
+                        let k: String = { if case .string(let x)? = f["kind"] { return x } else { return "" } }()
+                        return #"{"name":"\#(n)","kind":"\#(k)","path":"x/\#(i)","signedUrl":"https://example.test/upload/\#(i)","token":"t"}"#
+                    }.joined(separator: ",")
+                    return Stub.Reply(body: #"{"id":"d-\#(creates.peek())","viewToken":"vt","customerPrice":{"areas":[],"total":{"low":1,"high":2,"mid":1},"install":{"included":true,"amount":3}},"uploads":[\#(uploads)]}"#)
+                }
+                return Stub.Reply(body: #"{"ok":true,"emailed":{"receipt":true,"owner":true}}"#)
+            }
+            let info = try await sendDesign(flow: flow, api: api, pictures: FakePictures(), now: { now }) { _, _ in }
+            try expectEqual(info.id, "d-2", "the fresh design")
+            try expectEqual(requests("create").count, 2, "two creates")
+            try expectEqual(SendLog.read(in: flow.folder, now: now).sent.count, 6, "one tap, one log entry")
+        }
+
+        await check("send: when only drawings fail the design goes with skipMissing true") {
+            let flow = try await readyFlow()
+            server(putFails: { i in i >= 5 })
+            let info = try await sendDesign(flow: flow, api: api, pictures: FakePictures()) { _, _ in }
+            try expectEqual(info.id, "d-1", "sent")
+            let fin = try expectOne(requests("finalize"))
+            try expectEqual(fin["skipMissing"], .bool(true), "skipMissing")
         }
 
         await check("send: payment needed throws payment and keeps the id and key") {

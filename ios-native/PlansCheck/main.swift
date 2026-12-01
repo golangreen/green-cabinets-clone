@@ -114,6 +114,11 @@ func expectOne<T>(_ items: [T]) throws -> T {
 final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
+    /// The count so far, without counting.
+    func peek() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return n
+    }
     /// The count before this call.
     func next() -> Int {
         lock.lock(); defer { lock.unlock() }
