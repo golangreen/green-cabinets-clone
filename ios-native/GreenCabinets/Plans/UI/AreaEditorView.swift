@@ -25,7 +25,7 @@ struct AreaEditorView: View {
             ScrollView {
                 if let area {
                     VStack(alignment: .leading, spacing: Space.xl) {
-                        if let note = session.describe(area).check {
+                        if let note = session.checkNote(area) {
                             CheckNote(lead: note.lead, rest: note.rest)
                         }
                         fields(area)
@@ -121,7 +121,7 @@ private struct CountFields: View {
         VStack(alignment: .leading, spacing: Space.l) {
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("How many of these?")
-                ChoiceGrid(options: [PlanChoice(value: false, title: "Just one"),
+                ChoiceGrid(question: "How many of these?", options: [PlanChoice(value: false, title: "Just one"),
                                      PlanChoice(value: true, title: "More than one", hint: "The same sizes, more than once")],
                            value: many) { v in
                     many = v
@@ -175,7 +175,7 @@ private struct WidthChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             FieldLabel(label)
-            ChoiceGrid(options: [PlanChoice(value: 30.0, title: "30 in", hint: "Standard"), PlanChoice(value: 36.0, title: "36 in", hint: "Wide")],
+            ChoiceGrid(question: label, options: [PlanChoice(value: 30.0, title: "30 in", hint: "Standard"), PlanChoice(value: 36.0, title: "36 in", hint: "Wide")],
                        value: value, onChange: onChange)
         }
     }
@@ -219,7 +219,7 @@ private struct KitchenFields: View {
         VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("Shape of the cabinets")
-                ChoiceGrid(options: [PlanChoice(value: KitchenSpec.Shape.oneWall, title: "One wall"), PlanChoice(value: .L, title: "L shape"),
+                ChoiceGrid(question: "Shape of the cabinets", options: [PlanChoice(value: KitchenSpec.Shape.oneWall, title: "One wall"), PlanChoice(value: .L, title: "L shape"),
                                      PlanChoice(value: .U, title: "U shape"), PlanChoice(value: .galley, title: "Two walls facing")],
                            value: k.shape, visual: { AnyView(KitchenShapeIcon(shape: $0)) }) { shape in
                     var n = k
@@ -296,7 +296,7 @@ private struct KitchenFields: View {
                 if k.uppers {
                     VStack(alignment: .leading, spacing: Space.s) {
                         FieldLabel("How tall?")
-                        ChoiceGrid(options: [PlanChoice(value: 30.0, title: "Shorter", hint: "30 in"), PlanChoice(value: 36.0, title: "Standard", hint: "36 in"),
+                        ChoiceGrid(question: "How tall?", options: [PlanChoice(value: 30.0, title: "Shorter", hint: "30 in"), PlanChoice(value: 36.0, title: "Standard", hint: "36 in"),
                                              PlanChoice(value: 42.0, title: "Up to the ceiling", hint: "42 in")],
                                    value: k.upperHeight > 0 ? k.upperHeight : 36, columns: 1) { v in
                             var n = k
@@ -425,7 +425,7 @@ private struct VanityFields: View {
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("Sinks")
-                ChoiceGrid(options: [PlanChoice(value: 1, title: "One sink"),
+                ChoiceGrid(question: "Sinks", options: [PlanChoice(value: 1, title: "One sink"),
                                      PlanChoice(value: 2, title: "Two sinks", hint: v.width < 48 ? "Needs 4 ft or more" : nil, disabled: v.width < 48)],
                            value: v.sinks) { s in
                     var n = v
@@ -435,7 +435,7 @@ private struct VanityFields: View {
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("How it sits")
-                ChoiceGrid(options: [PlanChoice(value: VanitySpec.Mount.floating, title: "Floating", hint: "Hung on the wall, floor shows below"),
+                ChoiceGrid(question: "How it sits", options: [PlanChoice(value: VanitySpec.Mount.floating, title: "Floating", hint: "Hung on the wall, floor shows below"),
                                      PlanChoice(value: .standing, title: "On the floor", hint: "Classic, down to the floor")],
                            value: v.mount, columns: 1) { m in
                     var n = v
@@ -463,7 +463,7 @@ private struct ClosetFields: View {
         VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("Kind of closet")
-                ChoiceGrid(options: [PlanChoice(value: ClosetSpec.Kind.reachIn, title: "Reach-in", hint: "Along one wall"),
+                ChoiceGrid(question: "Kind of closet", options: [PlanChoice(value: ClosetSpec.Kind.reachIn, title: "Reach-in", hint: "Along one wall"),
                                      PlanChoice(value: .walkIn, title: "Walk-in", hint: "You step inside")],
                            value: c.type, columns: 1) { type in
                     var n = c
@@ -523,7 +523,7 @@ private struct PanelingFields: View {
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("Panel look")
-                ChoiceGrid(options: [PlanChoice(value: PanelingSpec.Style.flat, title: "Flat", hint: "Smooth and simple"),
+                ChoiceGrid(question: "Panel look", options: [PlanChoice(value: PanelingSpec.Style.flat, title: "Flat", hint: "Smooth and simple"),
                                      PlanChoice(value: .shaker, title: "Framed", hint: "A frame on each panel"),
                                      PlanChoice(value: .fluted, title: "Fluted", hint: "Soft vertical grooves")],
                            value: p.style, columns: 1) { s in
@@ -544,7 +544,7 @@ private struct BuiltinFields: View {
         VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.s) {
                 FieldLabel("What is it?")
-                ChoiceGrid(options: builtinWords.map { PlanChoice(value: $0.0, title: $0.1) }, value: b.type) { t in
+                ChoiceGrid(question: "What is it?", options: builtinWords.map { PlanChoice(value: $0.0, title: $0.1) }, value: b.type) { t in
                     var n = b
                     n.type = t
                     // A bench, a desk and a pantry have their own usual depth.

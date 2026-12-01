@@ -58,6 +58,8 @@ final class AppModel {
     var tab: AppTab = .home
     /// The Price my plans builder (restored at launch from its saved draft)
     let flow: PlanFlow
+    /// The builder's screen state (reading, price), one per app so a read goes on when the tab is left
+    let plans: PlansSession
     /// The Measure quick action asked for the camera measure; the Price my plans tab takes it up
     var pendingMeasure = false
     var toast: String?
@@ -83,6 +85,7 @@ final class AppModel {
 
     @MainActor init() {
         flow = PlanFlow.restore()
+        plans = PlansSession(flow: flow)
         if let raw = UserDefaults.standard.string(forKey: "unit"), let u = LengthUnit(rawValue: raw) { unit = u }
         if let d = try? Data(contentsOf: dir.appendingPathComponent("basket.json")),
            let b = try? JSONDecoder().decode(ProjectBasket.self, from: d) { basket = b }

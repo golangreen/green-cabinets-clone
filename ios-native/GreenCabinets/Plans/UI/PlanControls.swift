@@ -22,7 +22,6 @@ struct FieldLabel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -59,6 +58,8 @@ struct PlanChoice<V: Hashable>: Identifiable {
 
 struct ChoiceGrid<V: Hashable>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The question these answers belong to, so VoiceOver says "Is there an island? Yes".
+    var question: String?
     let options: [PlanChoice<V>]
     let value: V?
     var columns = 2
@@ -96,6 +97,8 @@ struct ChoiceGrid<V: Hashable>: View {
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(o.disabled)
+                .accessibilityLabel(question.map { "\($0): \(o.title)" } ?? o.title)
+                .accessibilityHint(o.hint ?? "")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -114,7 +117,7 @@ struct YesNoField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             FieldLabel(label, hint: hint)
-            ChoiceGrid(options: [PlanChoice(value: true, title: yes), PlanChoice(value: false, title: no)], value: value, onChange: onChange)
+            ChoiceGrid(question: label, options: [PlanChoice(value: true, title: yes), PlanChoice(value: false, title: no)], value: value, onChange: onChange)
         }
     }
 }

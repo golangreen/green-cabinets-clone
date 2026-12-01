@@ -20,6 +20,8 @@ struct PlansStepView: View {
         VStack(alignment: .leading, spacing: Space.xl) {
             SectionHeader(eyebrow: "Step 1", title: "Add your plans", subtitle: readerOn ? nil : session.words.readerOff)
 
+            if session.isReading { readingBanner }
+
             if hasRooms { savedRooms }
 
             addCard
@@ -68,6 +70,24 @@ struct PlansStepView: View {
     }
 
     // MARK: Pieces
+
+    /// A read is still going: say so, and give a way back to it or a clean stop.
+    private var readingBanner: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.m) {
+                ProgressView().tint(Brand.brass)
+                Text("Still reading your plans (\(Int((session.fraction * 100).rounded()))%).")
+                    .font(.body).foregroundStyle(Brand.ivory).fixedSize(horizontal: false, vertical: true)
+            }
+            ActionRow {
+                Button { flow.goTo(.check) } label: { ActionLabel(title: "See how it is going") }.secondaryActionStyle()
+                Button { session.cancelReading() } label: { ActionLabel(title: "Stop reading") }.secondaryActionStyle()
+            }
+        }
+        .padding(Space.l)
+        .background(Brand.brass.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Brand.brass.opacity(0.4)))
+    }
 
     private var savedRooms: some View {
         HStack(spacing: Space.m) {
@@ -151,6 +171,7 @@ struct PlansStepView: View {
         VStack(spacing: Space.m) {
             if readerOn && !files.isEmpty {
                 Button { readTapped() } label: { ActionLabel(title: "Read my plans", systemImage: "text.magnifyingglass") }.primaryActionStyle()
+                    .disabled(session.isReading)
                 Button { session.openAddRoom(.normal, askProject: true) } label: { ActionLabel(title: "Type my sizes instead", systemImage: "ruler") }
                     .secondaryActionStyle()
             } else if !readerOn {

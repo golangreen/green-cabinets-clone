@@ -7,22 +7,17 @@ struct PriceMyPlansView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        PlansRoot(flow: model.flow)
+        PlansRoot()
     }
 }
 
 private struct PlansRoot: View {
     @Environment(AppModel.self) private var model
-    @State private var session: PlansSession
-
-    init(flow: PlanFlow) {
-        _session = State(initialValue: PlansSession(flow: flow))
-    }
-
+    private var session: PlansSession { model.plans }
     private var flow: PlanFlow { session.flow }
 
     var body: some View {
-        @Bindable var session = session
+        @Bindable var session = model.plans
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {

@@ -7,7 +7,7 @@ struct ProjectTypeChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             FieldLabel("Is this for a home or a business?")
-            ChoiceGrid(options: [PlanChoice(value: ProjectKind.home, title: "Home"),
+            ChoiceGrid(question: "Is this for a home or a business?", options: [PlanChoice(value: ProjectKind.home, title: "Home"),
                                  PlanChoice(value: .business, title: "Business", hint: "Restaurant, office, shop, building")],
                        value: flow.spec.projectType) { flow.setProjectType($0) }
         }

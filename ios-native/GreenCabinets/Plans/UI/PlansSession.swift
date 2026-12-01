@@ -60,6 +60,9 @@ final class PlansSession {
     private(set) var priceState = PlanPriceState.none
     @ObservationIgnored private var table: JSONValue?
     @ObservationIgnored private var tableTask: Task<Void, Never>?
+    @ObservationIgnored private var priceTask: Task<Void, Never>?
+    /// The price list could not be fetched and none is saved: ask again only when the person taps the price bar.
+    @ObservationIgnored private var tableFailed = false
 
     // Reading
     private(set) var isReading = false
@@ -97,11 +100,11 @@ final class PlansSession {
         #if DEBUG
         if let forced = DebugLaunch.value("-plansReader") {
             readerOn = forced != "off"
-            refreshPrice()
+            priceNow()
             return
         }
         #endif
-        refreshPrice()
+        priceNow()
         readerOn = await api.readerOn()
     }
 
@@ -111,15 +114,38 @@ final class PlansSession {
         return (kind.rawValue.capitalized, "")
     }
 
+    /// What the engine said about a room, kept until the room changes (screens ask on every redraw).
+    @ObservationIgnored private var described: [String: (area: Area, words: PlanDescribed)] = [:]
+    @ObservationIgnored private var tagged: (areas: [Area], tags: [String: String])?
+    @ObservationIgnored private var noted: [String: (check: String?, confidence: Double?, note: PlanDescribed.Note?)] = [:]
+
     func describe(_ area: Area) -> PlanDescribed {
+        if let c = described[area.id], c.area == area { return c.words }
         struct Args: Encodable { var area: Area }
-        if let d: PlanDescribed = try? flow.engine.call("describe", Args(area: area)) { return d }
-        return PlanDescribed(summary: kindWords(area.kind).one + ".", check: nil)
+        let words = (try? flow.engine.call("describe", Args(area: area)))
+            ?? PlanDescribed(summary: kindWords(area.kind).one + ".", check: nil)
+        described[area.id] = (area, words)
+        return words
+    }
+
+    /// Only the "please check" note of a room: it depends on the room's check and confidence alone, so typing a size
+    /// never asks the engine again.
+    func checkNote(_ area: Area) -> PlanDescribed.Note? {
+        if let c = noted[area.id], c.check == area.check, c.confidence == area.confidence { return c.note }
+        struct Args: Encodable { var area: Area }
+        var stub = area
+        stub.check = area.check
+        let note = (try? flow.engine.call("describe", Args(area: stub)) as PlanDescribed)?.check
+        noted[area.id] = (area.check, area.confidence, note)
+        return note
     }
 
     func tags(_ areas: [Area]) -> [String: String] {
+        if let t = tagged, t.areas == areas { return t.tags }
         struct Args: Encodable { var areas: [Area] }
-        return (try? flow.engine.call("tags", Args(areas: areas))) ?? [:]
+        let out: [String: String] = (try? flow.engine.call("tags", Args(areas: areas))) ?? [:]
+        tagged = (areas, out)
+        return out
     }
 
     func completed(_ area: Area) -> Area {
@@ -130,14 +156,28 @@ final class PlansSession {
     // MARK: Price
 
     /// Works out the range for the rooms as they are now. The price list is fetched once and kept in memory.
+    /// Waits a moment, so typing a size does not price the rooms on every key.
     func refreshPrice() {
+        priceTask?.cancel()
+        priceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.priceNow()
+        }
+    }
+
+    func priceNow() {
         guard !flow.spec.areas.isEmpty else {
             priceState = .none
             return
         }
         guard let table else {
-            if case .needsInternet = priceState {} else { priceState = .working }
-            loadTable()
+            if tableFailed {
+                priceState = .needsInternet
+            } else {
+                priceState = .working
+                loadTable()
+            }
             return
         }
         struct Args: Encodable { var spec: ProjectSpec; var table: JSONValue }
@@ -157,9 +197,10 @@ final class PlansSession {
                 let t = try await api.sellTable()
                 table = t
                 tableTask = nil
-                refreshPrice()
+                priceNow()
             } catch {
                 tableTask = nil
+                tableFailed = true
                 priceState = flow.spec.areas.isEmpty ? .none : .needsInternet
             }
         }
@@ -167,7 +208,8 @@ final class PlansSession {
 
     /// Try the price list again (the person tapped the price bar).
     func retryPrice() {
-        guard table == nil else { return refreshPrice() }
+        guard table == nil else { return priceNow() }
+        tableFailed = false
         priceState = .working
         loadTable()
     }
@@ -178,7 +220,6 @@ final class PlansSession {
         guard !isReading, !flow.planFiles.isEmpty else { return }
         runID += 1
         let id = runID
-        let typedBefore = !flow.spec.areas.isEmpty
         isReading = true
         inBackground = false
         backgroundError = nil
@@ -199,7 +240,7 @@ final class PlansSession {
                     self.message = p.message
                 }
                 guard runID == id else { return }
-                finish(read, typedBefore: typedBefore)
+                finish(read)
             } catch {
                 guard runID == id else { return }
                 fail(error as? PlanError ?? PlanError(code: "failed"))
@@ -207,11 +248,11 @@ final class PlansSession {
         }
     }
 
-    private func finish(_ read: PlanRead, typedBefore: Bool) {
+    private func finish(_ read: PlanRead) {
         let pages = flow.totalPages
         flow.lastRead = read
         isReading = false
-        let typed = !flow.spec.areas.isEmpty && (inBackground || typedBefore)
+        let typed = !flow.spec.areas.isEmpty
         inBackground = false
         if typed {
             flow.readStatus = .done
@@ -225,7 +266,10 @@ final class PlansSession {
         let wasBackground = inBackground
         isReading = false
         inBackground = false
-        if error.code == "stopped" { return }
+        if error.code == "stopped" {
+            flow.readStatus = flow.spec.areas.isEmpty ? .none : .done
+            return
+        }
         if error.code == "off" {
             readerOn = false
             flow.readStatus = flow.spec.areas.isEmpty ? .none : .done
@@ -291,6 +335,8 @@ final class PlansSession {
             flow.setPlanSource(read: .typed)
             inBackground = true
         }
+        // Rooms typed while a read goes on never hide behind the reading screen, and the read never replaces them.
+        if isReading { inBackground = true }
         addRoomOpen = false
         newAreaID = area.id
         flow.goTo(.check)
