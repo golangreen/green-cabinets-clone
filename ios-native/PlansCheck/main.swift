@@ -707,6 +707,10 @@ struct PlansCheck {
 
         await planFlowChecks(temp: temp, engine: engine)
 
+        // ------------------------------------------------------------ sending a design (fake pictures, stubbed network)
+
+        await planSenderChecks(temp: temp, engine: engine)
+
         // ------------------------------------------------------------ the real functions
 
         if live {
