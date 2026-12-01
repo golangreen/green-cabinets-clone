@@ -182,6 +182,8 @@ final class PlanFlow {
     private(set) var readModel = "" { didSet { changed() } }
     /// Set when a read left pages out.
     private(set) var readInfo: ReadCoverage? { didSet { changed() } }
+    /// The last finished plan read, kept so the design can be sent with it (the owner sees what the reader found).
+    var lastRead: PlanRead? { didSet { changed() } }
     /// The person tapped "Read my plans" after the plain line saying Google's AI reads them. Remembered on the phone.
     var consentAI = false { didSet { changed() } }
     /// The design went. The Sent screen shows while this is set; `startOver()` clears it.
@@ -435,6 +437,7 @@ final class PlanFlow {
         readNotes = []
         readModel = ""
         readInfo = nil
+        lastRead = nil
         sent = nil
         pendingPayment = nil
         startedAt = nil
@@ -455,7 +458,7 @@ final class PlanFlow {
         let draft = Draft(
             step: step, reached: reached, startedAt: startedAt, roomSource: roomSource, spec: spec,
             activeAreaID: activeAreaID, contact: contact, readNotes: readNotes, readModel: readModel,
-            readStatus: readStatus, readError: readError.map(SavedError.init), readInfo: readInfo,
+            readStatus: readStatus, readError: readError.map(SavedError.init), readInfo: readInfo, lastRead: lastRead,
             consentAI: consentAI, sent: sent, pendingPayment: pendingPayment)
         guard let data = try? JSONEncoder().encode(draft) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -512,6 +515,7 @@ final class PlanFlow {
         readNotes = draft.readNotes
         readModel = draft.readModel
         readInfo = draft.readInfo
+        lastRead = draft.lastRead
         readError = draft.readError?.error
         consentAI = draft.consentAI
         sent = draft.sent
@@ -579,13 +583,14 @@ final class PlanFlow {
         var readStatus: ReadStatus
         var readError: SavedError?
         var readInfo: ReadCoverage?
+        var lastRead: PlanRead?
         var consentAI: Bool
         var sent: SentInfo?
         var pendingPayment: PendingPayment?
 
         init(step: FlowStep, reached: Int, startedAt: Date?, roomSource: RoomSource?, spec: ProjectSpec, activeAreaID: String?,
              contact: ContactDraft, readNotes: [String], readModel: String, readStatus: ReadStatus, readError: SavedError?,
-             readInfo: ReadCoverage?, consentAI: Bool, sent: SentInfo?, pendingPayment: PendingPayment?) {
+             readInfo: ReadCoverage?, lastRead: PlanRead?, consentAI: Bool, sent: SentInfo?, pendingPayment: PendingPayment?) {
             self.step = step
             self.reached = reached
             self.startedAt = startedAt
@@ -598,6 +603,7 @@ final class PlanFlow {
             self.readStatus = readStatus
             self.readError = readError
             self.readInfo = readInfo
+            self.lastRead = lastRead
             self.consentAI = consentAI
             self.sent = sent
             self.pendingPayment = pendingPayment
@@ -620,6 +626,7 @@ final class PlanFlow {
             readStatus = part(ReadStatus.self, .readStatus) ?? .none
             readError = part(SavedError.self, .readError)
             readInfo = part(ReadCoverage.self, .readInfo)
+            lastRead = part(PlanRead.self, .lastRead)
             consentAI = part(Bool.self, .consentAI) ?? false
             sent = part(SentInfo.self, .sent)
             pendingPayment = part(PendingPayment.self, .pendingPayment)

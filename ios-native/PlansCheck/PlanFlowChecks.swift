@@ -438,6 +438,17 @@ extension PlansCheck {
             try expect(names.isSubset(of: ["draft.json", "plan-files.json", "thumbs"]), "folder holds \(names.sorted())")
         }
 
+        await check("flow: the last plan read survives save and restore, and Start over clears it") {
+            let (flow, parent) = newFlow()
+            let read = PlanRead(pages: [], areas: [], notes: ["Unit 4B"], model: "gemini-test")
+            flow.lastRead = read
+            flow.save()
+            let (back, _) = newFlow(parent)
+            try expectEqual(back.lastRead, read, "lastRead restored")
+            back.startOver()
+            try expect(back.lastRead == nil, "start over clears it")
+        }
+
         await check("flow: a sent design, a payment that is waiting and a read error come back after a relaunch") {
             let (flow, parent) = newFlow()
             flow.addArea(.kitchen)

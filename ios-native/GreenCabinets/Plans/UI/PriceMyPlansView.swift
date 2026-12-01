@@ -1,14 +1,131 @@
 import SwiftUI
 
-/// Placeholder for the Price my plans tab. Task 11 replaces it with the builder.
+/// The Price my plans tab: the builder. A step bar at the top, the step below, and the price at the bottom.
+/// This task builds Plans and Check; Materials, Your design and Send come in later tasks and show a short
+/// "coming" screen until then.
 struct PriceMyPlansView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
+        PlansRoot(flow: model.flow)
+    }
+}
+
+private struct PlansRoot: View {
+    @Environment(AppModel.self) private var model
+    @State private var session: PlansSession
+
+    init(flow: PlanFlow) {
+        _session = State(initialValue: PlansSession(flow: flow))
+    }
+
+    private var flow: PlanFlow { session.flow }
+
+    var body: some View {
+        @Bindable var session = session
         NavigationStack {
-            Text("Price my plans")
-                .heroTitle()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Brand.ink)
-                .navigationTitle("Price my plans")
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xl) {
+                        StepBar(flow: flow).id("top")
+                        Group {
+                            switch flow.step {
+                            case .plans: PlansStepView(session: session)
+                            case .check: CheckStepView(session: session)
+                            case .materials, .design, .send: ComingStepView(session: session)
+                            }
+                        }
+                        .id(flow.step)
+                    }
+                    .padding(.top, Space.l)
+                    .padding(.bottom, Space.section)
+                    .page()
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: flow.step) { _, _ in withAnimation(Motion.snappy) { proxy.scrollTo("top", anchor: .top) } }
+            }
+            .background(Brand.ink)
+            .navigationTitle("Price my plans")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if flow.step != .plans || !flow.spec.areas.isEmpty { PriceBar(session: session) }
+            }
+        }
+        .sheet(item: Binding(get: { session.editingAreaID.map(EditTarget.init) }, set: { session.editingAreaID = $0?.id })) { target in
+            AreaEditorView(session: session, areaID: target.id)
+        }
+        .sheet(isPresented: $session.addRoomOpen) { AddRoomSheet(session: session) }
+        .task {
+            await debugSeed()
+            await session.start()
+            takeMeasureRequest()
+        }
+        .onChange(of: flow.spec) { _, _ in session.refreshPrice() }
+        .onChange(of: model.pendingMeasure) { _, _ in takeMeasureRequest() }
+        .onChange(of: model.tab) { _, tab in if tab == .plans { takeMeasureRequest() } }
+    }
+
+    private struct EditTarget: Identifiable { let id: String }
+
+    /// The Measure quick action: open the measure tool for the first kitchen wall, or ask for a room first.
+    private func takeMeasureRequest() {
+        guard model.pendingMeasure else { return }
+        model.pendingMeasure = false
+        if let kitchen = flow.spec.areas.first(where: { $0.kind == .kitchen }) {
+            flow.goTo(.check)
+            guard Tools.arSupported else { session.editingAreaID = kitchen.id; return }
+            Tools.openMeasure(unit: model.unit) { meters, _ in
+                if let m = meters.first, m > 0, var done = Optional(session.completed(kitchen)), var k = done.kitchen, !k.walls.isEmpty {
+                    k.walls[0] = min(600, max(12, PlanLength.inches(fromMeters: m)))
+                    done.kitchen = k
+                    flow.updateArea(done)
+                }
+                session.editingAreaID = kitchen.id
+            }
+        } else {
+            flow.goTo(.check)
+            session.openAddRoom(.normal, title: "Add a room first, then measure", askProject: true)
+        }
+    }
+
+    /// Debug builds only, for screenshots and checks:
+    ///   -plansSeed kitchen,vanity   type those rooms and open the Check step (home project)
+    ///   -plansEdit kitchen          open that room's editor
+    ///   -plansSeedFile              add a sample plan photo
+    ///   -plansReader on|off         pretend the reader is on or off (no network)
+    private func debugSeed() async {
+        #if DEBUG
+        if DebugLaunch.value("-plansSeedFile") != nil || ProcessInfo.processInfo.arguments.contains("-plansSeedFile"),
+           flow.planFiles.isEmpty, let data = UIImage(named: "photo-modern-white-kitchen-pendants")?.jpegData(compressionQuality: 0.9) {
+            _ = try? await flow.addFile(jpegPages: [data], name: "Sample plan photo")
+        }
+        if let kinds = DebugLaunch.value("-plansSeed"), flow.spec.areas.isEmpty {
+            for word in kinds.split(separator: ",") {
+                if let kind = AreaKind(rawValue: String(word)) { flow.addArea(kind) }
+            }
+            flow.roomSource = .typed
+            flow.setPlanSource(read: .typed, pages: flow.planFiles.isEmpty ? nil : flow.totalPages)
+            flow.setProjectType(.home)
+            flow.goTo(.check)
+            session.refreshPrice()
+        }
+        if let kind = DebugLaunch.value("-plansEdit"), let area = flow.spec.areas.first(where: { $0.kind.rawValue == kind }) {
+            session.editingAreaID = area.id
+        }
+        #endif
+    }
+}
+
+/// Materials, Your design and Send are built in later tasks. Until then, a way back.
+private struct ComingStepView: View {
+    let session: PlansSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xl) {
+            SectionHeader(eyebrow: "Next", title: "Choosing materials is coming next",
+                          subtitle: "Your rooms and sizes are saved. This step opens in the next update of the app.")
+            Button { session.flow.goTo(.check) } label: { ActionLabel(title: "Back to your rooms", systemImage: "chevron.left") }
+                .primaryActionStyle()
         }
     }
 }
