@@ -15,7 +15,7 @@ import { defaultKitchen, layoutArea } from "@plans/layout.ts";
 import { bundleProblems } from "../../../../scripts/lib/plansBundleGuard.mjs";
 
 const ROOT = path.resolve(__dirname, "../../../..");
-const METHODS = ["show", "setView", "capture", "svgToPng", "markPage", "cropArea", "setQuality", "info"] as const;
+const METHODS = ["show", "setView", "capture", "svgToPng", "markPage", "cropArea", "setQuality", "reset", "info"] as const;
 
 type Fn = (...args: unknown[]) => Promise<unknown> | unknown;
 type Panel = Record<(typeof METHODS)[number], Fn>;
@@ -60,7 +60,7 @@ afterEach(() => {
 // each test imports the page afresh (slow on a busy machine)
 describe("the panel page", { timeout: 60_000 }, () => {
   // the real three.js renderer is imported here
-  it("registers window.gcPanel with all eight methods, and makes no 3D scene yet", async () => {
+  it("registers window.gcPanel with all nine methods, and makes no 3D scene yet", async () => {
     await import("../native/panel");
     const panel = win().gcPanel;
     expect(panel).toBeTruthy();
@@ -224,6 +224,48 @@ describe("the panel page", { timeout: 60_000 }, () => {
     expect(made[2].scene.setView).toHaveBeenCalledWith("front");
     expect(most).toBe(1);
     expect(() => panel.setQuality("ultra")).toThrow();
+  });
+
+  it("reset: a scene that lost its WebGL context is made afresh (same quality) on the next show; info tells", async () => {
+    type Opts = { interactive?: boolean; quality?: string; onContextLost?: () => void };
+    const made: Array<{ opts: Opts; scene: { show: Fn; setView: Fn; capture: Fn; resize: Fn; dispose: ReturnType<typeof vi.fn>; stats: object } }> = [];
+    const createPlanScene = vi.fn((_host: HTMLElement, opts: Opts) => {
+      const scene = {
+        show: vi.fn(async () => {}),
+        setView: vi.fn(),
+        capture: vi.fn(async () => new Blob([PNG_BYTES], { type: "image/png" })),
+        resize: vi.fn(),
+        dispose: vi.fn(),
+        stats: {},
+      };
+      made.push({ opts, scene });
+      return scene;
+    });
+    vi.doMock("../render3d", () => ({ createPlanScene }));
+    const postMessage = listen();
+    await import("../native/panel");
+    const panel = win().gcPanel as Panel & { reset: Fn; info: Fn };
+    expect(typeof panel.reset).toBe("function");
+    // nothing to reset yet
+    expect(panel.reset()).toBe(true);
+
+    panel.setQuality("high");
+    await panel.show(KITCHEN, WALNUT);
+    expect(panel.info()).toMatchObject({ quality: "high", shown: true, contextLost: false });
+    made[0].opts.onContextLost?.();
+    expect(panel.info()).toMatchObject({ contextLost: true });
+    expect(postMessage).toHaveBeenCalledWith({ type: "error", message: "The 3D view lost its graphics" });
+
+    expect(panel.reset()).toBe(true);
+    expect(made[0].scene.dispose).toHaveBeenCalledTimes(1);
+    expect(panel.info()).toMatchObject({ quality: "high", shown: false, contextLost: false });
+    await expect(panel.capture({ width: 1600, height: 1000, view: "angle" })).rejects.toThrow();
+    await panel.show(KITCHEN, WALNUT);
+    expect(createPlanScene).toHaveBeenCalledTimes(2);
+    expect(made[1].opts).toMatchObject({ interactive: false, quality: "high" });
+    expect(panel.info()).toMatchObject({ quality: "high", shown: true, contextLost: false });
+    await panel.capture({ width: 1600, height: 1000, view: "angle" });
+    expect(made[1].scene.capture).toHaveBeenCalledTimes(1);
   });
 
   it("page errors reach the app", async () => {

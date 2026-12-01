@@ -62,5 +62,87 @@ extension PlansCheck {
             try expectEqual(sent.map(\.name), ["\(kitchen.id)-plan.png"] + layout.runs.indices.map { "\(kitchen.id)-wall-\($0 + 1).png" }, "names")
             try expect(sent.allSatisfy { $0.width == 1600 && $0.svg.hasPrefix("<svg") }, "every drawing is a 1600 px svg")
         }
+
+        await check("a 3D picture is sent only when it is a PNG of at least 16 px a side") {
+            try expect(DesignPictureRules.isUsable(width: 1600, height: 1000), "the picture size")
+            try expect(DesignPictureRules.isUsable(width: 16, height: 16), "16 x 16")
+            try expect(!DesignPictureRules.isUsable(width: 1, height: 1), "1 x 1 (a lost WebGL context)")
+            try expect(!DesignPictureRules.isUsable(width: 15, height: 1000), "too narrow")
+            try expect(!DesignPictureRules.isUsable(width: 1600, height: 15), "too low")
+            try expect(!DesignPictureRules.isUsable(width: 0, height: 0), "empty")
+            let size = DesignPictureRules.pngSize(pngHeader(width: 1600, height: 1000))
+            try expectEqual(size?.width, 1600, "PNG width")
+            try expectEqual(size?.height, 1000, "PNG height")
+            try expectEqual(DesignPictureRules.pngSize(pngHeader(width: 70_000, height: 3))?.width, 70_000, "four-byte width")
+            // the 1 x 1 PNG a lost context gives (161 bytes in the simulator)
+            let lost = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")!
+            try expectEqual(DesignPictureRules.pngSize(lost)?.width, 1, "a real 1 x 1 PNG")
+            try expect(DesignPictureRules.pngSize(Data([0xFF, 0xD8, 0xFF, 0xE0] + Array(repeating: 0, count: 30))) == nil, "a JPEG is not a PNG")
+            try expect(DesignPictureRules.pngSize(pngHeader(width: 1600, height: 1000).prefix(20)) == nil, "a cut header")
+            try expect(DesignPictureRules.pngSize(Data()) == nil, "nothing")
+        }
+
+        await check("a spoiled 3D picture is taken again once on a scene made afresh, then left out") {
+            let good = pngHeader(width: 1600, height: 1000)
+            let tiny = pngHeader(width: 1, height: 1)
+            /// Runs the rule with pictures and lost-context answers given in turn.
+            func run(_ pictures: [Data], lost: [Bool] = []) async throws -> (picture: Data?, takes: Int, rebuilds: Int, said: [String]) {
+                var takes = 0, asks = 0, rebuilds = 0
+                var said: [String] = []
+                let picture = try await DesignPictureRules.usablePicture(
+                    take: {
+                        takes += 1
+                        return pictures[takes - 1]
+                    },
+                    contextLost: {
+                        asks += 1
+                        return asks <= lost.count ? lost[asks - 1] : false
+                    },
+                    rebuild: { rebuilds += 1 },
+                    spoiled: { said.append($0) })
+                return (picture, takes, rebuilds, said)
+            }
+            let fine = try await run([good])
+            try expect(fine.picture == good && fine.takes == 1 && fine.rebuilds == 0 && fine.said.isEmpty, "a good picture is sent as it is")
+
+            let once = try await run([tiny, good])
+            try expect(once.picture == good, "the second picture, from the new scene")
+            try expectEqual([once.takes, once.rebuilds], [2, 1], "taken twice, the scene made again once")
+            try expectEqual(once.said, ["1 x 1 px; making the scene again"], "logged")
+
+            let lostOnce = try await run([good, good], lost: [true, false])
+            try expect(lostOnce.picture != nil && lostOnce.rebuilds == 1, "a lost context spoils a picture of the right size too")
+            try expectEqual(lostOnce.said, ["the page lost its WebGL context; making the scene again"], "logged")
+
+            let twice = try await run([tiny, tiny])
+            try expect(twice.picture == nil, "spoiled twice: left out")
+            try expectEqual([twice.takes, twice.rebuilds], [2, 1], "never more than one new scene")
+            try expectEqual(twice.said.last, "1 x 1 px again; left out", "logged")
+
+            let lostTwice = try await run([good, good], lost: [true, true])
+            try expect(lostTwice.picture == nil, "the context lost again: left out")
+
+            let notPNG = try await run([Data("<html>".utf8), Data([1, 2, 3])])
+            try expect(notPNG.picture == nil, "not a PNG, twice: left out")
+
+            // a page that fails is not a spoiled picture: the error goes up (the room is skipped, as before)
+            struct Gone: Error {}
+            var rebuilt = false
+            do {
+                _ = try await DesignPictureRules.usablePicture(take: { throw Gone() }, contextLost: { false }, rebuild: { rebuilt = true })
+                throw Failure("a failing capture was not passed up")
+            } catch is Gone {}
+            try expect(!rebuilt, "no new scene for a failing page")
+            do {
+                _ = try await DesignPictureRules.usablePicture(take: { tiny }, contextLost: { false }, rebuild: { throw Gone() })
+                throw Failure("a failing rebuild was not passed up")
+            } catch is Gone {}
+        }
     }
+}
+
+/// The first 24 bytes of a PNG (signature and IHDR size), all the rule reads.
+private func pngHeader(width: Int, height: Int) -> Data {
+    func be(_ n: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8((n >> $0) & 0xFF) } }
+    return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13] + Array("IHDR".utf8) + be(width) + be(height) + [8, 6, 0, 0, 0])
 }

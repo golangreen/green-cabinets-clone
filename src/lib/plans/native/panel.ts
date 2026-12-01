@@ -15,7 +15,9 @@
 //   gcPanel.setQuality("high" | "auto")         "high": the website's capture scene for the pictures a design
 //                                               sends (captures.ts); "auto": the live, turnable view. The
 //                                               scene in use goes at once; the next show makes the new one.
-//   gcPanel.info()                              { quality, shown, ambientOcclusion, sources } (checks)
+//   gcPanel.reset()                             the scene goes; the next show makes it afresh (same quality),
+//                                               for a picture a lost WebGL context spoiled
+//   gcPanel.info()                              { quality, shown, contextLost, ambientOcclusion, sources }
 //
 // The page speaks to the app through webkit.messageHandlers.gc: { type: "ready" } once gcPanel is
 // there, { type: "error", message } for a failure outside a call. The 3D scene is made on the first
@@ -37,7 +39,8 @@ interface PanelApi {
   markPage(jpegBase64: string, marks: Mark[], opts?: MarkPageOptions & { quality?: number }): Promise<string>;
   cropArea(jpegBase64: string, box: NormBox, opts?: CropOptions & { quality?: number }): Promise<string>;
   setQuality(quality: Quality): true;
-  info(): { quality: Quality; shown: boolean; ambientOcclusion: boolean; sources: Record<string, string> };
+  reset(): true;
+  info(): { quality: Quality; shown: boolean; contextLost: boolean; ambientOcclusion: boolean; sources: Record<string, string> };
 }
 
 type Quality = "auto" | "high";
@@ -74,6 +77,8 @@ let watching = false;
 let view: View = "angle";
 let shown = false;
 let sceneQuality: Quality = "auto";
+/** The scene in use lost its WebGL context (its pictures are spoiled until it is made again). */
+let contextLost = false;
 /** The shape (width / height) the room was last framed for. */
 let framedFor = 0;
 
@@ -105,9 +110,13 @@ function stage(): PlanScene {
     host.id = "stage";
     document.body.appendChild(host);
   }
-  const onContextLost = () => tell({ type: "error", message: "The 3D view lost its graphics" });
+  const onContextLost = () => {
+    contextLost = true;
+    tell({ type: "error", message: "The 3D view lost its graphics" });
+  };
   // "high" is the website's scene for the pictures it sends (captures.ts: not turnable, ambient occlusion,
   // full-size textures); "auto" is the live view, light on a phone as the website's own panel is
+  contextLost = false;
   scene = createPlanScene(host, sceneQuality === "high" ? { interactive: false, quality: "high", onContextLost } : { interactive: true, onContextLost });
   // after the scene's own resize (it observes the same element first); one watcher for every scene
   if (!watching && typeof ResizeObserver !== "undefined") {
@@ -117,6 +126,15 @@ function stage(): PlanScene {
   // a view picked before the first room: the room comes in already framed for it
   if (view !== "angle") scene.setView(view);
   return scene;
+}
+
+/** The scene goes (and its GPU memory); the next show makes a new one. */
+function drop() {
+  scene?.dispose();
+  scene = null;
+  shown = false;
+  framedFor = 0;
+  contextLost = false;
 }
 
 function parsed<T>(value: T | string, what: string): T {
@@ -224,16 +242,18 @@ const api: PanelApi = {
     if (q === sceneQuality) return true;
     sceneQuality = q;
     // never two scenes at once (GPU memory on a phone): the one in use goes now, the next show makes the new one
-    scene?.dispose();
-    scene = null;
-    shown = false;
-    framedFor = 0;
+    drop();
+    return true;
+  },
+
+  reset() {
+    drop();
     return true;
   },
 
   info() {
     const debug = (scene as unknown as { __debug?: { gtao?: unknown } } | null)?.__debug;
-    return { quality: sceneQuality, shown, ambientOcclusion: Boolean(debug?.gtao), sources: { ...(scene?.stats.sources || {}) } };
+    return { quality: sceneQuality, shown, contextLost, ambientOcclusion: Boolean(debug?.gtao), sources: { ...(scene?.stats.sources || {}) } };
   },
 
   async cropArea(jpegBase64, box, opts = {}) {

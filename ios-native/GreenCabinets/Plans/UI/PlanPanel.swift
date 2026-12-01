@@ -276,7 +276,17 @@ final class PlanPanel: NSObject, DesignPictures {
     // MARK: - The pictures sent with a design (submit.ts)
 
     func roomPictures(_ spec: ProjectSpec) async throws -> [NamedFile] {
-        try await onStage {
+        // the high scene's full-size supplier photos, on the phone before it asks for them (at most 20 s)
+        #if DEBUG
+        let warmStart = Date()
+        #endif
+        await Self.wait(for: warmPhotos(spec), atMost: Self.warmWait)
+        #if DEBUG
+        let swatches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("swatches")
+        let kept = (try? FileManager.default.contentsOfDirectory(atPath: swatches.path).count) ?? 0
+        debugWarmInfo = "warm-up \(String(format: "%.1f", Date().timeIntervalSince(warmStart))) s for \(capturePhotoURLs(spec).count) photos, \(kept) kept after it"
+        #endif
+        return try await onStage {
             try await exclusive {
                 let before = lastShow
                 // The website makes the pictures it sends in its high-quality scene (captures.ts: ambient occlusion,
@@ -297,14 +307,21 @@ final class PlanPanel: NSObject, DesignPictures {
                     }
                     do {
                         let materials: Materials = try engine.call("materials", RoomArgs(spec: spec, area: area))
-                        try await showNow(try Shown(area: area, materials: materials))
+                        let shown = try Shown(area: area, materials: materials)
+                        try await showNow(shown)
                         #if DEBUG
                         debugCaptureInfo = try? await call("return JSON.stringify(gcPanel.info())", [:])
                         #endif
                         var shots: [NamedFile] = []
                         for view in DesignPictureRules.roomViews {
                             let size = DesignPictureRules.roomPictureSize
-                            let png = try await captureNow(width: size.width, height: size.height, view: view)
+                            // a spoiled picture (a lost WebGL context) is taken again on a new scene, else left out
+                            let png = try await DesignPictureRules.usablePicture(
+                                take: { try await captureNow(width: size.width, height: size.height, view: view) },
+                                contextLost: { try await contextLostNow() },
+                                rebuild: { try await rebuildNow(shown) },
+                                spoiled: { spoiledPicture(area.id, view, $0) })
+                            guard let png else { continue }
                             shots.append(NamedFile(name: DesignPictureRules.roomPictureName(areaId: area.id, view: view), kind: "render3d", type: "image/png", data: png))
                         }
                         out += shots
@@ -552,7 +569,94 @@ final class PlanPanel: NSObject, DesignPictures {
     }
 
     private func captureNow(width: Int, height: Int, view: String) async throws -> Data {
-        try Self.picture(try await call("return await gcPanel.capture({ width, height, view })", ["width": width, "height": height, "view": view]))
+        let png = try Self.picture(try await call("return await gcPanel.capture({ width, height, view })", ["width": width, "height": height, "view": view]))
+        #if DEBUG
+        if debugSpoilNextPicture {
+            debugSpoilNextPicture = false
+            return Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=") ?? Data()
+        }
+        #endif
+        return png
+    }
+
+    /// Whether the page's scene lost its WebGL context since it was made (gcPanel.info().contextLost).
+    private func contextLostNow() async throws -> Bool {
+        struct Info: Decodable { var contextLost: Bool? }
+        guard let text = try await call("return JSON.stringify(gcPanel.info())", [:]) else { return false }
+        return (try? JSONDecoder().decode(Info.self, from: Data(text.utf8)))?.contextLost ?? false
+    }
+
+    /// The page's scene made afresh (same quality) with the room on it, for a picture a lost context spoiled.
+    private func rebuildNow(_ shown: Shown) async throws {
+        _ = try await call("return gcPanel.reset()", [:])
+        try await showNow(shown)
+    }
+
+    /// A 3D picture that could not be sent as it was (debug builds log why).
+    private func spoiledPicture(_ areaId: String, _ view: String, _ why: String) {
+        #if DEBUG
+        log.error("3D panel: the \(view, privacy: .public) picture of \(areaId, privacy: .public) was spoiled: \(why, privacy: .public)")
+        debugSpoiled.append("\(areaId) \(view): \(why)")
+        #endif
+    }
+
+    // MARK: - Photos for the capture scene
+
+    /// How long the pictures wait for the photos before they are made anyway.
+    static let warmWait: Duration = .seconds(20)
+
+    /// Puts on the phone (Caches/swatches) every supplier photo the high-quality capture scene will ask for in
+    /// `spec`, every room's own picks included, from the exact URLs it uses (the engine's `capturePhotos`: 2048 px,
+    /// through the page's /swatch), so the pictures a design sends have the photos, not flat colour.
+    /// It runs in the background; a photo already kept, or already coming for the page or another warm-up, is not
+    /// fetched twice; failures are ignored. Cancelling the returned task calls off the downloads this call started
+    /// (the page fetches any it then still needs itself).
+    @discardableResult
+    func warmPhotos(_ spec: ProjectSpec) -> Task<Void, Never> {
+        var waits: [Task<Data?, Never>] = []
+        var mine: [Task<Data?, Never>] = []
+        for url in capturePhotoURLs(spec) {
+            guard let photo = schemeHandler.photoRequest(url), !FileManager.default.fileExists(atPath: photo.file.path) else { continue }
+            let (download, isNew) = schemeHandler.fetch(photo)
+            waits.append(download)
+            if isNew { mine.append(download) }
+        }
+        let all = waits
+        let started = mine
+        return Task {
+            await withTaskCancellationHandler {
+                for download in all { _ = await download.value }
+            } onCancel: {
+                for download in started { download.cancel() }
+            }
+        }
+    }
+
+    /// The page URLs (gcplans://app/swatch?w=2048&u=...) of the photos the capture scene asks for in `spec`.
+    private func capturePhotoURLs(_ spec: ProjectSpec) -> [URL] {
+        guard let paths: [String] = try? engine.call("capturePhotos", ["spec": spec]) else { return [] }
+        return paths.compactMap { URL(string: $0, relativeTo: Self.pageURL)?.absoluteURL }
+    }
+
+    /// Waits for `task`, at most `limit` (or until the waiting task is cancelled); `task` itself goes on.
+    private static func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
+        let gate = Gate()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                gate.hold(done)
+                let timer = Task {
+                    try? await Task.sleep(for: limit)
+                    gate.open()
+                }
+                gate.onOpen = { timer.cancel() }
+                Task {
+                    await task.value
+                    gate.open()
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in gate.open() }
+        }
     }
 
     /// Runs `body` with the page to itself.
@@ -612,6 +716,12 @@ final class PlanPanel: NSObject, DesignPictures {
 
     /// Debug builds only: the page's gcPanel.info() while the last room pictures were made.
     private(set) var debugCaptureInfo: String?
+    /// Debug builds only: how long the last photo warm-up took, and for how many photos.
+    private(set) var debugWarmInfo: String?
+    /// Debug builds only: the pictures found spoiled (and why) since launch.
+    private(set) var debugSpoiled: [String] = []
+    /// Debug builds only (-panelSpoil): the next 3D picture comes back as the 1 x 1 PNG a lost context gives.
+    var debugSpoilNextPicture = false
 
     /// Debug builds only: the page's gcPanel.info() now (quality, ambient occlusion, photo sources).
     func debugInfo() async -> String? {
@@ -679,6 +789,14 @@ final class PanelSchemeHandler: NSObject, WKURLSchemeHandler {
     private let cache: URL
     /// Requests WebKit still wants an answer to (answering a stopped one is a crash).
     private var running = Set<ObjectIdentifier>()
+    /// Photos on their way, by the file they will be kept in: the page and PlanPanel.warmPhotos share one download.
+    private var fetching: [URL: Task<Data?, Never>] = [:]
+
+    /// A supplier photo the page asks for: where the website's /swatch serves it, and where the phone keeps it.
+    struct PhotoRequest {
+        var remote: URL
+        var file: URL
+    }
 
     init(session: URLSession = .shared, cache: URL? = nil) {
         self.session = session
@@ -704,22 +822,43 @@ final class PanelSchemeHandler: NSObject, WKURLSchemeHandler {
         running.remove(ObjectIdentifier(task))
     }
 
-    /// A supplier photo: from Caches/swatches, else from the website (and kept). Hosts the website would refuse are 404.
-    private func swatch(_ url: URL, _ task: any WKURLSchemeTask) {
-        guard let query = URLComponents(url: url, resolvingAgainstBaseURL: false),
+    /// The photo behind a page URL gcplans://app/swatch?w=...&u=<supplier photo>, nil for one the website would
+    /// refuse (a host it does not proxy).
+    func photoRequest(_ url: URL) -> PhotoRequest? {
+        guard url.scheme == PlanPanel.scheme, url.host == "app", url.path == "/swatch",
+              let query = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let target = query.queryItems?.first(where: { $0.name == "u" })?.value.flatMap(URL.init(string:)),
               target.scheme == "https", let host = target.host?.lowercased(), Self.swatchHosts.contains(host),
               var remote = URLComponents(url: Self.swatchProxy, resolvingAgainstBaseURL: false)
-        else { return answer(task, status: 404) }
+        else { return nil }
         remote.percentEncodedQuery = url.query(percentEncoded: true)
-        guard let remoteURL = remote.url else { return answer(task, status: 404) }
+        guard let remoteURL = remote.url else { return nil }
+        return PhotoRequest(remote: remoteURL, file: cache.appendingPathComponent(Self.cacheKey(url.absoluteString)))
+    }
 
-        let file = cache.appendingPathComponent(Self.cacheKey(url.absoluteString))
+    /// The download of one photo into the cache: the one already on its way, else a new one (`isNew`).
+    func fetch(_ photo: PhotoRequest) -> (task: Task<Data?, Never>, isNew: Bool) {
+        if let going = fetching[photo.file] { return (going, false) }
+        let session = session
+        let download = Task {
+            let data = await Self.photo(photo.remote, file: photo.file, session: session)
+            fetching[photo.file] = nil
+            return data
+        }
+        fetching[photo.file] = download
+        return (download, true)
+    }
+
+    /// A supplier photo: from Caches/swatches, else from the website (and kept). Hosts the website would refuse are 404.
+    private func swatch(_ url: URL, _ task: any WKURLSchemeTask) {
+        guard let photo = photoRequest(url) else { return answer(task, status: 404) }
         let id = ObjectIdentifier(task)
         running.insert(id)
-        let session = session
         Task {
-            let data = await Self.photo(remoteURL, file: file, session: session)
+            let download = fetch(photo).task
+            var data = await download.value
+            // a warm-up called off under it: the page still wants the photo
+            if data == nil, download.isCancelled { data = await fetch(photo).task.value }
             guard running.remove(id) != nil else { return }
             if let data {
                 status?.swatches += 1
@@ -806,6 +945,27 @@ final class PanelHostView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { panel?.hostShown(self) }
+    }
+}
+
+/// Lets one waiter go, once, at the first `open`.
+@MainActor
+private final class Gate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var opened = false
+    var onOpen: (() -> Void)?
+
+    func hold(_ waiter: CheckedContinuation<Void, Never>) {
+        if opened { waiter.resume() } else { self.waiter = waiter }
+    }
+
+    func open() {
+        guard !opened else { return }
+        opened = true
+        waiter?.resume()
+        waiter = nil
+        onOpen?()
+        onOpen = nil
     }
 }
 

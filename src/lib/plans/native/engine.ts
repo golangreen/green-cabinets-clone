@@ -13,7 +13,7 @@
 // A change to layout, takeoff, sell, codes, catalog or normalize means rebuilding this bundle
 // (npm run build:ios-plans) and shipping an app build.
 import type { Area, AreaKind, Materials, PlanPage, PlanRead, ProjectSpec } from "@plans/types.ts";
-import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS, resolveMaterials } from "@plans/catalog.ts";
+import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, hasCounter, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS, resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { customerPrice, paymentSchedule, type PayerRole, type SellTable } from "@plans/sell.ts";
 import { normRead } from "../../../../supabase/functions/plan-read/normalize.ts";
@@ -21,7 +21,7 @@ import { completeArea, makeArea, specFromRead } from "../areas";
 import { elevationDrawing } from "../drawings/elevation";
 import { planDrawing } from "../drawings/plan";
 import { runTitle } from "../drawings/words";
-import { counterOptions, lookupFinish } from "../finishLookup";
+import { counterOptions, lookupFinish, swatchUrl } from "../finishLookup";
 import { FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishTabs } from "../finishTabs";
 import { withHandPricing } from "../handPricing";
 import { BUSY_WORDS, combineReads, contextFrom, planReads } from "../readPlans";
@@ -36,6 +36,11 @@ declare const __GC_BUILT__: string;
 const DRAWING_WIDTH = 330;
 /** The width of the drawings sent with a design, and of their pictures (submit.ts drawingPictures). */
 const SEND_DRAWING_WIDTH = 1600;
+/**
+ * The photo width the website's high-quality capture scene asks for: render3d's MaterialLib gets
+ * `maxTexture: low ? 1024 : 2048`, and quality "high" is never low (nativeEngine.test.ts holds the two together).
+ */
+const CAPTURE_TEXTURE = 2048;
 
 // The arguments come from JSON, so nothing about their shape is trusted until it is used.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -134,6 +139,42 @@ const calls: Record<string, (args: Args) => unknown> = {
 
   // A room's picks over the project's (the 3D view and the pictures of a room use these).
   materials: (a) => resolveMaterials(a.spec ?? { materials: undefined }, need<Area>(a, "area")),
+
+  // The supplier photos the capture scene (quality "high") asks for in a design, every room's picks
+  // included, as the page's own relative URLs (/swatch?w=2048&u=...): render3d MaterialLib tries a
+  // finish's image then its thumb (none for paint), and, for a room whose layout has a countertop
+  // (render3d show), a countertop's thumb then its image (none for "none" or "own"). The app keeps
+  // them on the phone before the pictures are made (PlanPanel.warmPhotos).
+  capturePhotos: (a) => {
+    const spec = needSpec(a);
+    const out = new Set<string>();
+    const add = (url: string | undefined) => {
+      const u = swatchUrl(url, CAPTURE_TEXTURE);
+      if (u) out.add(u);
+    };
+    for (const area of spec.areas) {
+      const m = resolveMaterials(spec, area);
+      const finish = lookupFinish(m.finish);
+      if (finish && finish.kind !== "paint") {
+        add(finish.image);
+        add(finish.thumb);
+      }
+      let topped = false;
+      try {
+        const layout = layoutArea(area);
+        topped = hasCounter(layout.kind) && layout.runs.some((r) => r.counter);
+      } catch {
+        /* a room the scene cannot lay out shows no countertop either */
+      }
+      const plain = !m.counter || m.counter === "none" || m.counter === "own";
+      const counter = topped && !plain ? lookupFinish(m.counter) : undefined;
+      if (counter) {
+        add(counter.thumb);
+        add(counter.image);
+      }
+    }
+    return [...out];
+  },
 
   // Short tags that link a room to its marks on the plan pages: K1, V1, V2, C1 ...
   tags: (a) => areaTags(need<Area[]>(a, "areas")),

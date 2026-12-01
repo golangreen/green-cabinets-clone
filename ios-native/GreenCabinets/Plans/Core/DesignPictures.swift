@@ -57,6 +57,52 @@ enum DesignPictureRules {
         "\(areaId)-\(view).png"
     }
 
+    /// A 3D picture smaller than this on either side is spoiled (a lost WebGL context gives 1 x 1).
+    static let minPictureSide = 16
+
+    /// Whether a 3D picture of this size may be sent.
+    static func isUsable(width: Int, height: Int) -> Bool {
+        width >= minPictureSide && height >= minPictureSide
+    }
+
+    /// The width and height in a PNG's header, nil when the data is not a PNG.
+    static func pngSize(_ data: Data) -> (width: Int, height: Int)? {
+        let b = [UInt8](data.prefix(24))
+        guard b.count == 24,
+              b[0..<8].elementsEqual([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+              b[12..<16].elementsEqual(Array("IHDR".utf8))
+        else { return nil }
+        func number(at i: Int) -> Int { b[i..<i + 4].reduce(0) { $0 << 8 | Int($1) } }
+        return (number(at: 16), number(at: 20))
+    }
+
+    /// One 3D picture to send. It is spoiled when it is not a PNG of at least 16 px a side, or when the page's
+    /// scene has lost its WebGL context; then the scene is made again once (`rebuild`) and the picture taken
+    /// again. Nil when that one is spoiled too: the picture is left out, never sent spoiled.
+    /// `spoiled` hears why, for the log.
+    static func usablePicture(
+        take: () async throws -> Data,
+        contextLost: () async throws -> Bool,
+        rebuild: () async throws -> Void,
+        spoiled: (String) -> Void = { _ in }
+    ) async throws -> Data? {
+        let first = try await take()
+        guard let why = try await problem(first, contextLost) else { return first }
+        spoiled("\(why); making the scene again")
+        try await rebuild()
+        let second = try await take()
+        guard let still = try await problem(second, contextLost) else { return second }
+        spoiled("\(still) again; left out")
+        return nil
+    }
+
+    /// Why a picture may not be sent, nil when it may.
+    private static func problem(_ png: Data, _ contextLost: () async throws -> Bool) async throws -> String? {
+        if try await contextLost() { return "the page lost its WebGL context" }
+        guard let size = pngSize(png) else { return "not a PNG" }
+        return isUsable(width: size.width, height: size.height) ? nil : "\(size.width) x \(size.height) px"
+    }
+
     /// The rooms marked on each page, page by page in the order the rooms first mark them (submit.ts markedPages).
     /// `tags` are the engine's `tags` (K1, V1 ...).
     static func marksByPage(_ areas: [Area], tags: [String: String]) -> [(page: Int, marks: [PlanMark])] {

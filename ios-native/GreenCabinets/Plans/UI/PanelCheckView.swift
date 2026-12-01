@@ -13,6 +13,9 @@ import WebKit
 // With -panelCover instead: the live panel shows first, a screen is pushed over it (the panel is then on no
 // screen, as under the app's next step), the pictures a design sends are made under it, and it is popped: the
 // panel must show the room again, not an empty grey box. The angle picture is kept in Documents/panel-check-angle.png.
+// The log also counts the photos kept in Caches/swatches before the pictures, after the photo warm-up and after
+// the pictures (the same count: the capture scene asked for nothing the warm-up did not fetch).
+// With -panelSpoil as well, the first 3D picture comes back spoiled (1 x 1): it must be taken again on a new scene.
 
 extension View {
     /// -panelCheck: the 3D panel check, full screen over whatever the app shows.
@@ -109,6 +112,12 @@ struct PanelCheckView: View {
         Logger(subsystem: "com.greencabinetsny.app", category: "panel-check").notice("\(text, privacy: .public)")
     }
 
+    /// The supplier photos kept in Caches/swatches.
+    private func keptPhotos() -> Int {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("swatches")
+        return (try? FileManager.default.contentsOfDirectory(atPath: caches.path).count) ?? 0
+    }
+
     /// Waits until the condition holds, or the time is up.
     private func until(seconds: Double, _ done: () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
@@ -132,7 +141,11 @@ struct PanelCheckView: View {
                 withTransaction(Transaction.quick) { covered = true }
                 try await until(seconds: 60) { panel.webView.window == nil }
                 note("covered at \(took()), panel in a window: \(panel.webView.window != nil)")
+                note("photos kept before the pictures: \(keptPhotos())")
+                panel.debugSpoilNextPicture = ProcessInfo.processInfo.arguments.contains("-panelSpoil")
                 let rooms = try await panel.roomPictures(spec)
+                note("\(panel.debugWarmInfo ?? "no warm-up"); photos kept after the pictures: \(keptPhotos())")
+                if !panel.debugSpoiled.isEmpty { note("spoiled: \(panel.debugSpoiled.joined(separator: " | "))") }
                 pictures = rooms
                 if let angle = rooms.first {
                     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

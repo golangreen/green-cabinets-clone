@@ -11,7 +11,7 @@
 // cannot drift. After an intended change, rewrite them with:
 //   UPDATE_PLANS_FIXTURES=1 npx vitest run src/lib/plans/__tests__/nativeEngine.test.ts
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -283,6 +283,77 @@ describe("contract: every call answers { ok } or { error }, and never throws", (
     expect(ok("materials", { spec: s, area: panel })).toMatchObject({ counter: "none", hardware: "push" });
     expect(ok("materials", { spec: s, area: own })).toMatchObject({ finish: "shinnoki-s4-pure-walnut", hardware: "black", counter: s.materials.counter });
     expect(call("materials", { spec: s }).error).toEqual(expect.any(String));
+  });
+
+  it("capturePhotos: every photo URL the high-quality capture scene asks for (render3d MaterialLib, the scene's countertop rule)", async () => {
+    // quality "high" is never low, and a scene that is not low asks for 2048 px photos
+    const index = fs.readFileSync(path.join(ROOT, "src/lib/plans/render3d/index.ts"), "utf8");
+    expect(index).toContain('const low = opts.quality === "low" || (opts.quality !== "high" && isPhone());');
+    expect(index).toContain("maxTexture: low ? 1024 : 2048");
+    expect(index).toContain("const stone = hasCounter(layout.kind) && layout.runs.some((r) => r.counter) ? lib.stone(materials.counter) : null;");
+
+    // The URLs the real MaterialLib asks for, every photo failing so it tries each one in turn.
+    const asked = new Set<string>();
+    class FailingImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      crossOrigin = "";
+      decoding = "";
+      naturalWidth = 0;
+      set src(url: string) {
+        if (!url) return;
+        asked.add(url);
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    }
+    vi.stubGlobal("Image", FailingImage);
+    // the drawn fallbacks need a 2D canvas jsdom does not have; they are not photos
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { MaterialLib } = await import("../render3d/materials");
+      const { hasCounter } = await import("@plans/catalog.ts");
+      const sceneAsks = async (sp: ProjectSpec): Promise<string[]> => {
+        asked.clear();
+        for (const area of sp.areas) {
+          const lib = new MaterialLib({ maxTexture: 2048, anisotropy: 1 });
+          const m = resolveMaterials(sp, area);
+          const layout = layoutArea(area);
+          const front = lib.front(m.finish);
+          const stone = hasCounter(layout.kind) && layout.runs.some((r) => r.counter) ? lib.stone(m.counter) : null;
+          await Promise.allSettled([front.ready, stone?.ready]);
+        }
+        return [...asked].sort();
+      };
+      const sorted = (v: string[]) => [...v].sort();
+
+      const picks: Array<[string, string]> = [
+        ["shinnoki-s4-pure-walnut", "raphael-calacatta-statuario"],
+        [PAINT_COLORS[0].id, "none"],
+        [LEAD_FINISHES[0], "own"],
+        ...LEAD_FINISHES.map((f, i): [string, string] => [f, LEAD_COUNTERS[i % LEAD_COUNTERS.length]]),
+      ];
+      for (const [finish, counter] of picks) {
+        const sp = spec([{ ...kitchen, materials: { finish, counter } }]);
+        const want = await sceneAsks(sp);
+        expect(sorted(ok("capturePhotos", { spec: sp })), `${finish} + ${counter}`).toEqual(want);
+      }
+      // 2048 px, through the page's own /swatch
+      const walnut = ok("capturePhotos", { spec: spec([{ ...kitchen, materials: { finish: "shinnoki-s4-pure-walnut" } }]) }) as string[];
+      expect(walnut.length).toBeGreaterThan(1);
+      for (const u of walnut) expect(u).toMatch(/^\/swatch\?w=2048&u=https%3A%2F%2F/);
+      // every room's own picks, once each; rooms with no countertop run ask for no countertop
+      const own = { ...kitchen, materials: { finish: "shinnoki-s4-pure-walnut" } };
+      const rooms = spec([own, vanity, withId(makeArea("paneling"), "p1"), withId(makeArea("closet"), "c1"), withId({ ...kitchen }, "k2")]);
+      const all = ok("capturePhotos", { spec: rooms }) as string[];
+      expect(new Set(all).size).toBe(all.length);
+      expect(sorted(all)).toEqual(await sceneAsks(rooms));
+      // paint and no countertop: nothing to fetch
+      expect(ok("capturePhotos", { spec: spec([withId(makeArea("paneling"), "p1")], { materials: { ...s.materials, finish: PAINT_COLORS[0].id } }) })).toEqual([]);
+      expect(call("capturePhotos", {}).error).toEqual(expect.any(String));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 
   it("tags: the short tags that link a room to its marks on the plan (K1, V1, V2 ...)", () => {
