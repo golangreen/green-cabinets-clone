@@ -30,11 +30,11 @@ enum Sender {
 
     /// Sends and returns the reference shown to the person.
     static func send(_ r: Request) async throws -> String {
-        let ref = r.basket.scanID ?? AppModel.newReference()
+        let ref = AppModel.newReference()
         let guardInfo: [String: Any] = ["hp": "", "elapsedMs": Int(max(r.elapsed, 3.5) * 1000)]
         let phone = r.phone.trimmingCharacters(in: .whitespaces)
 
-        if r.basket.items.isEmpty && r.basket.room == nil {
+        if r.basket.items.isEmpty {
             var lines = ["Project: \(r.projectType)"] + r.details
             if !r.basket.picks.isEmpty { lines += ["", "Picked:"] + r.basket.picks.map { "- \($0)" } }
             lines += lengthLines(r)
@@ -52,24 +52,22 @@ enum Sender {
             return ref
         }
 
-        // Pictures: the scan's first, then the rest, at most 10 (the office's limit)
-        let ordered = r.basket.items.filter { $0.kind == .scan } + r.basket.items.filter { $0.kind != .scan }
-        let images = ordered.prefix(10).enumerated().map { i, a -> [String: Any] in
+        // Pictures, at most 10 (the office's limit)
+        let images = r.basket.items.prefix(10).enumerated().map { i, a -> [String: Any] in
             let clean = a.title.replacingOccurrences(of: "[^A-Za-z0-9 ._-]", with: "", options: .regularExpression)
             return ["name": "\(i + 1) \(clean.prefix(60)) \(ref).jpg", "data": a.jpeg.base64EncodedString()]
         }
-        // At most 20 lines: the lengths share lines so a long list can't push the room off
+        // At most 20 lines: the lengths share lines so a long list stays short
         let picks = packed(r.basket.picks).enumerated().map { $0.offset == 0 ? "Picked: " + $0.element : $0.element }
-        var summary = ["Project: \(r.projectType)"] + r.details + picks + packed(lengthLines(r)) + r.basket.roomLines
+        var summary = ["Project: \(r.projectType)"] + r.details + picks + packed(lengthLines(r))
         summary = Array(summary.prefix(20)).map { String($0.prefix(600)) }
         var body: [String: Any] = [
-            "kind": r.basket.room != nil ? "scan" : "quote",
+            "kind": "quote",
             "name": r.name, "email": r.email,
             "scanId": ref, "summary": summary, "images": images, "spamGuard": guardInfo,
         ]
         if !phone.isEmpty { body["phone"] = String(phone.prefix(20)) }
         if !r.note.isEmpty { body["note"] = String(r.note.prefix(1000)) }
-        if let room = r.basket.room { body["room"] = room.json }
         try await post("send-room-scan", body)
         return ref
     }

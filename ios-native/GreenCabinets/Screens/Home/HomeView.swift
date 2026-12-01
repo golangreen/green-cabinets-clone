@@ -10,12 +10,12 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.section) {
                     hero
-                    // Short on purpose: who we are, then the work, the price, the steps,
-                    // the questions. Everything to do lives in My kitchen.
                     Group {
                         recentWork
-                        pricing
+                        materials
                         steps
+                        pricing
+                        buildings
                         faq
                         contact
                     }
@@ -31,6 +31,9 @@ struct HomeView: View {
             .navigationDestination(for: WorkPhoto.self) { p in
                 PhotoDetailView(photos: Array(Content.photos.prefix(8)), current: p.id)
                     .zoomDestination(p.id, in: zoom)
+            }
+            .navigationDestination(for: PanelRoute.self) { r in
+                PanelDetailView(panel: r.panel).zoomDestination(r.zoomID, in: zoom)
             }
         }
     }
@@ -73,30 +76,16 @@ struct HomeView: View {
                     .bodyText()
                     .fixedSize(horizontal: false, vertical: true)
                 ActionRow {
-                    Button { model.openKitchen() } label: {
-                        ActionLabel(title: model.basket.isEmpty ? "Start my kitchen" : "Continue my kitchen")
-                    }
-                    .primaryActionStyle()
+                    Button { model.openPlans() } label: { ActionLabel(title: "Price my plans") }
+                        .primaryActionStyle()
                     Button { model.tab = .work } label: { ActionLabel(title: "See our work") }
                         .secondaryActionStyle()
                 }
                 .padding(.top, Space.xs)
-                Text(nextLine)
-                    .font(.footnote)
-                    .foregroundStyle(Brand.stone)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .page()
             .padding(.top, -64)
         }
-    }
-
-    /// Under the button: what My kitchen is, or the step that comes next
-    private var nextLine: String {
-        let b = model.basket
-        if b.isEmpty { return "Three easy steps: your room, your colors, then send it to us. Free, nothing to sign up for." }
-        let roomDone = b.room != nil || !b.items.isEmpty || !b.lengths.isEmpty
-        return "Next: " + (!roomDone ? "show us your room." : b.picks.isEmpty ? "pick your colors." : "send it to us.")
     }
 
     // MARK: Work
@@ -137,6 +126,49 @@ struct HomeView: View {
         }
     }
 
+    // MARK: Materials
+
+    /// Our three main suppliers' favorites, side by side
+    private var strip: [Panel] {
+        let lists = Supplier.main.map(\.picks)
+        return (0..<3).flatMap { i in lists.compactMap { $0.indices.contains(i * 2) ? $0[i * 2] : nil } }
+    }
+
+    private var materials: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            SectionHeader(eyebrow: "Materials", title: "Real panels, real samples.",
+                          subtitle: "Mostly Tafisa, Shinnoki and Egger. Pick the ones you like and we bring them to your home.")
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Space.m) {
+                    ForEach(strip) { p in
+                        NavigationLink(value: PanelRoute(panel: p, from: "home")) {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                p.swatch(px: 330)
+                                    .frame(width: 110, height: 110)
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(Brand.line))
+                                    .zoomSource("home-\(p.id)", in: zoom)
+                                Text(p.name).font(.footnote.weight(.semibold)).foregroundStyle(Brand.ivory).lineLimit(2, reservesSpace: true)
+                                Text(p.brand).font(.caption).foregroundStyle(Brand.stone)
+                            }
+                            .frame(width: 110, alignment: .leading)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            ActionRow {
+                Button { model.tab = .materials } label: { ActionLabel(title: "Browse materials", systemImage: "swatchpalette") }
+                    .secondaryActionStyle()
+                Button { model.showColorMatch = true } label: { ActionLabel(title: "Match a color", systemImage: "eyedropper.halffull") }
+                    .secondaryActionStyle()
+            }
+        }
+    }
+
     // MARK: How it works
 
     private var steps: some View {
@@ -162,10 +194,62 @@ struct HomeView: View {
     // MARK: Pricing
 
     private var pricing: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            SectionHeader(eyebrow: "Pricing", title: "What a kitchen costs.",
-                          subtitle: "Real 2026 numbers for New York. My kitchen gives you a price for your own walls.")
+        let mine = feet >= 10 ? Content.tiers.first { $0.feet.contains(feet) } : nil
+        return VStack(alignment: .leading, spacing: Space.l) {
+            SectionHeader(eyebrow: "Pricing", title: "Real numbers, before the first visit.",
+                          subtitle: "What NYC kitchens cost with us in 2026.")
             PriceCheck(feet: $feet)
+            ForEach(Content.tiers) { t in
+                let isMine = t.id == mine?.id
+                VStack(alignment: .leading, spacing: Space.s) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(t.name).eyebrow()
+                        Spacer()
+                        Text(t.size).font(.footnote).foregroundStyle(Brand.stone)
+                    }
+                    Text(t.range).font(.display(32, relativeTo: .title)).foregroundStyle(Brand.ivory).monospacedDigit()
+                    Text(t.note).secondaryText().fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Brand.brass, lineWidth: isMine ? 1.5 : 0))
+                .animation(Motion.snappy, value: isMine)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(isMine ? "Your size" : "")
+            }
+            HStack(spacing: Space.m) {
+                ForEach(Content.rates, id: \.value) { r in FactView(value: r.value, label: r.label) }
+            }
+            .padding(.top, Space.xs)
+        }
+    }
+
+    // MARK: Buildings
+
+    private var buildings: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            SectionHeader(eyebrow: "Install day", title: "Built for New York buildings.",
+                          subtitle: "Most installs take 3 to 7 days. The building sets the schedule, so we plan around it.")
+            VStack(spacing: 0) {
+                ForEach(Content.buildings) { p in
+                    HStack(alignment: .top, spacing: Space.l) {
+                        Image(systemName: p.symbol)
+                            .font(.title3)
+                            .foregroundStyle(Brand.brass)
+                            .frame(width: 32)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title).font(.headline).foregroundStyle(Brand.ivory)
+                            Text(p.text).secondaryText().fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, Space.m)
+                    .accessibilityElement(children: .combine)
+                    if p.id != Content.buildings.last?.id { Divider().overlay(Brand.line) }
+                }
+            }
+            .card()
         }
     }
 
@@ -200,6 +284,8 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: Space.l) {
             SectionHeader(eyebrow: "By appointment", title: "We bring the samples to you.",
                           subtitle: "In Brooklyn, Manhattan, Queens and Staten Island. Tell us about the room and we'll book a free visit at your home.")
+            Button { model.tab = .contact } label: { ActionLabel(title: "Send us a message", systemImage: "paperplane") }
+                .primaryActionStyle()
             ActionRow {
                 Button { model.textUs() } label: { ActionLabel(title: "Text us", systemImage: "message") }
                     .secondaryActionStyle()

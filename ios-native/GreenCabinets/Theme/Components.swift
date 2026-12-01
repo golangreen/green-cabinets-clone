@@ -92,13 +92,13 @@ struct ActionRow<Content: View>: View {
     }
 }
 
-/// Two ways to ask about something: a text now, or keep it in My kitchen to
-/// send with the request (a second tap takes it out again).
+/// Two ways to ask about something: a text now, or keep it with your message
+/// (a second tap takes it out again).
 struct AskRow: View {
     @Environment(AppModel.self) private var model
     /// How the text starts
     let text: String
-    /// The line that goes with the request
+    /// The line that goes with the message
     let pick: String
     /// A picture to send with the text
     var picture: () -> UIImage? = { nil }
@@ -112,13 +112,13 @@ struct AskRow: View {
             .secondaryActionStyle()
             .accessibilityHint("Opens a message to Green Cabinets")
             Button { model.togglePick(pick) } label: {
-                ActionLabel(title: picked ? "In my kitchen" : "Add to my kitchen",
+                ActionLabel(title: picked ? "Saved" : "Save this color",
                             systemImage: picked ? "checkmark.circle.fill" : "plus.circle")
                     .contentTransition(.symbolEffect(.replace))
             }
             .secondaryActionStyle()
             .tint(picked ? Brand.brass : Brand.ivory)
-            .accessibilityHint(picked ? "Takes it out of My kitchen" : "Keeps it in My kitchen, to send with your request")
+            .accessibilityHint(picked ? "Takes it out of your message" : "Keeps it with your message")
         }
         .animation(Motion.snappy, value: picked)
     }

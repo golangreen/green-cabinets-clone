@@ -233,7 +233,7 @@ private struct SamplePhoto: View {
     }
 }
 
-/// One close panel: swatch, name, how close, and add to my kitchen.
+/// One close panel: swatch, name, how close, and save it.
 private struct MatchRow: View {
     @Environment(AppModel.self) private var model
     let result: ColorMatch.Result
@@ -265,7 +265,7 @@ private struct MatchRow: View {
     }
 }
 
-/// Add to my kitchen, as a round button: plus, or a brass check once added.
+/// Save this color, as a round button: plus, or a brass check once added.
 struct PickButton: View {
     let picked: Bool
     let action: () -> Void
@@ -280,7 +280,7 @@ struct PickButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(picked ? "Take out of my kitchen" : "Add to my kitchen")
+        .accessibilityLabel(picked ? "Saved. Tap to take it out" : "Save this color")
     }
 }
 

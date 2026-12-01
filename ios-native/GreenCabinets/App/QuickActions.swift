@@ -1,6 +1,6 @@
 import UIKit
 
-/// Long-press the app icon: Text us, Measure a wall, Get a quote.
+/// Long-press the app icon: Text us, Measure a wall, Price my plans.
 @MainActor
 enum QuickActions {
     static weak var model: AppModel?
@@ -13,14 +13,14 @@ enum QuickActions {
         case "text":
             model.textUs()
         case "measure":
-            model.openKitchen()
-            model.openMeasure()
-        case "quote":
-            model.openKitchen()
+            // The Price my plans tab opens the camera measure (Check step; Plans step when no rooms yet)
+            model.openPlans()
+            model.flow.goTo(model.flow.spec.areas.isEmpty ? .plans : .check)
+            model.pendingMeasure = true
+        case "plans", "quote":
+            model.openPlans()
         case "match":
             model.showColorMatch = true
-        case "board", "kitchen":
-            model.openKitchen()
         default:
             break
         }

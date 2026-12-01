@@ -1,8 +1,9 @@
 import SwiftUI
+import PhotosUI
 
-/// Step 3 of My kitchen: what the job is and how to reach the person. One button
-/// sends it to the office with everything collected in My kitchen.
-struct SendView: View {
+/// The message: what the project is, the colors and pictures saved on the way, and how
+/// to reach the person. One button sends it all to the office.
+struct ContactView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -10,10 +11,12 @@ struct SendView: View {
     @AppStorage("contact.email") private var email = ""
     @AppStorage("contact.phone") private var phone = ""
     @State private var projectType = "Kitchen"
+    @State private var door = "Not sure yet"
     @AppStorage("contact.role") private var role = "Homeowner"
     @State private var timing = "In 1 to 3 months"
     @State private var place = ""
     @State private var notes = ""
+    @State private var photoPicks: [PhotosPickerItem] = []
     @State private var sending = false
     @State private var error: String?
     @State private var showErrors = false
@@ -23,6 +26,7 @@ struct SendView: View {
 
     private enum Field { case place, notes, name, email, phone }
     private static let types = ["Kitchen", "Bathroom vanity", "Closet", "Built-ins", "Commercial millwork", "Something else"]
+    private static let doors = ["Not sure yet"] + DoorStyle.allCases.map(\.rawValue)
     /// The three kinds of client on greencabinetsny.com
     private static let roles = ["Homeowner", "Designer or architect", "Building or business"]
     private static let timings = ["As soon as possible", "In 1 to 3 months", "In 3 to 6 months", "Just planning"]
@@ -40,12 +44,13 @@ struct SendView: View {
     }
 
     var body: some View {
-        Group {
-            if let sentRef { sent(sentRef) } else { form }
+        NavigationStack {
+            Group {
+                if let sentRef { sent(sentRef) } else { form }
+            }
+            .background(Brand.ink)
+            .navigationTitle("Contact")
         }
-        .background(Brand.ink)
-        .navigationTitle("Send it to us")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { openedAt = Date() }
         // Something added after a send starts the next request
         .onChange(of: model.basket.count) { old, new in if new > old { sentRef = nil } }
@@ -57,15 +62,16 @@ struct SendView: View {
         @Bindable var model = model
         return Form {
             Section {
-                Text("A few details and how to reach you. We reply within 24 hours and book a free visit at your home.")
+                Text("Tell us about the room. We reply within 24 hours and book a free visit at your home.")
                     .secondaryText()
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)
             }
 
             Section {
-                Picker("What is it", selection: $projectType) { ForEach(Self.types, id: \.self) { Text($0) } }
-                Picker("When", selection: $timing) { ForEach(Self.timings, id: \.self) { Text($0) } }
+                Picker("Project", selection: $projectType) { ForEach(Self.types, id: \.self) { Text($0) } }
+                Picker("Door style", selection: $door) { ForEach(Self.doors, id: \.self) { Text($0) } }
+                Picker("Timing", selection: $timing) { ForEach(Self.timings, id: \.self) { Text($0) } }
                 TextField("Neighborhood or building", text: $place)
                     .textContentType(.addressCity)
                     .submitLabel(.next)
@@ -78,7 +84,7 @@ struct SendView: View {
                         if v.count > Self.noteLimit { notes = String(v.prefix(Self.noteLimit)) }
                     }
             } header: {
-                Text("About the job")
+                Text("Your project")
             } footer: {
                 if notes.count > Self.noteLimit - 100 {
                     Text("\(Self.noteLimit - notes.count) characters left").monospacedDigit()
@@ -86,7 +92,7 @@ struct SendView: View {
             }
             .listRowBackground(Brand.surface)
 
-            goesWithIt
+            attachments
 
             Section {
                 Picker("I'm a", selection: $role) { ForEach(Self.roles, id: \.self) { Text($0) } }
@@ -141,6 +147,7 @@ struct SendView: View {
                 Button("Done") { focus = nil }.fontWeight(.semibold)
             }
         }
+        .onChange(of: photoPicks) { _, picks in load(picks) }
     }
 
     private func field(_ title: String, text: Binding<String>, error: String?, content: UITextContentType, keyboard: UIKeyboardType, f: Field, next: Field?) -> some View {
@@ -159,32 +166,73 @@ struct SendView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: What goes with it
+    // MARK: Attachments
 
-    /// One plain line about what My kitchen sends along, and the way back to add more.
-    private var goesWithIt: some View {
-        let b = model.basket
-        var parts: [String] = []
-        if b.room != nil { parts.append("your kitchen plan") }
-        let pics = b.items.filter { $0.kind != .scan }.count
-        if pics > 0 { parts.append(pics == 1 ? "1 picture" : "\(pics) pictures") }
-        if !b.lengths.isEmpty { parts.append(b.lengths.count == 1 ? "1 length" : "\(b.lengths.count) lengths") }
-        if !b.picks.isEmpty { parts.append(b.picks.count == 1 ? "1 color" : "\(b.picks.count) colors") }
-        let text = parts.isEmpty
-            ? "Nothing from My kitchen yet. That's fine: we can plan it all at the visit."
-            : "Also sending " + ListFormatter.localizedString(byJoining: parts) + " from My kitchen."
-        return Section {
-            Text(text).font(.subheadline).foregroundStyle(Brand.ivory)
-                .fixedSize(horizontal: false, vertical: true)
-            Button { model.planPath = [] } label: {
-                Label(parts.isEmpty ? "Add your room or colors first" : "Back to My kitchen", systemImage: "chevron.left")
+    @ViewBuilder
+    private var attachments: some View {
+        @Bindable var model = model
+        if !model.basket.picks.isEmpty {
+            Section {
+                ForEach(model.basket.picks, id: \.self) { line in
+                    Label(Self.shown(line), systemImage: "swatchpalette")
+                        .font(.subheadline)
+                        .foregroundStyle(Brand.ivory)
+                }
+                .onDelete { model.basket.picks.remove(atOffsets: $0) }
+            } header: {
+                Text("Your saved colors (sent with your message)")
+            }
+            .listRowBackground(Brand.surface)
+        }
+        Section {
+            if !model.basket.items.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Space.m) {
+                        ForEach(model.basket.items) { a in
+                            Thumb(attachment: a) {
+                                withAnimation(Motion.ui(reduceMotion)) {
+                                    model.basket.items.removeAll { $0.id == a.id }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, Space.xs)
+                }
+                .scrollIndicators(.hidden)
+            }
+            PhotosPicker(selection: $photoPicks, maxSelectionCount: 6, matching: .images) {
+                Label("Add photos of the room", systemImage: "photo.on.rectangle")
+            }
+            if model.basket.picks.isEmpty {
+                Button { model.tab = .materials } label: { Label("Pick colors you like", systemImage: "swatchpalette") }
             }
         } header: {
-            Text("Goes with it")
+            Text("Pictures")
         } footer: {
-            if b.items.count > 10 { Text("The first 10 pictures go with your request.") }
+            Text(model.basket.items.count > 10
+                 ? "The first 10 pictures go with your message."
+                 : "Pictures and colors help us price it right the first time.")
         }
         .listRowBackground(Brand.surface)
+    }
+
+    /// The supplier code stays in the request; the list shows the name only.
+    private static func shown(_ line: String) -> String {
+        line.replacingOccurrences(of: #"\s*\([^)]*\)$"#, with: "", options: .regularExpression)
+    }
+
+    private func load(_ picks: [PhotosPickerItem]) {
+        guard !picks.isEmpty else { return }
+        Task {
+            var images: [UIImage] = []
+            for p in picks {
+                if let d = try? await p.loadTransferable(type: Data.self), let img = UIImage(data: d) { images.append(img) }
+            }
+            await MainActor.run {
+                model.add(images: images, kind: .photo, title: "Photo")
+                photoPicks = []
+            }
+        }
     }
 
     // MARK: Sending
@@ -200,7 +248,7 @@ struct SendView: View {
         error = nil
         sending = true
         focus = nil
-        var details = ["Client: \(role)", "Timing: \(timing)"]
+        var details = ["Client: \(role)", "Door style: \(door)", "Timing: \(timing)"]
         if !place.trimmingCharacters(in: .whitespaces).isEmpty { details.append("Where: \(place)") }
         let req = Sender.Request(name: name.trimmingCharacters(in: .whitespaces), email: email.trimmingCharacters(in: .whitespaces),
                                  phone: phone, projectType: projectType, details: details,
@@ -247,8 +295,8 @@ struct SendView: View {
                 NextStep(n: 3, title: "You approve the drawing", text: "Nothing is cut until you do. We handle the building paperwork.")
             }
             .card()
-            Button { model.planPath = [] } label: {
-                ActionLabel(title: "Back to My kitchen")
+            Button { withAnimation(Motion.ui(reduceMotion)) { sentRef = nil; openedAt = Date() } } label: {
+                ActionLabel(title: "Start another request")
             }
             .secondaryActionStyle()
             Spacer(minLength: 0)
@@ -282,5 +330,42 @@ private struct NextStep: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Step \(n). \(title). \(text)")
+    }
+}
+
+/// One attached picture with a remove button.
+private struct Thumb: View {
+    let attachment: Attachment
+    let remove: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if let img = UIImage(data: attachment.jpeg) {
+                Image(uiImage: img).resizable().scaledToFill()
+                    .frame(width: 96, height: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                    .contextMenu {
+                        ShareLink(item: Image(uiImage: img), preview: SharePreview(attachment.title, image: Image(uiImage: img)))
+                        Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash") }
+                    } preview: {
+                        Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).frame(width: 340)
+                    }
+                    .accessibilityLabel(attachment.title)
+            }
+            Button(action: remove) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Brand.ivory)
+                    .frame(width: 26, height: 26)
+                    .background(.black.opacity(0.7), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: 10, y: -10)
+            .accessibilityLabel("Remove \(attachment.title)")
+        }
+        .padding(.top, 10)
+        .padding(.trailing, 10)
     }
 }

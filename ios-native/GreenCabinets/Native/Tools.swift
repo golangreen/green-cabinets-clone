@@ -118,28 +118,6 @@ enum Tools {
             host.present(vc, animated: true)
         }
     }
-
-    // MARK: Room scan
-
-    static func scanRoom(several: Bool, done: @escaping (ScannedRoom?) -> Void) {
-        #if canImport(RoomPlan) && !targetEnvironment(macCatalyst)
-        guard #available(iOS 16.0, *), RoomCapture.isSupported else { done(nil); return }
-        withCamera({
-            guard let host = top() else { done(nil); return }
-            let vc = RoomScanViewController(labels: [:], several: several)
-            vc.onDone = { dict in
-                guard let data = try? JSONSerialization.data(withJSONObject: dict),
-                      let room = try? JSONDecoder().decode(ScannedRoom.self, from: data) else { done(nil); return }
-                done(room)
-            }
-            vc.onCancel = { done(nil) }
-            vc.modalPresentationStyle = .fullScreen
-            host.present(vc, animated: true)
-        }, otherwise: { done(nil) })
-        #else
-        done(nil)
-        #endif
-    }
 }
 
 /// Apple's document scanner: finds the page, flattens it and evens the light.
