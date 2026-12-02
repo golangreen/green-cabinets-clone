@@ -52,7 +52,7 @@ struct MaterialsView: View {
             .scrollIndicators(.hidden)
             .debugScroll()
             .background(Brand.ink)
-            .navigationTitle("Colors")
+            .navigationTitle("Materials")
             .navigationDestination(for: PanelRoute.self) { r in
                 PanelDetailView(panel: r.panel).zoomDestination(r.zoomID, in: zoom)
             }
@@ -217,11 +217,11 @@ struct PanelTile: View {
         .buttonStyle(PressableStyle())
         .contextMenu {
             Button { model.togglePick(panel.requestLine) } label: {
-                picked ? Label("Take out of my kitchen", systemImage: "minus.circle") : Label("Add to my kitchen", systemImage: "plus.circle")
+                picked ? Label("Saved", systemImage: "checkmark.circle.fill") : Label("Save this color", systemImage: "plus.circle")
             }
             if Tools.arSupported {
                 Button { panel.openInAR(model) } label: {
-                    Label(panel.isCountertop ? "See it on your counters" : "See it in your room", systemImage: "cube.transparent")
+                    Label(panel.isCountertop ? "See it on my counters" : "See it in my room", systemImage: "cube.transparent")
                 }
             }
             Button { model.textUs(panel.textLine, picture: panel.cachedPicture) } label: { Label("Text us about it", systemImage: "message") }
@@ -229,12 +229,12 @@ struct PanelTile: View {
             panel.swatch(px: 600, large: true).frame(width: 300, height: 300)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([panel.name, panel.code, picked ? "in My kitchen" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([panel.name, panel.code, picked ? "saved" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens the color")
     }
 }
 
-/// A brass check on a swatch that's in the quote.
+/// A brass check on a swatch that's saved.
 struct PickedBadge: View {
     var body: some View {
         Image(systemName: "checkmark")
@@ -497,14 +497,14 @@ private struct FinishTile: View {
         .buttonStyle(PressableStyle())
         .contextMenu {
             Button { model.togglePick(finish.requestLine) } label: {
-                picked ? Label("Take out of my kitchen", systemImage: "minus.circle") : Label("Add to my kitchen", systemImage: "plus.circle")
+                picked ? Label("Saved", systemImage: "checkmark.circle.fill") : Label("Save this color", systemImage: "plus.circle")
             }
             if Tools.arSupported {
-                Button { model.openCabinets(wearing: finish) } label: { Label("See it in your room", systemImage: "cube.transparent") }
+                Button { model.openCabinets(wearing: finish) } label: { Label("See it in my room", systemImage: "cube.transparent") }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(picked ? "\(finish.name), in My kitchen" : finish.name)
+        .accessibilityLabel(picked ? "\(finish.name), saved" : finish.name)
     }
 }
 
@@ -548,7 +548,7 @@ struct PanelDetailView: View {
 
                 VStack(spacing: Space.m) {
                     Button { panel.openInAR(model) } label: {
-                        ActionLabel(title: panel.isCountertop ? "See it on your counters" : "See it in your room", systemImage: "cube.transparent")
+                        ActionLabel(title: panel.isCountertop ? "See it on my counters" : "See it in my room", systemImage: "cube.transparent")
                     }
                     .primaryActionStyle()
                     .disabled(!Tools.arSupported)
@@ -597,7 +597,7 @@ struct WoodDetailView: View {
 
                     VStack(spacing: Space.m) {
                         Button { model.openCabinets(wearing: Finish.wood(wood)) } label: {
-                            ActionLabel(title: "See it in your room", systemImage: "cube.transparent")
+                            ActionLabel(title: "See it in my room", systemImage: "cube.transparent")
                         }
                         .primaryActionStyle()
                         .disabled(!Tools.arSupported)
@@ -709,7 +709,7 @@ struct FinishDetailView: View {
                 }
                 VStack(spacing: Space.m) {
                     Button { model.openCabinets(wearing: finish) } label: {
-                        ActionLabel(title: "See it in your room", systemImage: "cube.transparent")
+                        ActionLabel(title: "See it in my room", systemImage: "cube.transparent")
                     }
                     .primaryActionStyle()
                     .disabled(!Tools.arSupported)

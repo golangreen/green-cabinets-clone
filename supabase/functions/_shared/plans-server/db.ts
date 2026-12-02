@@ -53,6 +53,8 @@ export interface QuoteRow {
   email_key?: string | null;
   /** Paying for a second design (paywall.ts Payment). */
   payment?: Record<string, unknown> | null;
+  /** Where the design was sent from: the website ("web", the default) or the iPhone app ("app"). */
+  channel?: "web" | "app";
 }
 
 /** How long an owner review link works. */

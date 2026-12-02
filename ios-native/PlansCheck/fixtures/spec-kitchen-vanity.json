@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "areas": [
+    {
+      "id": "k1",
+      "kind": "kitchen",
+      "name": "Kitchen",
+      "kitchen": {
+        "shape": "L",
+        "walls": [
+          144,
+          108
+        ],
+        "uppers": true,
+        "upperHeight": 36,
+        "ceiling": 96,
+        "tallUnits": 0,
+        "appliances": {
+          "sink": true,
+          "dishwasher": true,
+          "range": true,
+          "rangeWidth": 30,
+          "fridge": true,
+          "fridgeWidth": 36,
+          "hood": true
+        }
+      }
+    },
+    {
+      "id": "v1",
+      "kind": "vanity",
+      "name": "Bathroom vanity",
+      "vanity": {
+        "width": 36,
+        "depth": 21,
+        "sinks": 1,
+        "mount": "floating"
+      }
+    }
+  ],
+  "materials": {
+    "door": "shaker",
+    "finish": "shinnoki-s4-pure-walnut",
+    "counter": "none",
+    "hardware": "brass"
+  }
+}

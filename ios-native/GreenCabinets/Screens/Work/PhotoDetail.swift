@@ -16,11 +16,11 @@ extension View {
 }
 
 extension WorkPhoto {
-    /// The line on the quote request: "Look: White oak with a marble waterfall island"
+    /// The line on the message: "Look: White oak with a marble waterfall island"
     var requestLine: String { "Look: \(title)" }
 }
 
-/// Long-press a photo: text us about it, add it to the quote, or share it.
+/// Long-press a photo: text us about it, save it with your message, or share it.
 extension View {
     func workPhotoMenu(_ p: WorkPhoto, model: AppModel) -> some View {
         contextMenu {
@@ -29,8 +29,8 @@ extension View {
             }
             Button { model.togglePick(p.requestLine) } label: {
                 model.isPicked(p.requestLine)
-                    ? Label("Take out of my kitchen", systemImage: "minus.circle")
-                    : Label("Add to my kitchen", systemImage: "plus.circle")
+                    ? Label("Saved", systemImage: "checkmark.circle.fill")
+                    : Label("Save this look", systemImage: "plus.circle")
             }
             ShareLink(item: Image(p.id), subject: Text(p.title), message: Text(Content.shareLine),
                       preview: SharePreview(p.title, image: Image(p.id)))

@@ -3,8 +3,9 @@
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Check } from "lucide-react";
 import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
-import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS } from "@plans/catalog.ts";
+import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
 import { counterOptions, finishGroups, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
+import { FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishTabs, type FinishTab } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
 import { roundPrice } from "@plans/sell.ts";
 import { formatMoney, stoneWords } from "./describe";
@@ -164,10 +165,8 @@ export function DoorPicker({ value, onChange }: { value: DoorStyle; onChange: (v
 
 // ------------------------------------------------------------ finish
 
-type FinishTab = "Tafisa" | "Shinnoki" | "Egger" | "More" | "Painted";
-
-/** Tab names in plain words ("More" is the tough laminates and high gloss). */
-const TAB_LABELS: Record<FinishTab, string> = { Tafisa: "Tafisa", Shinnoki: "Shinnoki", Egger: "Egger", More: "Laminate and gloss", Painted: "Painted" };
+// The tab names, their lines and what is in each live in finishTabs.ts (shared with the iPhone app).
+const TAB_LABELS = FINISH_TAB_LABELS;
 
 export function FinishPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const id = useId();
@@ -204,28 +203,11 @@ export function FinishPicker({ value, onChange }: { value: string; onChange: (id
 
 function FinishSheet({ open, onOpenChange, value, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; value: string; onPick: (id: string) => void }) {
   const groups = useMemo(() => finishGroups(), []);
-  const tabs = useMemo(() => {
-    const by = (b: string) => groups.find((g) => g.brand === b)?.items || [];
-    const paint = PAINT_COLORS.map((p) => lookupFinish(p.id)).filter(Boolean) as FinishInfo[];
-    const out: Array<{ id: FinishTab; items: FinishInfo[] }> = [
-      { id: "Tafisa", items: by("Tafisa") },
-      { id: "Shinnoki", items: by("Shinnoki") },
-      { id: "Egger", items: by("Egger") },
-      { id: "More", items: [...by("Wilsonart"), ...by("AGT")] },
-      { id: "Painted", items: paint },
-    ];
-    return out.filter((t) => t.items.length);
-  }, [groups]);
+  const tabs = useMemo(() => finishTabs(groups), [groups]);
   const startTab = (tabs.find((t) => t.items.some((i) => i.id === value))?.id || "Tafisa") as FinishTab;
   const [tab, setTab] = useState<FinishTab>(startTab);
   const active = tabs.find((t) => t.id === tab) || tabs[0];
-  const blurb: Record<FinishTab, string> = {
-    Tafisa: "Durable panels in warm wood looks and solid colors.",
-    Shinnoki: "Real wood veneer, ready to use. Oak, walnut and more.",
-    Egger: "European panels with deep textures.",
-    More: "Extra-tough laminate from Wilsonart, and high-gloss acrylic from AGT. Easy to clean.",
-    Painted: "Painted doors. We can match any paint color you like.",
-  };
+  const blurb = FINISH_TAB_BLURBS;
   return (
     <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="All finishes" description="Tap one to use it. The 3D view and price follow." wide>
       <div role="tablist" aria-label="Suppliers" className="sticky top-0 z-10 -mx-1 mb-4 flex flex-wrap gap-2 bg-ink-2 px-1 py-2">

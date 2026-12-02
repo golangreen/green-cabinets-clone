@@ -36,13 +36,13 @@ struct TextOfficeIntent: AppIntent {
     }
 }
 
-struct DesignBoardIntent: AppIntent {
-    static let title: LocalizedStringResource = "Open my kitchen"
-    static let description = IntentDescription("Shows your kitchen: your room, the colors you picked, and sending it to us.")
+struct PricePlansIntent: AppIntent {
+    static let title: LocalizedStringResource = "Price my plans"
+    static let description = IntentDescription("Opens Price my plans: send your plans and get a price.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
-        QuickActions.run("kitchen")
+        QuickActions.run("plans")
         return .result()
     }
 }
@@ -55,9 +55,9 @@ struct GreenCabinetsShortcuts: AppShortcutsProvider {
         AppShortcut(intent: MatchColorIntent(),
                     phrases: ["Match a color with \(.applicationName)", "Find a cabinet color with \(.applicationName)"],
                     shortTitle: "Match a color", systemImageName: "eyedropper.halffull")
-        AppShortcut(intent: DesignBoardIntent(),
-                    phrases: ["Open my kitchen in \(.applicationName)", "Show my kitchen in \(.applicationName)"],
-                    shortTitle: "My kitchen", systemImageName: "square.split.bottomrightquarter")
+        AppShortcut(intent: PricePlansIntent(),
+                    phrases: ["Price my plans in \(.applicationName)"],
+                    shortTitle: "Price my plans", systemImageName: "doc.text.magnifyingglass")
         AppShortcut(intent: TextOfficeIntent(),
                     phrases: ["Text \(.applicationName)", "Message \(.applicationName)"],
                     shortTitle: "Text us", systemImageName: "message")

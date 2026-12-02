@@ -67,6 +67,8 @@ async function earlierDesigns(key: string, id: string): Promise<number> {
 
 /** Does this draft wait for payment? `member` is true when a monthly plan let it through. */
 export async function gate(row: QuoteRow & { email_key?: string | null; payment?: Payment | null }): Promise<{ needed: boolean; member: boolean }> {
+  // Designs sent from the iPhone app stay free, even with Stripe on (owner, 2026-11-30).
+  if (row.channel === "app") return { needed: false, member: false };
   if (!(await payOn())) return { needed: false, member: false };
   const pay = (row.payment || {}) as Payment;
   if (pay.paid) return { needed: false, member: false };

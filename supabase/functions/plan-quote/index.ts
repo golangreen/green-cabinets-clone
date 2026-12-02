@@ -259,6 +259,7 @@ async function create(body: Record<string, unknown>, req: Request) {
       role: d.role,
       customer: d.customer,
       email_key: emailKey(d.customer.email),
+      channel: d.channel,
       spec,
       read,
       pricing: report,

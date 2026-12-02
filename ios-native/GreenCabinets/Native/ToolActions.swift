@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The tools, launched from any tab. What they make goes into My kitchen,
-/// which sends it all to the office.
+/// The tools, launched from any tab. What they make goes into the project
+/// basket, which the Contact tab sends.
 @MainActor
 extension AppModel {
     func openCabinets(wearing finish: Finish? = nil, counter: Finish? = nil) {
@@ -37,7 +37,7 @@ extension AppModel {
             if !photos.isEmpty {
                 self.add(images: photos, kind: .measure, title: "Measurement")
             } else if !lengths.isEmpty {
-                self.say(lengths.count == 1 ? "1 length added to My kitchen" : "\(lengths.count) lengths added to My kitchen")
+                self.say(lengths.count == 1 ? "1 length added to your message" : "\(lengths.count) lengths added to your message")
             }
         }
     }
@@ -46,44 +46,6 @@ extension AppModel {
         Tools.scanDocuments { [weak self] pages in
             self?.add(images: pages, kind: .drawing, title: "Drawing")
         }
-    }
-
-    func openRoomScan(several: Bool) {
-        Tools.scanRoom(several: several) { [weak self] room in
-            guard let self, let room, !room.walls.isEmpty else { return }
-            let saved = self.keep(scan: room)
-            Haptics.success()
-            self.tab = .kitchen
-            self.planPath = [saved.id]
-        }
-    }
-
-    func openBoard() {
-        tab = .kitchen
-        planPath = ["board"]
-    }
-
-    func showSampleScan() {
-        tab = .kitchen
-        planPath = ["sample"]
-    }
-
-    /// The kitchen designer that works on every phone: shape and sizes
-    func designKitchen() {
-        tab = .kitchen
-        planPath = ["sizes"]
-    }
-
-    /// My kitchen, at the top (the three steps)
-    func openKitchen() {
-        tab = .kitchen
-        planPath = []
-    }
-
-    /// Step 3: the form that sends it all to the office
-    func openSend() {
-        tab = .kitchen
-        planPath = ["send"]
     }
 
     /// A text to the office, already started; a picture from the app can go with it.

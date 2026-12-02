@@ -1,7 +1,7 @@
 // The server's spec validator keeps every field that changes a price. Zod drops unknown
 // keys, so a field missing here would make the server price a different job than the screen.
 import { describe, expect, it } from "vitest";
-import { customerSpecSchema, ownerSpecSchema } from "../../../../supabase/functions/_shared/plans-server/validate.ts";
+import { createSchema, customerSpecSchema, ownerSpecSchema } from "../../../../supabase/functions/_shared/plans-server/validate.ts";
 import type { ProjectSpec } from "@plans/types.ts";
 
 const spec: ProjectSpec = {
@@ -52,5 +52,24 @@ describe("server spec validator", () => {
   it("refuses a wrong installation value and silly copies", () => {
     expect(customerSpecSchema.safeParse({ ...spec, install: "yes" }).success).toBe(false);
     expect(customerSpecSchema.safeParse({ ...spec, areas: [{ ...spec.areas[0], count: 0 }] }).success).toBe(false);
+  });
+});
+
+describe("create body channel", () => {
+  const body = {
+    spec,
+    customer: { name: "Sam", email: "sam@example.com" },
+    role: "homeowner",
+    guard: { hp: "", elapsedMs: 5000 },
+  };
+
+  it("keeps channel app so the server can leave app designs free", () => {
+    expect(createSchema.parse({ ...body, channel: "app" }).channel).toBe("app");
+    expect(createSchema.parse({ ...body, channel: "web" }).channel).toBe("web");
+  });
+
+  it("gives web when the channel is missing, and refuses any other channel", () => {
+    expect(createSchema.parse(body).channel).toBe("web");
+    expect(createSchema.safeParse({ ...body, channel: "kiosk" }).success).toBe(false);
   });
 });
