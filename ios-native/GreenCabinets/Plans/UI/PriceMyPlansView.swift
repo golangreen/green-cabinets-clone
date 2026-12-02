@@ -134,8 +134,18 @@ private struct PlansRoot: View {
             kitchen.kitchen = k
             flow.updateArea(session.completed(kitchen))
         }
+        // -plansHand  three copies of the first room: priced by hand
+        if ProcessInfo.processInfo.arguments.contains("-plansHand"), var first = flow.spec.areas.first, first.count != 8 {
+            first.count = 8
+            flow.updateArea(first)
+        }
         if DebugLaunch.value("-plansStep") == "materials" { flow.goTo(.materials) }
         if DebugLaunch.value("-plansStep") == "design" { flow.goTo(.design) }
+        // -plansThenDesign  after a pause, move on from Materials to Your design (a real step change)
+        if ProcessInfo.processInfo.arguments.contains("-plansThenDesign") {
+            try? await Task.sleep(for: .seconds(6))
+            flow.goTo(.design)
+        }
         if let kind = DebugLaunch.value("-plansEdit"), let area = flow.spec.areas.first(where: { $0.kind.rawValue == kind }) {
             session.editingAreaID = area.id
         }

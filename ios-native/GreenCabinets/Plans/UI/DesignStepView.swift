@@ -200,7 +200,7 @@ private struct DesignTotals {
 }
 
 private struct TurnTarget: Identifiable { var id: String { area.id }; var area: Area; var materials: Materials }
-private struct ViewerTarget: Identifiable { var id: String; var title: String; var image: UIImage }
+private struct ViewerTarget: Identifiable { var id: String; var title: String; var image: UIImage; var svg: String }
 
 // MARK: - The step
 
@@ -215,7 +215,7 @@ struct DesignStepView: View {
 
     private var flow: PlanFlow { session.flow }
 
-    private struct TotalsKey: Equatable { var mid: Double?; var role: PlanRole; var install: Bool }
+    private struct TotalsKey: Equatable { var priced: Bool; var mid: Double?; var role: PlanRole; var install: Bool }
 
     private var installed: Bool {
         if case .range(let p) = session.priceState { return p.install?.included ?? (flow.spec.install != false) }
@@ -223,8 +223,10 @@ struct DesignStepView: View {
     }
 
     private var totalsKey: TotalsKey {
-        if case .range(let p) = session.priceState, p.handPriced == nil { return TotalsKey(mid: p.total.mid, role: flow.contact.role, install: installed) }
-        return TotalsKey(mid: nil, role: flow.contact.role, install: installed)
+        if case .range(let p) = session.priceState {
+            return TotalsKey(priced: true, mid: p.handPriced == nil ? p.total.mid : nil, role: flow.contact.role, install: installed)
+        }
+        return TotalsKey(priced: false, mid: nil, role: flow.contact.role, install: installed)
     }
 
     var body: some View {
@@ -260,7 +262,7 @@ struct DesignStepView: View {
             #endif
         }
         .fullScreenCover(item: $turning) { t in TurnAroundView(area: t.area, materials: t.materials) }
-        .fullScreenCover(item: $viewing) { v in DrawingViewer(title: v.title, image: v.image) }
+        .fullScreenCover(item: $viewing) { v in DrawingViewer(title: v.title, image: v.image, svg: v.svg) }
     }
 
     private var handPriced: Bool {
@@ -337,7 +339,7 @@ struct DesignStepView: View {
         struct Args: Encodable { var area: Area; var materials: Materials; var width: Int }
         let made: [Drawing] = (try? flow.engine.call("drawings", Args(area: area, materials: m, width: width))) ?? []
         return made.enumerated().map { i, d in
-            DesignRoom.Sheet(id: DesignStills.drawingKey(d.svg), title: d.title, svg: d.svg, aspect: d.height > 0 && d.width > 0 ? d.width / d.height : 1.6)
+            DesignRoom.Sheet(id: "\(area.id)-\(i)-\(DesignStills.drawingKey(d.svg))", title: d.title, svg: d.svg, aspect: d.height > 0 && d.width > 0 ? d.width / d.height : 1.6)
         }
     }
 
@@ -374,7 +376,7 @@ struct DesignStepView: View {
         if args.contains("-designZoom"), let sheet = rooms.first?.drawings.first {
             for _ in 0..<120 {
                 if case .ready(let image) = stills.drawings[sheet.id] {
-                    viewing = ViewerTarget(id: sheet.id, title: sheet.title, image: image)
+                    viewing = ViewerTarget(id: sheet.id, title: sheet.title, image: image, svg: sheet.svg)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(500))
@@ -591,7 +593,7 @@ private struct DrawingsBlock: View {
                 Text(sheet.title).font(.subheadline).foregroundStyle(Brand.ivory.opacity(0.85))
                 Spacer(minLength: Space.s)
                 if case .ready(let image)? = state {
-                    Button { onOpen(ViewerTarget(id: sheet.id, title: title, image: image)) } label: {
+                    Button { onOpen(ViewerTarget(id: sheet.id, title: title, image: image, svg: sheet.svg)) } label: {
                         Label("See it bigger", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(.subheadline.weight(.medium)).foregroundStyle(Brand.ivory)
                             .labelStyle(BrassIconLabel()).frame(minHeight: 44).contentShape(Rectangle())
@@ -606,7 +608,7 @@ private struct DrawingsBlock: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.chip + 4, style: .continuous).strokeBorder(Brand.line))
         .contentShape(Rectangle())
         .onTapGesture {
-            if case .ready(let image)? = state { onOpen(ViewerTarget(id: sheet.id, title: title, image: image)) }
+            if case .ready(let image)? = state { onOpen(ViewerTarget(id: sheet.id, title: title, image: image, svg: sheet.svg)) }
         }
     }
 }
@@ -653,7 +655,7 @@ private struct TotalsCard: View {
                 } else {
                     VStack(alignment: .leading, spacing: Space.xl) { included(totals); notIncluded(totals) }
                 }
-                if !totals.payments.isEmpty, !hand { payments(totals) }
+                if !totals.payments.isEmpty { payments(totals) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -735,8 +737,10 @@ private struct TotalsCard: View {
                             Text(p.when).font(.footnote).foregroundStyle(Brand.stone).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: Space.s)
-                        Text("about \(PriceBar.money((p.amount / 100).rounded() * 100))").font(.subheadline).foregroundStyle(Brand.ivory.opacity(0.8))
-                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                        if !hand {
+                            Text("about \(PriceBar.money((p.amount / 100).rounded() * 100))").font(.subheadline).foregroundStyle(Brand.ivory.opacity(0.8))
+                                .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding(.horizontal, Space.m).padding(.vertical, Space.m)
                     .accessibilityElement(children: .combine)
@@ -843,12 +847,19 @@ private struct TurnAroundView: View {
 /// A drawing full screen: pinch to zoom, or the Zoom in and Zoom out buttons; Close at the top.
 private struct DrawingViewer: View {
     let title: String
-    let image: UIImage
+    let svg: String
+    @State private var image: UIImage
     @Environment(\.dismiss) private var dismiss
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
     private let steps: [CGFloat] = [1, 1.5, 2, 3, 4]
+
+    init(title: String, image: UIImage, svg: String) {
+        self.title = title
+        self.svg = svg
+        _image = State(initialValue: image)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -889,6 +900,10 @@ private struct DrawingViewer: View {
         }
         .background(Brand.ink.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .task {
+            // sharper for zooming past 2x: the same drawing made again at 2400 px (the 1600 one shows meanwhile)
+            if let data = try? await PlanPanel.shared.png(svg: svg, width: 2400), let big = UIImage(data: data) { image = big }
+        }
     }
 
     private func zoomButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
