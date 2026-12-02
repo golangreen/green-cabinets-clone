@@ -427,7 +427,7 @@ struct HandleDrawing: View {
                 ctx.stroke(p, with: .color(ivory.opacity(0.35)), style: StrokeStyle(lineWidth: 1.2 * s, dash: [2 * s, 2 * s]))
             } else {
                 let bar = Path(roundedRect: r(16, 10, 28, 4), cornerRadius: 2 * s)
-                ctx.fill(bar, with: .color(Color(hex: hex) ?? Brand.brass))
+                ctx.fill(bar, with: .color(Color(hex: hex)))
                 if id == .black { ctx.stroke(bar, with: .color(ivory.opacity(0.4)), lineWidth: 0.8 * s) }
             }
         }

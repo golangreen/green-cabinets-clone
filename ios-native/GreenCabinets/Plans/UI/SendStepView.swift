@@ -71,6 +71,21 @@ final class SendRun {
     var payment = false
     var running: Bool { showing && error == nil }
     @ObservationIgnored var task: Task<Void, Never>?
+    @ObservationIgnored private var runID = 0
+    @ObservationIgnored private var bgTask = UIBackgroundTaskIdentifier.invalid
+
+    /// Keep the screen awake and ask iOS for a little extra time while a send runs.
+    private func begin() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        if bgTask == .invalid {
+            bgTask = UIApplication.shared.beginBackgroundTask(withName: "plans-send") { [weak self] in self?.endKeepAlive() }
+        }
+    }
+
+    private func endKeepAlive() {
+        UIApplication.shared.isIdleTimerDisabled = false
+        if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask); bgTask = .invalid }
+    }
 
     func start(session: PlansSession) {
         // one send at a time: a second tap while one runs just shows it again
@@ -81,9 +96,12 @@ final class SendRun {
         stage = .views
         fraction = 0.01
         showing = true
+        runID += 1
+        let id = runID
+        begin()
         task = Task { [weak self] in
             guard let self else { return }
-            defer { self.task = nil }
+            defer { if self.runID == id { self.task = nil; self.endKeepAlive() } }
             let pictures: DesignPictures
             #if DEBUG
             pictures = ProcessInfo.processInfo.arguments.contains("-plansSlowPictures") ? SlowPictures() : PlanPanel.shared
@@ -92,11 +110,14 @@ final class SendRun {
             #endif
             do throws(PlanError) {
                 _ = try await sendDesign(flow: flow, api: session.api, pictures: pictures, read: flow.lastRead) { [weak self] stage, fraction in
-                    self?.stage = stage
-                    self?.fraction = fraction
+                    guard let self, self.runID == id else { return }
+                    self.stage = stage
+                    self.fraction = fraction
                 }
+                guard self.runID == id else { return }
                 self.showing = false
             } catch {
+                guard self.runID == id else { return }
                 if error.code == "payment" {
                     self.payment = true
                     self.error = SendWords.paymentWords
@@ -111,7 +132,10 @@ final class SendRun {
 
     /// Stop: the draft stays, and Send can be tapped again (a created design is resumed, not made twice).
     func stop() {
+        runID += 1
         task?.cancel()
+        task = nil
+        endKeepAlive()
         showing = false
         error = nil
         payment = false
@@ -357,7 +381,7 @@ private struct SendingDialog: View {
                     Button { run.close() } label: { ActionLabel(title: "Close") }.secondaryActionStyle()
                 }
             } else {
-                Text("Please keep this app open. It takes less than a minute.").font(.body).foregroundStyle(Brand.ivory.opacity(0.8))
+                Text("This can take a minute or two. Please keep this app open.").font(.body).foregroundStyle(Brand.ivory.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {

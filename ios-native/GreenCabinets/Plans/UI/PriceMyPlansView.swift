@@ -1,8 +1,6 @@
 import SwiftUI
 
 /// The Price my plans tab: the builder. A step bar at the top, the step below, and the price at the bottom.
-/// This task builds Plans and Check; Materials, Your design and Send come in later tasks and show a short
-/// "coming" screen until then.
 struct PriceMyPlansView: View {
     @Environment(AppModel.self) private var model
 
@@ -15,6 +13,7 @@ private struct PlansRoot: View {
     @Environment(AppModel.self) private var model
     private var session: PlansSession { model.plans }
     private var flow: PlanFlow { session.flow }
+    @State private var confirmStartOver = false
 
     var body: some View {
         @Bindable var session = model.plans
@@ -32,6 +31,23 @@ private struct PlansRoot: View {
             .background(Brand.ink)
             .navigationTitle("Price my plans")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if flow.sent == nil, flow.step == .plans || flow.step == .check {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Start over", role: .destructive) { confirmStartOver = true }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                            .accessibilityLabel("More")
+                    }
+                }
+            }
+            .alert("Start over?", isPresented: $confirmStartOver) {
+                Button("Cancel", role: .cancel) {}
+                Button("Start over", role: .destructive) {
+                    if session.isReading { session.cancelReading() }
+                    flow.startOver()
+                }
+            } message: { Text("Your rooms, plans and picks will be cleared.") }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if flow.sent == nil, flow.step != .plans || !flow.spec.areas.isEmpty { PriceBar(session: session) }
             }
@@ -60,7 +76,7 @@ private struct PlansRoot: View {
                         case .plans: PlansStepView(session: session)
                         case .check: CheckStepView(session: session)
                         case .design: DesignStepView(session: session)
-                        case .materials: ComingStepView(session: session)
+                        case .materials: EmptyView() // shown by MaterialsStepView above
                         case .send: SendStepView(session: session)
                         }
                     }
@@ -172,19 +188,5 @@ private struct PlansRoot: View {
             session.editingAreaID = area.id
         }
         #endif
-    }
-}
-
-/// Send is built in a later task. Until then, a way back to your design.
-private struct ComingStepView: View {
-    let session: PlansSession
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xl) {
-            SectionHeader(eyebrow: "Next", title: "Sending your design is coming next",
-                          subtitle: "Your design is saved. This step opens in the next update of the app.")
-            Button { session.flow.goTo(.design) } label: { ActionLabel(title: "Back to your design", systemImage: "chevron.left") }
-                .primaryActionStyle()
-        }
     }
 }

@@ -234,7 +234,7 @@ final class PlansSession {
         flow.goTo(.check)
         readTask = Task { [weak self] in
             guard let self else { return }
-            do {
+            do throws(PlanError) {
                 let read = try await readPlans(store: flow.files, api: api, engine: flow.engine) { [weak self] p in
                     guard let self, self.runID == id else { return }
                     // Progress can go back between reads (the website's too): never show the bar going back.
@@ -243,9 +243,9 @@ final class PlansSession {
                 }
                 guard runID == id else { return }
                 finish(read)
-            } catch {
+            } catch let e {
                 guard runID == id else { return }
-                fail(error as? PlanError ?? PlanError(code: "failed"))
+                fail(e)
             }
         }
     }
