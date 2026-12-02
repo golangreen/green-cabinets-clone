@@ -20,7 +20,9 @@ private struct PlansRoot: View {
         @Bindable var session = model.plans
         NavigationStack {
             Group {
-                if flow.step == .materials {
+                if let sent = flow.sent {
+                    sentScroll(sent)
+                } else if flow.step == .materials {
                     // its own scrolling: the 3D room stays in view above the pickers
                     MaterialsStepView(session: session)
                 } else {
@@ -31,7 +33,7 @@ private struct PlansRoot: View {
             .navigationTitle("Price my plans")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if flow.step != .plans || !flow.spec.areas.isEmpty { PriceBar(session: session) }
+                if flow.sent == nil, flow.step != .plans || !flow.spec.areas.isEmpty { PriceBar(session: session) }
             }
         }
         .sheet(item: Binding(get: { session.editingAreaID.map(EditTarget.init) }, set: { session.editingAreaID = $0?.id })) { target in
@@ -58,7 +60,8 @@ private struct PlansRoot: View {
                         case .plans: PlansStepView(session: session)
                         case .check: CheckStepView(session: session)
                         case .design: DesignStepView(session: session)
-                        case .materials, .send: ComingStepView(session: session)
+                        case .materials: ComingStepView(session: session)
+                        case .send: SendStepView(session: session)
                         }
                     }
                     .id(flow.step)
@@ -71,6 +74,16 @@ private struct PlansRoot: View {
             .debugScroll()
             .onChange(of: flow.step) { _, _ in withAnimation(Motion.snappy) { proxy.scrollTo("top", anchor: .top) } }
         }
+    }
+
+    private func sentScroll(_ sent: SentInfo) -> some View {
+        ScrollView {
+            SentView(session: session, info: sent)
+                .padding(.top, Space.l)
+                .padding(.bottom, Space.section)
+                .page()
+        }
+        .debugScroll()
     }
 
     private struct EditTarget: Identifiable { let id: String }
@@ -141,6 +154,15 @@ private struct PlansRoot: View {
         }
         if DebugLaunch.value("-plansStep") == "materials" { flow.goTo(.materials) }
         if DebugLaunch.value("-plansStep") == "design" { flow.goTo(.design) }
+        if DebugLaunch.value("-plansStep") == "send" { flow.goTo(.send) }
+        // -plansContact "Name|email|ZIP"  fill the Send form; -plansAutoSend  press Send after a pause;
+        // -plansSlowPictures  pictures that never finish (a send that can be stopped before it reaches the server)
+        if let c = DebugLaunch.value("-plansContact")?.split(separator: "|", omittingEmptySubsequences: false).map(String.init), c.count == 3 {
+            flow.contact.name = c[0]
+            flow.contact.email = c[1]
+            flow.contact.address = c[2]
+        }
+        if ProcessInfo.processInfo.arguments.contains("-plansConsent") { flow.consentAI = true }
         // -plansThenDesign  after a pause, move on from Materials to Your design (a real step change)
         if ProcessInfo.processInfo.arguments.contains("-plansThenDesign") {
             try? await Task.sleep(for: .seconds(6))
