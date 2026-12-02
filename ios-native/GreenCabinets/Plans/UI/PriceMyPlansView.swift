@@ -22,10 +22,7 @@ private struct PlansRoot: View {
             Group {
                 if flow.step == .materials {
                     // its own scrolling: the 3D room stays in view above the pickers
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        StepBar(flow: flow).page().padding(.top, Space.s)
-                        MaterialsStepView(session: session)
-                    }
+                    MaterialsStepView(session: session)
                 } else {
                     stepScroll
                 }

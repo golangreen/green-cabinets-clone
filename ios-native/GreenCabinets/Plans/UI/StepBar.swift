@@ -34,6 +34,8 @@ struct StepBar: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // five labels across one row: they stop growing with the text at the largest sizes, never breaking mid-word
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .animation(Motion.snappy, value: flow.step)
     }
 }
