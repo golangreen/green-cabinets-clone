@@ -632,6 +632,17 @@ final class PlanPanel: NSObject, DesignPictures {
         }
     }
 
+    /// A supplier photo (a FinishInfo thumb or image URL) as picture data, through the same cache and the same
+    /// proxy as the 3D page: kept in Caches/swatches, fetched once. Nil for a host the website would refuse or a
+    /// download that failed.
+    func swatchData(_ supplierURL: String, width: Int = 240) async -> Data? {
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        guard let encoded = supplierURL.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let url = URL(string: "\(Self.scheme)://app/swatch?w=\(width)&u=\(encoded)"),
+              let photo = schemeHandler.photoRequest(url) else { return nil }
+        return await schemeHandler.fetch(photo).task.value
+    }
+
     /// The page URLs (gcplans://app/swatch?w=2048&u=...) of the photos the capture scene asks for in `spec`.
     private func capturePhotoURLs(_ spec: ProjectSpec) -> [URL] {
         guard let paths: [String] = try? engine.call("capturePhotos", ["spec": spec]) else { return [] }

@@ -19,25 +19,16 @@ private struct PlansRoot: View {
     var body: some View {
         @Bindable var session = model.plans
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Space.xl) {
-                        StepBar(flow: flow).id("top")
-                        Group {
-                            switch flow.step {
-                            case .plans: PlansStepView(session: session)
-                            case .check: CheckStepView(session: session)
-                            case .materials, .design, .send: ComingStepView(session: session)
-                            }
-                        }
-                        .id(flow.step)
+            Group {
+                if flow.step == .materials {
+                    // its own scrolling: the 3D room stays in view above the pickers
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        StepBar(flow: flow).page().padding(.top, Space.s)
+                        MaterialsStepView(session: session)
                     }
-                    .padding(.top, Space.l)
-                    .padding(.bottom, Space.section)
-                    .page()
+                } else {
+                    stepScroll
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: flow.step) { _, _ in withAnimation(Motion.snappy) { proxy.scrollTo("top", anchor: .top) } }
             }
             .background(Brand.ink)
             .navigationTitle("Price my plans")
@@ -58,6 +49,29 @@ private struct PlansRoot: View {
         .onChange(of: flow.spec) { _, _ in session.refreshPrice() }
         .onChange(of: model.pendingMeasure) { _, _ in takeMeasureRequest() }
         .onChange(of: model.tab) { _, tab in if tab == .plans { takeMeasureRequest() } }
+    }
+
+    private var stepScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    StepBar(flow: flow).id("top")
+                    Group {
+                        switch flow.step {
+                        case .plans: PlansStepView(session: session)
+                        case .check: CheckStepView(session: session)
+                        case .materials, .design, .send: ComingStepView(session: session)
+                        }
+                    }
+                    .id(flow.step)
+                }
+                .padding(.top, Space.l)
+                .padding(.bottom, Space.section)
+                .page()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: flow.step) { _, _ in withAnimation(Motion.snappy) { proxy.scrollTo("top", anchor: .top) } }
+        }
     }
 
     private struct EditTarget: Identifiable { let id: String }
@@ -87,6 +101,7 @@ private struct PlansRoot: View {
     ///   -plansSeed kitchen,vanity   type those rooms and open the Check step (home project)
     ///   -plansEdit kitchen          open that room's editor
     ///   -plansSeedFile              add a sample plan photo
+    ///   -plansPick shaker,tafisa-muse,brass,none   set the shared materials; -plansStep materials   open that step
     ///   -plansReader on|off         pretend the reader is on or off (no network)
     private func debugSeed() async {
         #if DEBUG
@@ -104,6 +119,12 @@ private struct PlansRoot: View {
             flow.goTo(.check)
             session.refreshPrice()
         }
+        // -plansPick door,finish,hardware,counter  set the shared picks (after -plansSeed); -plansStep materials  go there
+        if let picks = DebugLaunch.value("-plansPick")?.split(separator: ",").map(String.init), picks.count == 4 {
+            flow.setMaterials(PartialMaterials(door: Materials.Door(rawValue: picks[0]), finish: picks[1],
+                                               counter: picks[3], hardware: Materials.Hardware(rawValue: picks[2])))
+        }
+        if DebugLaunch.value("-plansStep") == "materials" { flow.goTo(.materials) }
         if let kind = DebugLaunch.value("-plansEdit"), let area = flow.spec.areas.first(where: { $0.kind.rawValue == kind }) {
             session.editingAreaID = area.id
         }
