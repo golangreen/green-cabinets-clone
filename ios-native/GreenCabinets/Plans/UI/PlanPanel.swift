@@ -343,6 +343,35 @@ final class PlanPanel: NSObject, DesignPictures {
         }
     }
 
+    /// The angle and front pictures of one room for the Design step: the live scene (not the slower high-quality one
+    /// a sent design uses), `width` x `height` px. The room is shown and both pictures taken with the page to
+    /// itself, so nothing else can change the room in between. A spoiled picture is taken again on a new scene.
+    func roomStills(_ area: Area, _ materials: Materials, width: Int, height: Int) async throws -> (angle: Data, front: Data) {
+        let shown: Shown
+        do {
+            shown = try Shown(area: area, materials: materials)
+        } catch {
+            throw PanelError.page("the room could not be encoded: \(error)")
+        }
+        return try await onStage {
+            try await exclusive {
+                try await showNow(shown)
+                var out: [String: Data] = [:]
+                for view in DesignPictureRules.roomViews {
+                    let png = try await DesignPictureRules.usablePicture(
+                        take: { try await captureNow(width: width, height: height, view: view) },
+                        contextLost: { try await contextLostNow() },
+                        rebuild: { try await rebuildNow(shown) },
+                        spoiled: { spoiledPicture(area.id, view, $0) })
+                    guard let png else { throw PanelError.noPicture }
+                    out[view] = png
+                }
+                guard let angle = out["angle"], let front = out["front"] else { throw PanelError.noPicture }
+                return (angle, front)
+            }
+        }
+    }
+
     func drawingPictures(_ spec: ProjectSpec) async throws -> [NamedFile] {
         var out: [NamedFile] = []
         for area in spec.areas {

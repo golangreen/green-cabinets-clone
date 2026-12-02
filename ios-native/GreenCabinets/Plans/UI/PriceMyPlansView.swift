@@ -57,7 +57,8 @@ private struct PlansRoot: View {
                         switch flow.step {
                         case .plans: PlansStepView(session: session)
                         case .check: CheckStepView(session: session)
-                        case .materials, .design, .send: ComingStepView(session: session)
+                        case .design: DesignStepView(session: session)
+                        case .materials, .send: ComingStepView(session: session)
                         }
                     }
                     .id(flow.step)
@@ -67,6 +68,7 @@ private struct PlansRoot: View {
                 .page()
             }
             .scrollDismissesKeyboard(.interactively)
+            .debugScroll()
             .onChange(of: flow.step) { _, _ in withAnimation(Motion.snappy) { proxy.scrollTo("top", anchor: .top) } }
         }
     }
@@ -98,6 +100,8 @@ private struct PlansRoot: View {
     ///   -plansSeed kitchen,vanity   type those rooms and open the Check step (home project)
     ///   -plansEdit kitchen          open that room's editor
     ///   -plansSeedFile              add a sample plan photo
+    ///   -plansIsland   (with -plansSeed kitchen) an L-shaped kitchen with an island
+    ///   -designTurn, -designZoom, -killPanel   on the Design step: open the room, open a drawing, kill the 3D page
     ///   -plansPick shaker,tafisa-muse,brass,none   set the shared materials; -plansStep materials   open that step
     ///   -plansReader on|off         pretend the reader is on or off (no network)
     private func debugSeed() async {
@@ -121,7 +125,17 @@ private struct PlansRoot: View {
             flow.setMaterials(PartialMaterials(door: Materials.Door(rawValue: picks[0]), finish: picks[1],
                                                counter: picks[3], hardware: Materials.Hardware(rawValue: picks[2])))
         }
+        // -plansIsland  make the first kitchen an L with an island (after -plansSeed)
+        if ProcessInfo.processInfo.arguments.contains("-plansIsland"),
+           var kitchen = flow.spec.areas.first(where: { $0.kind == .kitchen }), var k = kitchen.kitchen, k.island == nil {
+            k.shape = .L
+            k.walls = [168, 120]
+            k.island = IslandSpec(length: 96, depth: 40, seats: true)
+            kitchen.kitchen = k
+            flow.updateArea(session.completed(kitchen))
+        }
         if DebugLaunch.value("-plansStep") == "materials" { flow.goTo(.materials) }
+        if DebugLaunch.value("-plansStep") == "design" { flow.goTo(.design) }
         if let kind = DebugLaunch.value("-plansEdit"), let area = flow.spec.areas.first(where: { $0.kind.rawValue == kind }) {
             session.editingAreaID = area.id
         }
@@ -129,15 +143,15 @@ private struct PlansRoot: View {
     }
 }
 
-/// Materials, Your design and Send are built in later tasks. Until then, a way back.
+/// Send is built in a later task. Until then, a way back to your design.
 private struct ComingStepView: View {
     let session: PlansSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
-            SectionHeader(eyebrow: "Next", title: "Choosing materials is coming next",
-                          subtitle: "Your rooms and sizes are saved. This step opens in the next update of the app.")
-            Button { session.flow.goTo(.check) } label: { ActionLabel(title: "Back to your rooms", systemImage: "chevron.left") }
+            SectionHeader(eyebrow: "Next", title: "Sending your design is coming next",
+                          subtitle: "Your design is saved. This step opens in the next update of the app.")
+            Button { session.flow.goTo(.design) } label: { ActionLabel(title: "Back to your design", systemImage: "chevron.left") }
                 .primaryActionStyle()
         }
     }
