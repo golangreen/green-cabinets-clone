@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Green Cabinets uses the camera to show cabinets in your room in AR, to measure walls and openings, and to scan drawings you choose to send us.</string>
+	<string>Green Cabinets uses the camera to show cabinets in your room in AR, to measure walls and openings, and to scan or photograph plans you send us for a price.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Green Cabinets saves the pictures you choose to keep, like your AR cabinets or your cabinet pictures, to your photo library.</string>
 	<key>UIAppFonts</key>

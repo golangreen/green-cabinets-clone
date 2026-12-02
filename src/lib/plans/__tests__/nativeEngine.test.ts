@@ -583,3 +583,24 @@ describe("fixtures for the Swift check harness (ios-native/PlansCheck/fixtures)"
     expect(JSON.parse(fs.readFileSync(files.expected, "utf8"))).toEqual(viaJson(f.expected));
   });
 });
+
+describe("the committed app bundles are current", () => {
+  const stamp = (s: string) => s.replace(/commit:"[^"]*",built:"[^"]*"/g, 'commit:"X",built:"X"');
+  const RES = path.join(ROOT, "ios-native/GreenCabinets/Resources/Plans");
+  const hint = "run: npm run build:ios-plans";
+
+  it("plans-engine.js equals a fresh build (commit and built date ignored)", () => {
+    const committed = fs.readFileSync(path.join(RES, "plans-engine.js"), "utf8");
+    expect(stamp(committed) === stamp(bundleText), `plans-engine.js is stale, ${hint}`).toBe(true);
+  });
+
+  it("plans-panel.js and plans-panel.html equal a fresh build", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plans-panel-"));
+    execFileSync(process.execPath, [path.join(ROOT, "scripts/build-ios-plans.mjs"), "--panel-only", "--out", dir], { cwd: ROOT, stdio: "pipe" });
+    for (const f of ["plans-panel.js", "plans-panel.html"]) {
+      const fresh = fs.readFileSync(path.join(dir, f), "utf8");
+      const committed = fs.readFileSync(path.join(RES, f), "utf8");
+      expect(stamp(committed) === stamp(fresh), `${f} is stale, ${hint}`).toBe(true);
+    }
+  }, 120_000);
+});
