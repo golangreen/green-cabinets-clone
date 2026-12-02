@@ -73,15 +73,17 @@ final class SendRun {
     @ObservationIgnored var task: Task<Void, Never>?
 
     func start(session: PlansSession) {
+        // one send at a time: a second tap while one runs just shows it again
+        if task != nil && error == nil { showing = true; return }
         let flow = session.flow
         error = nil
         payment = false
         stage = .views
         fraction = 0.01
         showing = true
-        task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
+            defer { self.task = nil }
             let pictures: DesignPictures
             #if DEBUG
             pictures = ProcessInfo.processInfo.arguments.contains("-plansSlowPictures") ? SlowPictures() : PlanPanel.shared
@@ -107,6 +109,14 @@ final class SendRun {
         }
     }
 
+    /// Stop: the draft stays, and Send can be tapped again (a created design is resumed, not made twice).
+    func stop() {
+        task?.cancel()
+        showing = false
+        error = nil
+        payment = false
+    }
+
     func close() {
         showing = false
         error = nil
@@ -116,7 +126,7 @@ final class SendRun {
 
 struct SendStepView: View {
     let session: PlansSession
-    @State private var run = SendRun()
+    private var run: SendRun { session.sendRun }
     @State private var errors = SendWords.Errors()
     @State private var remembered = false
     @FocusState private var focus: Field?
@@ -347,7 +357,7 @@ private struct SendingDialog: View {
                     Button { run.close() } label: { ActionLabel(title: "Close") }.secondaryActionStyle()
                 }
             } else {
-                Text("Please keep this screen open. It takes less than a minute.").font(.body).foregroundStyle(Brand.ivory.opacity(0.8))
+                Text("Please keep this app open. It takes less than a minute.").font(.body).foregroundStyle(Brand.ivory.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
@@ -377,6 +387,9 @@ private struct SendingDialog: View {
                         .accessibilityValue(i < at ? "Done" : i == at ? "Working" : "Waiting")
                     }
                 }
+            }
+            if run.error == nil {
+                Button { run.stop() } label: { ActionLabel(title: "Stop") }.secondaryActionStyle()
             }
             Spacer(minLength: 0)
         }

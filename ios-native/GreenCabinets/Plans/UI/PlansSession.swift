@@ -51,6 +51,8 @@ final class PlansSession {
 
     let flow: PlanFlow
     let api: PlansAPI
+    /// The send that is running (kept here, so it goes on when the screen goes away).
+    let sendRun = SendRun()
 
     /// Not switched off. True until the reader says otherwise (any trouble counts as on, like the website).
     private(set) var readerOn = true

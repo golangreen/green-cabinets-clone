@@ -15,7 +15,10 @@ final class SentPictures {
     static let photoRooms = 8
     static let photosAtOnce = 2
 
-    static func askedKey(_ id: String) -> String { "plans.rendersAsked.\(id)" }
+
+    @ObservationIgnored private var queue: [Area] = []
+
+    static func doneKey(_ id: String, _ area: String) -> String { "plans.renderDone.\(id).\(area)" }
 
     func start(session: PlansSession, info: SentInfo) async {
         guard !started else { return }
@@ -23,9 +26,10 @@ final class SentPictures {
         let flow = session.flow
         let areas = flow.spec.areas
         async let stills: Void = loadStills(flow: flow, areas: areas)
-        if flow.consentAI, !UserDefaults.standard.bool(forKey: Self.askedKey(info.id)) {
-            UserDefaults.standard.set(true, forKey: Self.askedKey(info.id))
-            await renderPhotos(session: session, info: info, areas: Array(areas.prefix(Self.photoRooms)))
+        if flow.consentAI {
+            // a room is marked done only after its render ends (picture or a real failure), so a run that was cut off resumes
+            let todo = areas.prefix(Self.photoRooms).filter { !UserDefaults.standard.bool(forKey: Self.doneKey(info.id, $0.id)) }
+            await renderPhotos(session: session, info: info, areas: Array(todo))
         }
         await stills
     }
@@ -42,22 +46,30 @@ final class SentPictures {
 
     private func renderPhotos(session: PlansSession, info: SentInfo, areas: [Area]) async {
         for a in areas { photos[a.id] = .waiting }
-        var queue = areas
+        queue = areas
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<Self.photosAtOnce {
                 group.addTask { [weak self] in
-                    while let area = await self?.take(&queue) {
-                        let result = try? await session.api.renderPhoto(id: info.id, viewToken: info.viewToken, areaId: area.id, view: .angle)
-                        await self?.finish(area.id, result)
+                    while let area = await self?.take() {
+                        var result: RenderResult?
+                        var cancelled = false
+                        do throws(PlanError) {
+                            result = try await session.api.renderPhoto(id: info.id, viewToken: info.viewToken, areaId: area.id, view: .angle)
+                        } catch {
+                            cancelled = Task.isCancelled || error.code == "stopped"
+                        }
+                        if cancelled { return }
+                        await self?.finish(info.id, area.id, result)
                     }
                 }
             }
         }
     }
 
-    private func take(_ queue: inout [Area]) -> Area? { queue.isEmpty ? nil : queue.removeFirst() }
+    private func take() -> Area? { queue.isEmpty ? nil : queue.removeFirst() }
 
-    private func finish(_ id: String, _ result: RenderResult?) {
+    private func finish(_ sentID: String, _ id: String, _ result: RenderResult?) {
+        UserDefaults.standard.set(true, forKey: Self.doneKey(sentID, id))
         if let result, let url = URL(string: result.url) { photos[id] = .done(url) } else { photos[id] = .failed }
     }
 }
@@ -161,10 +173,12 @@ private struct SentRoom: View {
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255)
+                if let still { Image(uiImage: still).resizable().scaledToFill() }
                 if let photoURL {
-                    AsyncImage(url: photoURL) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
-                } else if let still {
-                    Image(uiImage: still).resizable().scaledToFill()
+                    // a photo that cannot load leaves the 3D picture showing
+                    AsyncImage(url: photoURL) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                    }
                 }
                 Text(photoURL != nil ? "Photo look" : "Exact materials, 3D")
                     .font(.caption).foregroundStyle(Brand.ivory.opacity(0.85))
