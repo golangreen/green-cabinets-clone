@@ -51,7 +51,7 @@ const Hero = () => (
 
     <div className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 pt-32 pb-10 md:pb-14">
       <p className="lux-eyebrow lux-fade mb-6" style={{ "--d": "100ms" } as React.CSSProperties}>
-        From a crooked wall to a finished kitchen
+        Your phone measures the room, we price it
       </p>
 
       <h1 className="lux-display text-[clamp(2.75rem,6.2vw,6.25rem)]">
@@ -68,8 +68,7 @@ const Hero = () => (
         className="lux-body lux-fade mt-7 max-w-xl text-base sm:text-lg text-ivory/80"
         style={{ "--d": "420ms" } as React.CSSProperties}
       >
-        Designed in Bushwick, built to spec, installed across Brooklyn, Manhattan and Queens. Including
-        the co-op with the freight elevator and the brownstone with the crooked walls.
+        Scan with your phone, pick colors, get a real price. Designed in Bushwick, built to spec, installed across Brooklyn, Manhattan and Queens.
       </p>
 
       <div
@@ -88,12 +87,12 @@ const Hero = () => (
           </>
         ) : (
           <>
-            <button type="button" onClick={openQuote} className="lux-btn">
+            <Link to="/scan" className="lux-btn">
+              <ScanLine className="h-5 w-5" aria-hidden="true" /> Scan your room
+            </Link>
+            <button type="button" onClick={openQuote} className="lux-btn-ghost">
               Request a quote
             </button>
-            <a href="#work" className="lux-btn-ghost">
-              See the work
-            </a>
           </>
         )}
       </div>
