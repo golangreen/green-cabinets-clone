@@ -56,9 +56,11 @@ import { mediaWallWilliamsburgCondosPost } from "@/data/blogPosts/mediaWallWilli
 import { astoriaVanityPost } from "@/data/blogPosts/astoriaVanityPost";
 import { butlersPantryNycPost } from "@/data/blogPosts/butlersPantryNycPost";
 import { cabinetRefacingVsReplacementNycPost } from "@/data/blogPosts/cabinetRefacingVsReplacementNycPost";
+import { microwaveDrawerBuiltInMicrowaveCabinetsNycPost } from "@/data/blogPosts/microwaveDrawerBuiltInMicrowaveCabinetsNycPost";
 
 /** Prepend newest SEO posts here without rewriting the large staticBlogPosts bundle. */
 const ALL_STATIC_POSTS: BlogArticle[] = [
+  microwaveDrawerBuiltInMicrowaveCabinetsNycPost,
   cabinetRefacingVsReplacementNycPost,
   butlersPantryNycPost,
   astoriaVanityPost,
@@ -150,6 +152,7 @@ export const STATIC_BLOG_SLUGS = new Set(STATIC_BLOG_POSTS.map((p) => p.slug));
 
 /** Slugs pinned to the top of /blog, in order, regardless of published date. */
 export const PINNED_BLOG_SLUGS: string[] = [
+  microwaveDrawerBuiltInMicrowaveCabinetsNycPost.slug,
   cabinetRefacingVsReplacementNycPost.slug,
   butlersPantryNycPost.slug,
   astoriaVanityPost.slug,
@@ -218,6 +221,7 @@ export function getStaticBlogPost(slug?: string): BlogArticle | null {
   // be in the index and sitemap yet show "Article not found".
   const listed = STATIC_BY_SLUG.get(slug);
   if (listed) return listed;
+  if (slug === microwaveDrawerBuiltInMicrowaveCabinetsNycPost.slug) return microwaveDrawerBuiltInMicrowaveCabinetsNycPost;
   if (slug === cabinetRefacingVsReplacementNycPost.slug) return cabinetRefacingVsReplacementNycPost;
   if (slug === butlersPantryNycPost.slug) return butlersPantryNycPost;
   if (slug === astoriaVanityPost.slug) return astoriaVanityPost;
