@@ -58,9 +58,11 @@ import { butlersPantryNycPost } from "@/data/blogPosts/butlersPantryNycPost";
 import { cabinetRefacingVsReplacementNycPost } from "@/data/blogPosts/cabinetRefacingVsReplacementNycPost";
 import { microwaveDrawerBuiltInMicrowaveCabinetsNycPost } from "@/data/blogPosts/microwaveDrawerBuiltInMicrowaveCabinetsNycPost";
 import { customBuiltInWardrobesNycBedroomsPost } from "@/data/blogPosts/customBuiltInWardrobesNycBedroomsPost";
+import { homeOfficeBuiltInsNycBrownstonesPost } from "@/data/blogPosts/homeOfficeBuiltInsNycBrownstonesPost";
 
 /** Prepend newest SEO posts here without rewriting the large staticBlogPosts bundle. */
 const ALL_STATIC_POSTS: BlogArticle[] = [
+  homeOfficeBuiltInsNycBrownstonesPost,
   customBuiltInWardrobesNycBedroomsPost,
   microwaveDrawerBuiltInMicrowaveCabinetsNycPost,
   cabinetRefacingVsReplacementNycPost,
@@ -154,6 +156,7 @@ export const STATIC_BLOG_SLUGS = new Set(STATIC_BLOG_POSTS.map((p) => p.slug));
 
 /** Slugs pinned to the top of /blog, in order, regardless of published date. */
 export const PINNED_BLOG_SLUGS: string[] = [
+  homeOfficeBuiltInsNycBrownstonesPost.slug,
   customBuiltInWardrobesNycBedroomsPost.slug,
   microwaveDrawerBuiltInMicrowaveCabinetsNycPost.slug,
   cabinetRefacingVsReplacementNycPost.slug,
@@ -224,6 +227,7 @@ export function getStaticBlogPost(slug?: string): BlogArticle | null {
   // be in the index and sitemap yet show "Article not found".
   const listed = STATIC_BY_SLUG.get(slug);
   if (listed) return listed;
+  if (slug === homeOfficeBuiltInsNycBrownstonesPost.slug) return homeOfficeBuiltInsNycBrownstonesPost;
   if (slug === customBuiltInWardrobesNycBedroomsPost.slug) return customBuiltInWardrobesNycBedroomsPost;
   if (slug === microwaveDrawerBuiltInMicrowaveCabinetsNycPost.slug) return microwaveDrawerBuiltInMicrowaveCabinetsNycPost;
   if (slug === cabinetRefacingVsReplacementNycPost.slug) return cabinetRefacingVsReplacementNycPost;
