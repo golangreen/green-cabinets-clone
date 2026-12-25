@@ -61,9 +61,11 @@ import { customBuiltInWardrobesNycBedroomsPost } from "@/data/blogPosts/customBu
 import { homeOfficeBuiltInsNycBrownstonesPost } from "@/data/blogPosts/homeOfficeBuiltInsNycBrownstonesPost";
 import { floatingShelvesSpacingBracketsWallTypesNycPost } from "@/data/blogPosts/floatingShelvesSpacingBracketsWallTypesNycPost";
 import { customKitchenPeninsulaVsIslandNycPost } from "@/data/blogPosts/customKitchenPeninsulaVsIslandNycPost";
+import { medicineCabinetsRecessedBathroomStoragePrewarNycPost } from "@/data/blogPosts/medicineCabinetsRecessedBathroomStoragePrewarNycPost";
 
 /** Prepend newest SEO posts here without rewriting the large staticBlogPosts bundle. */
 const ALL_STATIC_POSTS: BlogArticle[] = [
+  medicineCabinetsRecessedBathroomStoragePrewarNycPost,
   customKitchenPeninsulaVsIslandNycPost,
   floatingShelvesSpacingBracketsWallTypesNycPost,
   homeOfficeBuiltInsNycBrownstonesPost,
@@ -160,6 +162,7 @@ export const STATIC_BLOG_SLUGS = new Set(STATIC_BLOG_POSTS.map((p) => p.slug));
 
 /** Slugs pinned to the top of /blog, in order, regardless of published date. */
 export const PINNED_BLOG_SLUGS: string[] = [
+  medicineCabinetsRecessedBathroomStoragePrewarNycPost.slug,
   customKitchenPeninsulaVsIslandNycPost.slug,
   floatingShelvesSpacingBracketsWallTypesNycPost.slug,
   homeOfficeBuiltInsNycBrownstonesPost.slug,
@@ -233,6 +236,7 @@ export function getStaticBlogPost(slug?: string): BlogArticle | null {
   // be in the index and sitemap yet show "Article not found".
   const listed = STATIC_BY_SLUG.get(slug);
   if (listed) return listed;
+  if (slug === medicineCabinetsRecessedBathroomStoragePrewarNycPost.slug) return medicineCabinetsRecessedBathroomStoragePrewarNycPost;
   if (slug === customKitchenPeninsulaVsIslandNycPost.slug) return customKitchenPeninsulaVsIslandNycPost;
   if (slug === floatingShelvesSpacingBracketsWallTypesNycPost.slug) return floatingShelvesSpacingBracketsWallTypesNycPost;
   if (slug === homeOfficeBuiltInsNycBrownstonesPost.slug) return homeOfficeBuiltInsNycBrownstonesPost;
