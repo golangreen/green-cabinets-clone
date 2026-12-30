@@ -64,9 +64,11 @@ import { customKitchenPeninsulaVsIslandNycPost } from "@/data/blogPosts/customKi
 import { medicineCabinetsRecessedBathroomStoragePrewarNycPost } from "@/data/blogPosts/medicineCabinetsRecessedBathroomStoragePrewarNycPost";
 import { customMudroomCabinetsBenchStorageBrooklynTownhousesPost } from "@/data/blogPosts/customMudroomCabinetsBenchStorageBrooklynTownhousesPost";
 import { coffeeBarDryBarCabinetMillworkNycPost } from "@/data/blogPosts/coffeeBarDryBarCabinetMillworkNycPost";
+import { customKitchenCabinetsRedHookGowanusBrooklynPost } from "@/data/blogPosts/customKitchenCabinetsRedHookGowanusBrooklynPost";
 
 /** Prepend newest SEO posts here without rewriting the large staticBlogPosts bundle. */
 const ALL_STATIC_POSTS: BlogArticle[] = [
+  customKitchenCabinetsRedHookGowanusBrooklynPost,
   coffeeBarDryBarCabinetMillworkNycPost,
   customMudroomCabinetsBenchStorageBrooklynTownhousesPost,
   medicineCabinetsRecessedBathroomStoragePrewarNycPost,
@@ -166,6 +168,7 @@ export const STATIC_BLOG_SLUGS = new Set(STATIC_BLOG_POSTS.map((p) => p.slug));
 
 /** Slugs pinned to the top of /blog, in order, regardless of published date. */
 export const PINNED_BLOG_SLUGS: string[] = [
+  customKitchenCabinetsRedHookGowanusBrooklynPost.slug,
   coffeeBarDryBarCabinetMillworkNycPost.slug,
   customMudroomCabinetsBenchStorageBrooklynTownhousesPost.slug,
   medicineCabinetsRecessedBathroomStoragePrewarNycPost.slug,
@@ -242,6 +245,7 @@ export function getStaticBlogPost(slug?: string): BlogArticle | null {
   // be in the index and sitemap yet show "Article not found".
   const listed = STATIC_BY_SLUG.get(slug);
   if (listed) return listed;
+  if (slug === customKitchenCabinetsRedHookGowanusBrooklynPost.slug) return customKitchenCabinetsRedHookGowanusBrooklynPost;
   if (slug === coffeeBarDryBarCabinetMillworkNycPost.slug) return coffeeBarDryBarCabinetMillworkNycPost;
   if (slug === customMudroomCabinetsBenchStorageBrooklynTownhousesPost.slug) return customMudroomCabinetsBenchStorageBrooklynTownhousesPost;
   if (slug === medicineCabinetsRecessedBathroomStoragePrewarNycPost.slug) return medicineCabinetsRecessedBathroomStoragePrewarNycPost;
