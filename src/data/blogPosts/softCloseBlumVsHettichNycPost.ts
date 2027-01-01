@@ -47,7 +47,7 @@ const BODY = [
   "<p>For face-frame cabinets (less common for us but sometimes requested), we use the matching plates. Heavy appliance panels or large pantry doors get the higher-load hinge variants. See our <a href=\"https://greencabinetsny.com/blog/face-frame-vs-frameless-cabinets-nyc\">face-frame vs frameless</a> comparison for how that affects reveals.</p>",
   "<h2>Drawer slides: depths and loads</h2>",
   "<p>Full-extension soft-close runners are standard. Common lengths are 450mm, 500mm, 550mm, and 600mm. In NYC apartments we often need the shorter ones because of narrow rooms or radiators. Load ratings run from about 30 kg (light) to 70+ kg (heavy pantry or trash pull-outs). We match the rating to what will actually go in the drawer: dishes, pots, or a trash bin with recycling.</p>",
-  "<p>Our <a href=\"https://greencabinetsny.com/blog/pull-out-trash-recycling-nyc\">pull-out trash and recycling</a> guide shows how the runner choice affects the bin size and soft-close feel.</p>",
+  "<p>Our <a href=\"https://greencabinetsny.com/blog/pull-out-trash-recycling-cabinets-nyc\">pull-out trash and recycling</a> guide shows how the runner choice affects the bin size and soft-close feel.</p>",
   "<h2>Prewar walls, humidity, and long-term use</h2>",
   "<p>Prewar plaster walls move. Soft-close systems are forgiving because the final close is controlled, but we still scribe fillers and leave proper reveals so nothing binds after a season of humidity. Low-VOC finishes on the cabinets pair well with the metal hardware; the soft-close itself needs no special care beyond occasional cleaning.</p>",
   "<h2>Cost and lead time</h2>",
