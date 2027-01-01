@@ -37,6 +37,40 @@ describe("parseLength", () => {
     ["12 6 1/2", 150.5],
     ["3 6", 42, "in"],
     ["12 0", 144],
+    // The way people say it, rough sizes included
+    ["about 10 feet", 120],
+    ["about 10", 120],
+    ["10 feet or so", 120],
+    ["ten feet", 120],
+    ["Ten", 120],
+    ["around ten feet wide", 120],
+    ["approx. 10 ft", 120],
+    ["maybe 10 ft?", 120],
+    ["it's roughly 10 feet long", 120],
+    ["~10 ft", 120],
+    ["10ish feet", 120],
+    ["10 feet ish", 120],
+    ["10+ feet", 120],
+    ["10.", 120],
+    ["10 f", 120],
+    ["10 feets", 120],
+    ["ten and a half feet", 126],
+    ["ten feet and a half", 126],
+    ["10 and a half", 126],
+    ["ten foot six", 126],
+    ["ten feet, six inches", 126],
+    ["ten feet six and a half inches", 126.5],
+    ["twelve six", 150],
+    ["twenty-one feet", 252],
+    ["twenty one", 252],
+    ["thirty six inches", 36],
+    ["about thirty six", 36, "in"],
+    ["a hundred and twenty inches", 120],
+    ["one hundred twenty inches", 120],
+    ["a foot and a half", 18],
+    ["half a foot", 6],
+    ["a foot", 12],
+    ["about 3.5 meters", 137.75],
   ];
   for (const [text, want, unit] of cases) {
     it(`${JSON.stringify(text)} (${unit || "ft"}) -> ${want} in`, () => {
@@ -44,7 +78,7 @@ describe("parseLength", () => {
     });
   }
   it("rejects what is not a length", () => {
-    for (const bad of ["", "abc", "-3", "0", "12 ft abc", "ft", "1/0", "12 13", "12 6 7"]) expect(parseLength(bad), bad).toBeNull();
+    for (const bad of ["", "abc", "-3", "0", "12 ft abc", "ft", "1/0", "12 13", "12 6 7", "about", "feet", "I do not know", "10 or 11 feet", "10 to 11", "10 x 8", "not ten feet", "minus 3", "a big wall"]) expect(parseLength(bad), bad).toBeNull();
   });
 });
 

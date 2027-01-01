@@ -3,7 +3,7 @@
 // Plain functions with no screen or store code in them, so the website's flow
 // state and the iPhone app's bundled engine share one copy. The flow state
 // (store.ts) re-exports these and calls specFromRead when a plan read arrives.
-import type { Area, AreaKind, BuiltinSpec, PlanRead, ProjectSpec } from "@plans/types.ts";
+import type { Area, AreaKind, BuiltinSpec, KitchenShape, PlanRead, ProjectSpec } from "@plans/types.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import { defaultKitchen } from "@plans/layout.ts";
 
@@ -49,11 +49,98 @@ export function makeArea(kind: AreaKind, existing: Area[] = []): Area {
   return area;
 }
 
-/** Our own sizes, not the person's yet: a typed room nobody has changed. */
+// ------------------------------------------------------------ whose sizes are they
+
+export const WALL_NAMES: Record<KitchenShape, string[]> = {
+  "one-wall": ["wall"],
+  L: ["long wall", "side wall"],
+  U: ["left wall", "back wall", "right wall"],
+  galley: ["first wall", "facing wall"],
+};
+
+/** A kitchen's walls after its shape changes: what was typed stays, the rest is filled in. */
+export function wallsFor(shape: KitchenShape, walls: number[]): number[] {
+  const n = WALL_NAMES[shape].length;
+  const longest = Math.max(...walls, 120);
+  if (shape === "U") {
+    if (walls.length === 3) return walls;
+    if (walls.length === 2) return [walls[1], walls[0], walls[1]];
+    return [96, walls[0] || 120, 96];
+  }
+  if (walls.length >= n) return walls.slice(0, n);
+  const out = [...walls];
+  while (out.length < n) out.push(shape === "galley" ? longest : 96);
+  return out;
+}
+
+/** The wall each wall of the new shape was before, or -1 when we filled it in. */
+function wallsBefore(shape: KitchenShape, n: number): number[] {
+  if (shape === "U" && n === 2) return [1, 0, -1];
+  if (shape === "U" && n === 1) return [-1, 0, -1];
+  return WALL_NAMES[shape].map((_, i) => (i < n ? i : -1));
+}
+
+/** Kept with a room on this device: the main sizes the person gave, by key (the server leaves it out). */
+export type OwnSizes = { given?: string[] };
+
+/** One size a room is priced by. `ours`: still the sample we filled in. */
+export interface MainSize {
+  key: string;
+  words: string;
+  value: number;
+  ours: boolean;
+}
+
+/** The sizes a room is priced by, and which of them are still our samples. */
+export function mainSizes(input: Area): MainSize[] {
+  const a = completeArea(input);
+  const fresh = makeArea(a.kind);
+  const list: Array<[key: string, words: string, value: number, sample: number]> = [];
+  if (a.kitchen) {
+    const { shape, walls, island, peninsula } = a.kitchen;
+    const sample = wallsFor(shape, fresh.kitchen!.walls);
+    wallsFor(shape, walls).forEach((w, i) => list.push([`wall-${i}`, WALL_NAMES[shape][i], w, sample[i]]));
+    if (island) list.push(["island", "island", island.length, 96]);
+    if (peninsula) list.push(["peninsula", "peninsula", peninsula.length, 72]);
+  }
+  if (a.vanity) list.push(["width", "width", a.vanity.width, fresh.vanity!.width]);
+  if (a.closet) {
+    const walls = a.closet.type === "reach-in" ? a.closet.walls.slice(0, 1) : a.closet.walls;
+    walls.forEach((w, i) => list.push([`wall-${i}`, walls.length > 1 ? `wall ${i + 1}` : "width", w, i ? 60 : 72]));
+    list.push(["height", "height", a.closet.height, fresh.closet!.height]);
+  }
+  if (a.paneling) list.push(["length", "length", a.paneling.length, fresh.paneling!.length], ["height", "height", a.paneling.height, fresh.paneling!.height]);
+  if (a.builtin) {
+    list.push(["length", "length", a.builtin.length, fresh.builtin!.length]);
+    // Every desk is desk height: nobody is asked about it.
+    if (a.builtin.type !== "desk") list.push(["height", "height", a.builtin.height, withBuiltinType(fresh.builtin!, a.builtin.type).height]);
+  }
+  if (a.bar) list.push(["length", "length", a.bar.length, fresh.bar!.length]);
+  const given = (a as Area & OwnSizes).given;
+  const fromPlans = Boolean(a.sources?.length) || (typeof a.confidence === "number" && a.confidence < 1);
+  return list.map(([key, words, value, sample]) => ({ key, words, value, ours: !fromPlans && (given ? !given.includes(key) : value === sample) }));
+}
+
+/** Our own sizes, not the person's yet: a typed room nobody gave a size for. */
 export function isSampleArea(a: Area): boolean {
-  if (a.sources?.length) return false;
-  const size = (x: Area) => JSON.stringify([x.kitchen, x.vanity, x.closet, x.paneling, x.builtin, x.bar]);
-  return size(a) === size(makeArea(a.kind));
+  return mainSizes(a).every((s) => s.ours);
+}
+
+/** The room after a change, still knowing which sizes the person gave. `typed`: the size they just typed, even when it equals ours. */
+export function keepGiven(before: Area, after: Area, typed?: string): Area {
+  let given = mainSizes(before)
+    .filter((s) => !s.ours)
+    .map((s) => s.key);
+  const shape = after.kitchen?.shape;
+  if (shape && before.kitchen && shape !== before.kitchen.shape) {
+    const from = wallsBefore(shape, before.kitchen.walls.length);
+    given = [...given.filter((k) => !k.startsWith("wall-")), ...from.flatMap((was, i) => (given.includes(`wall-${was}`) ? [`wall-${i}`] : []))];
+  }
+  // Another type of built-in with a height of its own: that height is ours again.
+  if (after.builtin && before.builtin && after.builtin.type !== before.builtin.type && after.builtin.height !== before.builtin.height) given = given.filter((k) => k !== "height");
+  if (typed) given = [...given.filter((k) => k !== typed), typed];
+  const keys = mainSizes(after).map((s) => s.key);
+  return { ...after, given: given.filter((k) => keys.includes(k)) } as Area & OwnSizes;
 }
 
 const BUILTIN_SIZE: Partial<Record<BuiltinSpec["type"], { height: number; depth: number }>> = {
