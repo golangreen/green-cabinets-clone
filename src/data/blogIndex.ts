@@ -65,9 +65,11 @@ import { medicineCabinetsRecessedBathroomStoragePrewarNycPost } from "@/data/blo
 import { customMudroomCabinetsBenchStorageBrooklynTownhousesPost } from "@/data/blogPosts/customMudroomCabinetsBenchStorageBrooklynTownhousesPost";
 import { coffeeBarDryBarCabinetMillworkNycPost } from "@/data/blogPosts/coffeeBarDryBarCabinetMillworkNycPost";
 import { customKitchenCabinetsRedHookGowanusBrooklynPost } from "@/data/blogPosts/customKitchenCabinetsRedHookGowanusBrooklynPost";
+import { sinkBaseCabinetsNycKitchensPost } from "@/data/blogPosts/sinkBaseCabinetsNycKitchensPost";
 
 /** Prepend newest SEO posts here without rewriting the large staticBlogPosts bundle. */
 const ALL_STATIC_POSTS: BlogArticle[] = [
+  sinkBaseCabinetsNycKitchensPost,
   customKitchenCabinetsRedHookGowanusBrooklynPost,
   coffeeBarDryBarCabinetMillworkNycPost,
   customMudroomCabinetsBenchStorageBrooklynTownhousesPost,
@@ -168,6 +170,7 @@ export const STATIC_BLOG_SLUGS = new Set(STATIC_BLOG_POSTS.map((p) => p.slug));
 
 /** Slugs pinned to the top of /blog, in order, regardless of published date. */
 export const PINNED_BLOG_SLUGS: string[] = [
+  sinkBaseCabinetsNycKitchensPost.slug,
   customKitchenCabinetsRedHookGowanusBrooklynPost.slug,
   coffeeBarDryBarCabinetMillworkNycPost.slug,
   customMudroomCabinetsBenchStorageBrooklynTownhousesPost.slug,
@@ -245,6 +248,7 @@ export function getStaticBlogPost(slug?: string): BlogArticle | null {
   // be in the index and sitemap yet show "Article not found".
   const listed = STATIC_BY_SLUG.get(slug);
   if (listed) return listed;
+  if (slug === sinkBaseCabinetsNycKitchensPost.slug) return sinkBaseCabinetsNycKitchensPost;
   if (slug === customKitchenCabinetsRedHookGowanusBrooklynPost.slug) return customKitchenCabinetsRedHookGowanusBrooklynPost;
   if (slug === coffeeBarDryBarCabinetMillworkNycPost.slug) return coffeeBarDryBarCabinetMillworkNycPost;
   if (slug === customMudroomCabinetsBenchStorageBrooklynTownhousesPost.slug) return customMudroomCabinetsBenchStorageBrooklynTownhousesPost;
