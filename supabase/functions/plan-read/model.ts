@@ -24,6 +24,12 @@ export interface JsonCall {
    * option, 403, 404 unknown model) do not count.
    */
   maxCalls?: number;
+  /**
+   * What a 429 means. "stop" (default, the paid plan): we ask too much, nothing new starts.
+   * "next" (the free plan): every model has its own small share a day, so the next model is asked
+   * at once. Google did no work, so it is not one of maxCalls.
+   */
+  onQuota?: "stop" | "next";
 }
 
 export interface Usage {
@@ -159,7 +165,8 @@ const FREE = new Set([400, 403, 404]);
 
 /**
  * One model. Retries only when it is the last model to try and the budget allows (a failed model
- * otherwise hands over to the next one). A 429 (quota or rate) stops everything at once.
+ * otherwise hands over to the next one). A 429 (quota or rate) stops everything at once, or with
+ * onQuota "next" only this model.
  */
 async function runModel(call: JsonCall, model: string, last: () => boolean, started: number, deadline: number, stop: AbortSignal, budget: Budget): Promise<JsonResult | Failure> {
   const attempt: Attempt = { model, media: true, thinking: true };
@@ -210,6 +217,10 @@ async function runModel(call: JsonCall, model: string, last: () => boolean, star
       continue;
     }
     console.warn(`plan-read: ${model} answered ${r.status}`);
+    if (r.status === 429 && call.onQuota === "next") {
+      budget.left++;
+      break;
+    }
     if (r.status === 429) {
       // Quota or rate limit: more calls (here or on another model) would only spend more of it.
       budget.quota = true;
@@ -240,7 +251,7 @@ export function failureError(fails: Failure[], quota: boolean): FriendlyError {
  * Asks the models in order until one returns valid JSON, within a small call budget
  * (maxCalls, default 2). With hedgeAfterMs, a slow model gets company: the next model starts
  * alongside and the first good answer wins (the other call is cancelled). After a 429 nothing
- * new starts. Throws FriendlyError (code "busy" for quota) when no model answers.
+ * new starts, unless onQuota is "next". Throws FriendlyError (code "busy" for quota) when no model answers.
  */
 export function generateJson(call: JsonCall): Promise<JsonResult> {
   const started = Date.now();
