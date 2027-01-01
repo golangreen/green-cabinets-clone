@@ -124,7 +124,7 @@ ${data.message ? `\nAdditional Notes: ${data.message}` : ''}
         <DialogHeader>
           <DialogTitle className="text-2xl font-display">Get Your Free Quote</DialogTitle>
           <DialogDescription>
-            Tell us about your project and we'll provide a detailed estimate
+            Tell us about your project and we'll provide a detailed estimate. We reply within 1 business day.
           </DialogDescription>
         </DialogHeader>
 
@@ -364,8 +364,11 @@ ${data.message ? `\nAdditional Notes: ${data.message}` : ''}
                 <div />
               )}
 
+              {/* The keys keep Next and Get My Quote two separate buttons. Without them React turns the
+                  Next button being pressed into the send button, and that same click sends the form. */}
               {step < totalSteps ? (
                 <Button
+                  key="next"
                   type="button"
                   onClick={nextStep}
                   disabled={
@@ -378,7 +381,7 @@ ${data.message ? `\nAdditional Notes: ${data.message}` : ''}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               ) : (
-                <Button type="submit" disabled={isSubmitting}>
+                <Button key="send" type="submit" disabled={isSubmitting}>
                   {isSubmitting ? (
                     "Submitting..."
                   ) : (
