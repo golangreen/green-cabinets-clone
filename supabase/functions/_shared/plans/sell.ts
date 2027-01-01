@@ -7,6 +7,7 @@
 // here knows hours, labor rates, overhead or profit.
 
 import type { Area, AreaLayout, CustomerPrice, KitchenSpec, Line, LineKey, Materials, PriceGroupId, ProjectSpec } from "./types.ts";
+import { handover, type Handover } from "./area.ts";
 import { areaCount, areaLines, cabinetFeet, deliveryTrips, takeoffDetail } from "./takeoff.ts";
 import { resolveMaterials } from "./catalog.ts";
 import { layoutArea } from "./layout.ts";
@@ -177,12 +178,13 @@ function smallerLayout(area: Area, k: KitchenSpec): AreaLayout | null {
 }
 
 /** What holds a kitchen at the level of the same kitchen a little smaller, cents (usually 0). `restFeet`: cabinets in the other rooms. */
-function heldCents(spec: Pick<ProjectSpec, "materials">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
+function heldCents(spec: Pick<ProjectSpec, "materials" | "install" | "pickup">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
   const k = area.kitchen;
   // a kitchen that follows a plan, or a cabinet list read from one, is priced as it is
   if (area.kind !== "kitchen" || !k || k.drawn || k.cabinets?.some((c) => c && c.width > 0)) return { cents: 0, install: 0 };
   const m = resolveMaterials(spec, area);
-  const at = (l: Level) => l.cents + lineSellCents({ key: "delivery-ea", tier: "", door: m.door, qty: deliveryTrips(restFeet + l.feet) }, table);
+  const van = handover(spec) !== "pickup";
+  const at = (l: Level) => l.cents + (!van ? 0 : lineSellCents({ key: "delivery-ea", tier: "", door: m.door, qty: deliveryTrips(restFeet + l.feet) }, table));
   const levels: Level[] = [];
   for (const s of smallerKitchens(k)) {
     const layout = smallerLayout(area, s);
@@ -197,10 +199,11 @@ function heldCents(spec: Pick<ProjectSpec, "materials">, area: Area, own: Level,
 /** The pieces of a customer price in whole cents (shared with the server's cost report). */
 export function priceCents(spec: ProjectSpec, table: SellTable) {
   // one takeoff with installation, so the price can say what installation adds either way
-  const detail = takeoffDetail({ ...spec, install: true });
-  const included = spec.install !== false;
+  const detail = takeoffDetail({ ...spec, install: true, pickup: false });
+  const how = handover(spec);
+  const included = how === "install";
   const layouts = detail.layouts;
-  const lines = included ? detail.lines : detail.lines.filter((l) => l.key !== "install-lf");
+  const lines = included ? detail.lines : detail.lines.filter((l) => l.key !== "install-lf" && !(how === "pickup" && l.key === "delivery-ea"));
   const areas = (spec.areas || []).filter(Boolean);
   const areaCents = areas.map(() => 0);
   const index = new Map(areas.map((a, i) => [a.id, i]));
@@ -433,9 +436,11 @@ export type PayerRole = "homeowner" | "designer" | "contractor";
 
 /**
  * When the customer pays. `pct` is a whole percent; amounts are whole dollars
- * and the last row takes the rounding.
+ * and the last row takes the rounding. `how` they get it; true and false mean installed and delivered.
  */
-export function paymentSchedule(role: PayerRole, total: number, install = true): Array<{ label: string; pct: number; amount: number; when: string }> {
+export function paymentSchedule(role: PayerRole, total: number, how: Handover | boolean = "install"): Array<{ label: string; pct: number; amount: number; when: string }> {
+  const install = how === true || how === "install";
+  const pickup = how === "pickup";
   const rows =
     role === "contractor"
       ? [
@@ -443,13 +448,15 @@ export function paymentSchedule(role: PayerRole, total: number, install = true):
           { label: "Progress", pct: 30, when: "When your cabinets are halfway built, net 30" },
           install
             ? { label: "Delivery and install", pct: 30, when: "At delivery and install, net 30" }
-            : { label: "Delivery", pct: 30, when: "At delivery, net 30" },
+            : pickup
+              ? { label: "Pick up", pct: 30, when: "When you pick them up, net 30" }
+              : { label: "Delivery", pct: 30, when: "At delivery, net 30" },
           { label: "Retainage", pct: 5, when: "When the job is complete, net 30" },
         ]
       : [
           { label: "Deposit", pct: 50, when: "To start" },
-          { label: "Delivery", pct: 40, when: "When your cabinets are delivered" },
-          { label: "Final", pct: 10, when: install ? "When the install is done" : "When every piece is delivered and checked" },
+          pickup ? { label: "Ready", pct: 40, when: "When your cabinets are ready" } : { label: "Delivery", pct: 40, when: "When your cabinets are delivered" },
+          { label: "Final", pct: 10, when: install ? "When the install is done" : pickup ? "When you pick them up and check every piece" : "When every piece is delivered and checked" },
         ];
   const whole = Math.round(Math.max(0, total || 0));
   let used = 0;

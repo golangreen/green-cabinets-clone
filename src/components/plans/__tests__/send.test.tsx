@@ -116,7 +116,7 @@ describe("where the cabinets go", () => {
     pick(/Somewhere else/);
     pick(/In New York City/);
     expect(S().spec.install).toBe(true);
-    S().setInstall(false);
+    S().setHandover("deliver");
     S().setPlace("away");
     S().setPlace("city");
     expect(S().spec.install).toBe(false);
@@ -124,7 +124,7 @@ describe("where the cabinets go", () => {
 
   it("'We install it' in Materials means the city", () => {
     S().setPlace("away");
-    S().setInstall(true);
+    S().setHandover("install");
     expect(S().contact.place).toBe("city");
   });
 

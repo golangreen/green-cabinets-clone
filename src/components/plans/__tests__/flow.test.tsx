@@ -292,21 +292,18 @@ describe("AI reading switched off", () => {
 
 describe("installation choice", () => {
   it("is part of the customer's spec, yes until they pick delivery only", async () => {
-    const { InstallPicker } = await import("../MaterialPickers");
+    const { HandoverPicker } = await import("../MaterialPickers");
     const { fireEvent } = await import("@testing-library/react");
-    const changes: boolean[] = [];
-    render(<InstallPicker value={true} onChange={(v) => changes.push(v)} adds={1234} />);
+    const changes: string[] = [];
+    render(<HandoverPicker value="install" onChange={(v) => changes.push(v)} change={() => "Saves about $1,200"} />);
     const yes = screen.getByRole("radio", { name: /We install it/ });
     expect(yes).toHaveAttribute("aria-checked", "true");
-    expect(yes).toHaveTextContent("Adds about $1,200");
+    expect(screen.getByRole("radio", { name: /Delivery only/ })).toHaveTextContent("Saves about $1,200");
     fireEvent.click(screen.getByRole("radio", { name: /Delivery only/ }));
-    expect(changes).toEqual([false]);
-    // A small job at the smallest price: installing changes nothing, so no "$0".
-    render(<InstallPicker value={true} onChange={() => {}} adds={12} />);
-    expect(document.body).not.toHaveTextContent("$0");
+    expect(changes).toEqual(["deliver"]);
 
     expect(S().spec.install).toBeUndefined();
-    act(() => S().setInstall(false));
+    act(() => S().setHandover("deliver"));
     expect(S().spec.install).toBe(false);
   });
 });

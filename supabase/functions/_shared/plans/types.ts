@@ -230,6 +230,8 @@ export interface ProjectSpec {
    * (stone tops are still installed by the stone shop).
    */
   install?: boolean;
+  /** They pick the cabinets up from us: no delivery in the price. Only counts with `install: false` (see handover in area.ts). */
+  pickup?: boolean;
   /** Items the owner adds at review (sell price, optional cost). Never set by customers. */
   extras?: Array<{ id: string; label: string; price: number; cost?: number }>;
 }

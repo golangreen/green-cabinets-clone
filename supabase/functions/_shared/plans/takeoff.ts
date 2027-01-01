@@ -5,6 +5,7 @@
 // one line per area: the feet of wall its cabinets cover. The same lines feed the customer's price (via
 // the sell table) and the owner's cost report (via rates.ts on the server).
 
+import { handover } from "./area.ts";
 import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials, Piece, ProjectSpec, Run } from "./types.ts";
 import { BASE_DEPTH, builtinHeight, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
 import { hasCounter, resolveMaterials, tierOf } from "./catalog.ts";
@@ -639,8 +640,10 @@ export function takeoffDetail(spec: ProjectSpec): { lines: Line[]; layouts: Area
   if (areas.length) {
     const m = resolveMaterials(spec, { kind: "kitchen" });
     const c: Ctx = { area: { id: "project", kind: "kitchen", name: "Project" }, m, tier: tierOf(m.finish), door: m.door, lines, count: 1, install: false };
-    const trips = deliveryTrips(cabinetFeet(lines));
-    push(c, "delivery-ea", trips, trips < 1 ? "Delivery, small load" : `Delivery, ${trips} ${trips === 1 ? "trip" : "trips"}`);
+    if (handover(spec) !== "pickup") {
+      const trips = deliveryTrips(cabinetFeet(lines));
+      push(c, "delivery-ea", trips, trips < 1 ? "Delivery, small load" : `Delivery, ${trips} ${trips === 1 ? "trip" : "trips"}`);
+    }
     const hours = designHours(areas);
     push(c, "design-hr", hours, `Measuring, design and drawings, ${hours} hours`);
   }

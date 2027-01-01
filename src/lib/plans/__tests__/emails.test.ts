@@ -7,7 +7,7 @@ import type { ProjectSpec } from "@plans/types.ts";
 import { needsDeliveryCheck } from "@plans/area.ts";
 import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import { makeArea } from "../areas";
-import { ownerEmail, receiptEmail } from "../../../../supabase/functions/_shared/plans-server/emails.ts";
+import { finalEmail, ownerEmail, receiptEmail } from "../../../../supabase/functions/_shared/plans-server/emails.ts";
 
 beforeAll(() => {
   (globalThis as unknown as { Deno: unknown }).Deno = { env: { get: () => undefined } };
@@ -58,5 +58,27 @@ describe("the stone on the wall", () => {
     expect(receipt(spec())).toContain("4 inch stone backsplash");
     expect(receipt(spec({ materials: { ...DEFAULT_MATERIALS, splash: "full" } }))).toContain("stone up to the wall cabinets");
     expect(receipt(spec({ materials: { ...DEFAULT_MATERIALS, counter: "own" } }))).not.toMatch(/backsplash|stone up/);
+  });
+});
+
+describe("a job they pick up", () => {
+  const s = spec({ install: false, pickup: true });
+  it("the customer is told where and that nothing is delivered or installed", () => {
+    const html = receipt(s);
+    expect(html).toContain("It includes design and building. Delivery and installation are not included.");
+    expect(html).toContain("You pick it up in Brooklyn, by appointment.");
+    expect(html).not.toContain("building and delivery");
+  });
+  it("the owner sees it first, also for a ZIP far away", () => {
+    const html = ownerEmail({ quoteId: "12345678-1", role: "homeowner", customer: { name: "R", email: "r@x.co", zip: "90210" }, spec: s, report: costReport(s, RATES), flags: [], files: [], reviewUrl: "https://x", test: false }).html;
+    expect(html).toContain("They pick it up.");
+    expect(html).not.toContain("Outside New York City");
+    expect(html).toContain("Left out: they pick it up");
+  });
+  it("the final price says what it covers", () => {
+    const html = (how: "install" | "deliver" | "pickup") => finalEmail({ firstName: "Rosa", price: 9000, rows: [], pageUrl: "https://x", how }).html;
+    expect(html("install")).toContain("Design, building, delivery and installation");
+    expect(html("deliver")).toContain("Design, building and delivery<");
+    expect(html("pickup")).toContain("Design and building<");
   });
 });
