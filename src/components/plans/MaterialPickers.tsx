@@ -168,7 +168,7 @@ export function DoorPicker({ value, onChange, change }: { value: DoorStyle; onCh
         value={value}
         onChange={onChange}
         layout="tile"
-        className="grid-cols-3"
+        className="plan-fit [--fit:max(4.6rem,25%)]"
         cardClassName="!items-center text-center !px-2 !pb-4 !pt-5"
         options={DOOR_STYLES.map((d) => {
           const more = d.id === value ? undefined : change?.(d.id);

@@ -304,7 +304,7 @@ export function RoundButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "plan-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-ivory transition-colors hover:border-white/50 disabled:opacity-30",
+        "plan-press inline-flex h-[min(2.75rem,52px)] w-[min(2.75rem,52px)] shrink-0 items-center justify-center rounded-full border border-white/20 text-ivory transition-colors hover:border-white/50 disabled:opacity-30",
         className,
       )}
     >
@@ -500,7 +500,7 @@ export function LengthField({
             if (e.key === "Enter") e.currentTarget.blur();
           }}
           placeholder={unit === "ft" ? "12 ft 6 in" : "36 in"}
-          className={cn(FIELD, "min-w-0 flex-1 text-center text-[1.05rem]", fieldEdge(red))}
+          className={cn(FIELD, "min-w-0 flex-1 !px-1 text-center text-[1.05rem]", fieldEdge(red))}
         />
         <RoundButton label={`Longer: ${label}`} onClick={() => bump(1)} disabled={(parsed ?? value ?? 0) >= max}>
           <Plus className="h-5 w-5" aria-hidden="true" />
