@@ -6,8 +6,11 @@
 // scores the result against hand-read ground truth in ~/Downloads/plan-eval-truth/*.json
 // (private: real client projects; override with PLAN_EVAL_TRUTH).
 //
-// Each set costs model calls (a read is at most 2, a triage batch of 20 pages at most 2).
-// On the free tier the daily quota is small: run one set at a time (--sets).
+// Each set costs model calls: 1 for a read or a triage batch, 2 when the first answer fails.
+// On Google's free plan (read_mode "free") there are about 20 a day for each model, for everyone
+// together, customers too: run one set at a time (--sets). Google may read what is sent there, so
+// never send a client's plan in that mode. Use our own made-up plans instead, which hold their
+// own truth: PLAN_EVAL_TRUTH=scripts/plans/samples --plans <dir with them drawn by draw_plan.py>.
 //
 // usage:
 //   node scripts/plans/eval-read.mjs --plans <dir with the pdfs> --out <scratch dir> \
@@ -16,7 +19,8 @@
 //     [--media high|medium|low] [--thinking high|low] [--no-text] [--label name] [--rescore <result.json>]
 //
 // Never commit plan images or results: --out must be outside the repo.
-// Scores: areas found vs truth, kitchen total cabinet run error (peninsula included), vanity width
+// Scores: what stands where on every wall (arrangement.mjs; for truths with an `expect`: order,
+// kinds and widths, lists read the wrong way round), areas found vs truth, kitchen total cabinet run error (peninsula included), vanity width
 // error (exact = within 1/2 in), vanity mount, closet length error, cabinet code recall, and
 // whether the read was partial (pages skipped or failed).
 
@@ -24,6 +28,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { scoreArrangement } from "./arrangement.mjs";
 // Ground truth describes real client projects, so it lives outside the (public) repo.
 const TRUTH = process.env.PLAN_EVAL_TRUTH || path.join(os.homedir(), "Downloads", "plan-eval-truth");
 import { fileURLToPath } from "node:url";
@@ -125,6 +130,9 @@ export function score(truth, read) {
         row.walls = k.walls;
         row.island = k.island ? k.island.length : null;
         if (k.peninsula) row.peninsula = k.peninsula.length;
+        // a file about one kitchen has its `expect` at the top
+        const expect = t.expect || (truth.areas.filter((x) => x.kind === "kitchen").length === 1 && truth.expect);
+        if (expect) row.arrangement = scoreArrangement(expect, k);
         row.shapeOk = !t.shape || shapesOf(k).some((x) => t.shape.includes(x));
         if (t.peninsula !== undefined) row.peninsulaOk = !!t.peninsula === !!k.peninsula;
         if (t.uppers !== undefined) row.uppersOk = t.uppers === k.uppers;
@@ -168,6 +176,7 @@ export function score(truth, read) {
     ...(read.failedPages?.length ? { failedPages: read.failedPages, failedCode: read.failedCode } : {}),
     found: `${req.filter((r) => r.found).length}/${req.length}`,
     sizedOk: `${req.filter((r) => r.found && (r.kind === "vanity" ? r.exact : r.err / 100 <= tol(r))).length}/${req.length}`,
+    ...(kit.some((r) => r.arrangement) ? { arranged: `${kit.filter((r) => r.arrangement?.right).length}/${kit.filter((r) => r.arrangement).length}` } : {}),
     kitchenRunErr: kit.length ? kit.map((r) => `${r.err}%`).join(", ") : "-",
     vanityExact: van.length ? `${van.filter((r) => r.exact).length}/${van.length}` : "-",
     vanityMount: mounts.length ? `${mounts.filter((r) => r.mountOk).length}/${mounts.length}` : "-",
@@ -178,8 +187,8 @@ export function score(truth, read) {
 
 // ---------------------------------------------------------------- running
 
-function renderPages(pdf, dir, longSide, pages) {
-  const outp = execFileSync(opt.python, ["-I", path.join(here, "render_pages.py"), pdf, dir, String(longSide), pages ? pages.join(",") : ""], {
+function renderPages(pdf, dir, longSide, pages, box) {
+  const outp = execFileSync(opt.python, ["-I", path.join(here, "render_pages.py"), pdf, dir, String(longSide), pages ? pages.join(",") : "", ...(box ? [box.join(",")] : [])], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -195,6 +204,11 @@ function pageCount(pdf, dir) {
 /** PlanPageImage objects backed by pymupdf renders (same contract as src/lib/plans/pdf.ts). */
 function planPages(pdf, dir, useText) {
   const n = pageCount(pdf, dir);
+  const sheets = renderPages(pdf, dir, 400);
+  const draw = (i, longSide, box) => {
+    const [meta] = renderPages(pdf, dir, longSide, [i], box);
+    return { blob: null, base64: readFileSync(meta.file).toString("base64"), width: meta.width, height: meta.height };
+  };
   const texts = JSON.parse(readFileSync(path.join(dir, "text.json"), "utf8"));
   return Array.from({ length: n }, (_, i) => ({
     index: i,
@@ -202,11 +216,9 @@ function planPages(pdf, dir, useText) {
     pageNo: i + 1,
     width: 0,
     height: 0,
-    async getImage(longSide) {
-      const [meta] = renderPages(pdf, dir, longSide, [i]);
-      const buf = readFileSync(meta.file);
-      return { blob: null, base64: buf.toString("base64"), width: meta.width, height: meta.height };
-    },
+    getImage: async (longSide) => draw(i, longSide),
+    // close-ups of big sheets only, as in the browser
+    ...(sheets[i].long > 1440 ? { getPart: async (box, longSide) => draw(i, longSide, box) } : {}),
     ...(useText ? { getText: async () => texts[i] || "" } : {}),
   }));
 }
