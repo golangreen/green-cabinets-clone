@@ -2,7 +2,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { finishOf, tileOf } from "@/lib/vanity/catalog";
+import { finishOf, photoOf, stoneOf, stonePhoto, tileOf } from "@/lib/vanity/catalog";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
 import { toQuery } from "@/lib/vanity/link";
 import { TWO_PAGES } from "@/lib/twoPages";
@@ -58,7 +58,12 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
       setBroken(true);
       return;
     }
-    const start = () =>
+    const start = () => {
+      // the wood and the stone travel next to the 3D code, not after it
+      const f = finishOf(wanted.current.finish);
+      const s = stoneOf(wanted.current.counter);
+      const small = window.matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+      for (const url of [f && photoOf(f), s && stonePhoto(s, !small)]) if (url) new Image().src = url;
       import("@/lib/vanity/scene")
         .then(({ createVanityScene }) => {
           if (gone || !box.current) return;
@@ -67,6 +72,7 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
           show();
         })
         .catch(() => setBroken(true));
+    };
     // the page's own words, tiles and price come first
     const t = window.setTimeout(start, 60);
     return () => {
