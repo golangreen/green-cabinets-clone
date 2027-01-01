@@ -2,7 +2,7 @@
 import type { Area, CostLine, CustomerPrice, LineKey, ProjectSpec } from "@plans/types.ts";
 import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, resolveMaterials } from "@plans/catalog.ts";
 import { roundPrice } from "@plans/sell.ts";
-import { lookupFinish } from "@/lib/plans/finishLookup";
+import { firstLookUrl, lookupFinish } from "@/lib/plans/finishLookup";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 export const money = (v: number): string => usd.format(Math.round(Number.isFinite(v) ? v : 0));
@@ -132,6 +132,8 @@ export interface MaterialRow {
   label: string;
   name: string;
   detail?: string;
+  /** Our own small photo, shown first; `image` is the supplier's. */
+  look?: string;
   image?: string;
   hex?: string;
   /** Door style rows draw a little door instead of a photo. */
@@ -150,6 +152,7 @@ export function materialRows(spec: ProjectSpec, area: Area): MaterialRow[] {
     label: "Finish",
     name: f?.name || "Custom finish",
     detail: f ? [f.brand === "Paint" ? "Painted" : f.brand, f.brand === "Paint" ? "" : f.tierWords].filter(Boolean).join(", ") : undefined,
+    look: firstLookUrl(f),
     image: f?.thumb || f?.image,
     hex: f?.hex,
   });
@@ -157,7 +160,7 @@ export function materialRows(spec: ProjectSpec, area: Area): MaterialRow[] {
     if (m.counter === "own") rows.push({ role: "counter", label: "Countertop", name: "Your own countertop", detail: "You supply it, we fit the cabinets to it" });
     else {
       const c = lookupFinish(m.counter);
-      rows.push({ role: "counter", label: "Countertop", name: c ? stoneName(c.name) : "Stone countertop", detail: "Raphael Stone", image: c?.thumb || c?.image, hex: c?.hex });
+      rows.push({ role: "counter", label: "Countertop", name: c ? stoneName(c.name) : "Stone countertop", detail: "Raphael Stone", look: firstLookUrl(c), image: c?.thumb || c?.image, hex: c?.hex });
     }
   }
   if (area.kind !== "paneling") {

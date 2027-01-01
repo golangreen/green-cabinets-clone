@@ -210,7 +210,7 @@ describe("customer words", () => {
       { id: "triangle", ok: false, text: "Sink, range and fridge are a comfortable walk apart" },
     ]);
     expect(good).toEqual(["Counter space on both sides of the sink"]);
-    expect(fixes[0]).toBe("The fridge has little counter beside it. We will suggest a fix.");
+    expect(fixes[0]).toBe("There is little counter beside the fridge.");
     expect([...good, ...fixes].join(" ")).not.toMatch(/NKBA|\d\.\d|of \d/);
   });
   it("countertop kinds never repeat the name", () => {

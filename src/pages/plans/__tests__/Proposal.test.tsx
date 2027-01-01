@@ -73,7 +73,7 @@ describe("Proposal page", () => {
     expect(text).not.toMatch(/\d+\.\d+\s*(ft|,)/);
     expect(text).not.toMatch(/—/);
     const notIncluded = screen.getByRole("heading", { name: "Not included" }).parentElement!;
-    for (const t of ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"]) expect(within(notIncluded).getByText(t)).toBeInTheDocument();
+    for (const t of ["Appliances", "Sinks and faucets", "Plumbing and gas hookups", "Electrical", "Permits", "Removing old cabinets"]) expect(within(notIncluded).getByText(t)).toBeInTheDocument();
     // Positive layout notes only
     expect(screen.getByRole("heading", { name: "Planned with care" })).toBeInTheDocument();
   });

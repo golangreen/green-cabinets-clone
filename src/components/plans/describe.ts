@@ -111,17 +111,38 @@ export const PLANS_CARD_WORDS_AI = "Add them and we find every cabinet, vanity, 
 
 /** What the price covers, the same words as the proposal. */
 export const INCLUDED = ["Design and drawings", "Building your cabinets", "Delivery", "Installation"];
-export const NOT_INCLUDED = ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"];
+/** What it does not, in the order people ask. `for`: only when the job has such a room. */
+const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
+  { text: "Appliances", for: ["kitchen", "bar"] },
+  { text: "Sinks and faucets", for: ["kitchen", "vanity", "bar"] },
+  { text: "Plumbing and gas hookups", for: ["kitchen", "vanity", "bar"] },
+  { text: "Electrical" },
+  { text: "Trim up to the ceiling", for: ["kitchen"] },
+  { text: "Removing old cabinets" },
+  { text: "Permits" },
+  { text: "Sales tax, if any" },
+];
 
 /**
  * The same lists for this job: delivery only moves installation to "not included", and a
  * countertop is listed where it belongs. Leave `counter` out for rooms that never have one.
+ * `kinds` are the rooms of the job (a closet says nothing about sinks); left out, all lines show.
  */
-export function includedFor(install: boolean, counter?: "picked" | "none"): { included: string[]; notIncluded: string[] } {
+export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[]): { included: string[]; notIncluded: string[] } {
   const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
-  const notIncluded = counter === "none" ? ["Countertop", ...NOT_INCLUDED] : NOT_INCLUDED;
+  const rest = NOT_IN_PRICE.filter((t) => !kinds || !t.for || t.for.some((k) => kinds.includes(k))).map((t) => t.text);
+  const notIncluded = counter === "none" ? ["Countertop", ...rest] : rest;
   if (install) return { included, notIncluded };
   return { included: included.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...notIncluded] };
+}
+
+/**
+ * Natural and mineral slabs: each one has its own price, and the estimate uses one stone price.
+ * Empty for quartz and printed stone.
+ */
+export function stoneNote(counter: string | undefined): string {
+  const c = counter && counter !== "none" && counter !== "own" ? lookupFinish(counter) : undefined;
+  return c && /natural|mineral/i.test(c.category || "") ? "Every slab of this stone is different, so its price can be higher. We confirm it in your final price." : "";
 }
 
 /** The total in plain groups. */
@@ -132,6 +153,13 @@ export const GROUP_WORDS: Record<PriceGroupId, string> = {
   install: "Installation",
   delivery: "Design and delivery",
 };
+
+/** One group's name on the estimate; `hardware` is what the rooms of the job use. */
+export function groupWords(id: PriceGroupId, hardware: HardwareStyle[]): string {
+  const push = hardware.includes("push");
+  if (id !== "handles" || !push) return GROUP_WORDS[id];
+  return hardware.every((h) => h === "push") ? "Push to open hardware" : "Handles and push to open";
+}
 
 /** Our homepage ranges are for cabinets alone; this tool prices the whole job. */
 export const CABINETS_ONLY_WORDS = "The ranges on our Pricing page are for cabinets only.";
@@ -222,32 +250,31 @@ const CHECKS_OF: Partial<Record<LeftOut, string[]>> = {
   tall: ["tall"],
 };
 
+const LANDINGS: Record<string, string> = { "sink-landing": "the sink", "range-landing": "the stove", "fridge-landing": "the fridge" };
+
 /**
- * The kitchen planning checks in customer words: good news as a short list,
- * anything to improve as a calm sentence with what we do about it. No scores,
- * no guideline names, no decimals.
+ * The kitchen planning checks in customer words: good news as a short list, what could be better
+ * as a few calm lines, and one promise to help with them (`closing`, empty when there is nothing
+ * to help with). No scores, no guideline names, no decimals.
  */
-export function customerChecks(checks: Array<{ id: string; ok: boolean; text: string }>, leftOut: LeftOut[] = []): { good: string[]; fixes: string[] } {
+export function customerChecks(checks: Array<{ id: string; ok: boolean; text: string }>, leftOut: LeftOut[] = []): { good: string[]; fixes: string[]; closing: string } {
   const FIX: Record<string, string> = {
-    sink: "The cabinets look short for a sink. We will suggest a fix.",
-    "sink-landing": "The sink has little counter on one side. We will suggest a fix.",
-    dw: "The dishwasher is not right next to the sink. We will suggest a fix.",
-    range: "The stove needs more counter around it. We will suggest a fix.",
-    "range-landing": "The stove has little counter on one side. We will suggest a fix.",
-    fridge: "The fridge needs a spot at the end of the cabinets. We will suggest a fix.",
-    "fridge-landing": "The fridge has little counter beside it. We will suggest a fix.",
-    triangle: "The walk between the sink, stove and fridge could be easier. We will suggest a fix.",
-    counter: "This kitchen has a little less counter than most. We will look at it with you.",
-    "sink-size": "The sink cabinet is on the small side. We will suggest a fix.",
-    tall: "Not every tall pantry cabinet fits next to the appliances. We will suggest a fix.",
-    island: "The walkway around the island is tight. We will suggest a fix.",
-    peninsula: "The peninsula does not fit on that wall, so we left it out for now. We will look at it with you.",
-    seating: "The island seats need a little more knee room. We will suggest a fix.",
-    "seating-peninsula": "The peninsula seats need a little more knee room. We will suggest a fix.",
-    aisle: "The walkway between the counters is tight. We will suggest a fix.",
+    sink: "The cabinets look short for a sink.",
+    dw: "The dishwasher is not right next to the sink.",
+    range: "The stove needs more counter around it.",
+    fridge: "The fridge needs a spot at the end of the cabinets.",
+    triangle: "The walk between the sink, stove and fridge could be easier.",
+    counter: "This kitchen has a little less counter than most.",
+    "sink-size": "The sink cabinet is on the small side.",
+    tall: "Not every tall pantry cabinet fits next to the appliances.",
+    island: "The walkway around the island is tight.",
+    peninsula: "The peninsula does not fit on that wall, so we left it out for now.",
+    seating: "The island seats need a little more knee room.",
+    "seating-peninsula": "The peninsula seats need a little more knee room.",
+    aisle: "The walkway between the counters is tight.",
     depth: DEPTH_WORDS,
-    window: "The sink does not line up with the window. We will suggest a fix.",
-    "vanity-sinks": "Two sinks need a wider vanity, so we drew one. We will look at it with you.",
+    window: "The sink does not line up with the window.",
+    "vanity-sinks": "Two sinks need a wider vanity, so we drew one.",
     fit: SIZES_WORDS,
     compact: "This is a small kitchen, so we used a narrower dishwasher and stove to fit everything.",
   };
@@ -255,13 +282,23 @@ export function customerChecks(checks: Array<{ id: string; ok: boolean; text: st
   const fixes: string[] = [];
   const tight = tightWords(leftOut);
   if (tight) fixes.push(tight);
-  for (const c of checks) {
-    // Something is missing: no "room for everything", and no second line about the missing piece.
-    if (tight && (c.ok ? /^room for everything/i.test(c.text) : leftOut.some((l) => CHECKS_OF[l]?.includes(c.id)))) continue;
+  // Something is missing: no "room for everything", and no second line about the missing piece.
+  const shown = tight ? checks.filter((c) => !(c.ok ? /^room for everything/i.test(c.text) : leftOut.some((l) => CHECKS_OF[l]?.includes(c.id)))) : checks;
+  const short = shown.filter((c) => !c.ok && LANDINGS[c.id]).map((c) => LANDINGS[c.id]);
+  let helped = 0;
+  for (const c of shown) {
     if (c.ok) good.push(c.text.replace(/(\d+(?:\.\d+)?) ft/g, (_m, v: string) => `${Math.round(Number(v))} ft`));
-    else fixes.push(FIX[c.id] || "Something here could work better. We will suggest a fix.");
+    else if (LANDINGS[c.id]) {
+      if (LANDINGS[c.id] === short[0]) fixes.push(`There is little counter beside ${list(short)}.`);
+      helped++;
+    } else if (c.id === "counter" && short.length > 1) continue; // the line about the counter beside them says it
+    else {
+      fixes.push(FIX[c.id] || "Something here could work better.");
+      if (c.id !== "depth" && c.id !== "fit") helped++;
+    }
   }
-  return { good, fixes };
+  const lines = fixes.length - (tight ? 1 : 0);
+  return { good, fixes, closing: !helped ? "" : lines > 1 ? "We will suggest a fix for these with your price." : "We will suggest a fix with your price." };
 }
 
 function sentence(t: string): string {

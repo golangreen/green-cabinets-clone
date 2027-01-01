@@ -8,7 +8,7 @@ import { counterOptions, finishGroups, firstLookUrl, lookupFinish, type FinishIn
 import { FINISH_LOOKS, FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishLook, finishTabs, type FinishLook, type FinishTab } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
 import { roundPrice } from "@plans/sell.ts";
-import { CLOSE_WORDS, formatMoney, stoneWords } from "./describe";
+import { CLOSE_WORDS, formatMoney, stoneNote, stoneWords } from "./describe";
 import { ChoiceGroup, ResponsiveSheet, SectionTitle } from "./ui";
 
 /** Three across on a phone, up to five where there is room. */
@@ -322,12 +322,16 @@ export function CounterPicker({ value, onChange, note, change }: { value: string
     return list;
   }, [value]);
   const all = useMemo(() => counterOptions(), []);
+  const aside = stoneNote(value);
   return (
     <section aria-labelledby={id}>
       <SectionTitle id={id} hint={note || "Quartz and natural stone from Raphael Stone."}>
         Countertop
       </SectionTitle>
       <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
+      <p role="status" className={cn("font-display text-[0.9rem] leading-snug text-ivory/75 [text-wrap:pretty]", aside && "mt-3")}>
+        {aside}
+      </p>
       <div className="mt-4 grid grid-cols-2 gap-3">
         {(
           [

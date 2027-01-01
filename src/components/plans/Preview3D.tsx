@@ -88,15 +88,8 @@ export function Preview3D({ area, materials, className }: { area: Area; material
     scene.current?.setView(v);
   };
 
-  const buttons = (overlay: boolean) => (
-    <div
-      role="group"
-      aria-label="View"
-      className={cn(
-        "flex gap-0.5 rounded-full p-1",
-        overlay ? "absolute right-3 top-3 hidden bg-ink/80 backdrop-blur sm:flex" : "mx-auto mt-2 w-fit shrink-0 bg-white/[0.06] sm:hidden",
-      )}
-    >
+  const buttons = (
+    <div role="group" aria-label="View" className="mx-auto mt-2 flex w-fit shrink-0 gap-0.5 rounded-full bg-white/[0.06] p-1">
       {VIEWS.map((v) => (
         <button
           key={v.id}
@@ -104,7 +97,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
           aria-pressed={view === v.id}
           onClick={() => pick(v.id)}
           className={cn(
-            "plan-press min-h-[44px] min-w-[64px] rounded-full px-4 font-display text-[0.88rem] transition-colors sm:min-h-[40px] sm:min-w-[56px] sm:px-3 sm:text-[0.85rem]",
+            "plan-press min-h-[44px] min-w-[64px] rounded-full px-4 font-display text-[0.88rem] transition-colors",
             view === v.id ? "bg-ivory text-ink" : "text-ivory/80 hover:text-ivory",
           )}
         >
@@ -115,7 +108,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
   );
 
   return (
-    // the size given by the caller covers the picture and (on phones) the buttons under it
+    // the size given by the caller covers the picture and the buttons under it
     <div className={cn("flex flex-col", className)}>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10 bg-[#E7E3DC]">
         <div ref={box} className="absolute inset-0" aria-hidden="true" />
@@ -135,11 +128,9 @@ export function Preview3D({ area, materials, className }: { area: Area; material
             <p className="max-w-xs font-display text-sm text-ivory/70">The 3D view could not start on this device. Your choices and price still work.</p>
           </div>
         )}
-        {/* larger screens: the view buttons sit on the picture's corner */}
-        {!failed && buttons(true)}
       </div>
-      {/* phones: below the picture, so they never cover the cabinets */}
-      {!failed && buttons(false)}
+      {/* below the picture, so they never cover the cabinets */}
+      {!failed && buttons}
     </div>
   );
 }

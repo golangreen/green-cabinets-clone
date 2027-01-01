@@ -1,10 +1,10 @@
 // Price my plans: one room of the customer's proposal.
 import { useMemo, useState, type CSSProperties } from "react";
-import { AlertCircle, Check } from "lucide-react";
+import { AlertCircle, Check, Lightbulb } from "lucide-react";
 import type { Area, ProjectSpec } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { AREA_WORDS, resolveMaterials } from "@plans/catalog.ts";
-import { CLOSE_WORDS, exactColors } from "./describe";
+import { CLOSE_WORDS, customerChecks, exactColors, leftOutOf } from "./describe";
 import { SHOT_POSITION, areaFacts, copiesMark, copiesOf, materialRows, pictureFor, type PictureShape, type RoomImages, type Shot } from "./ProposalFormat";
 import { MaterialsList } from "./ProposalMaterials";
 import { AreaDrawings } from "./ProposalDrawings";
@@ -30,25 +30,35 @@ function Picture({ shot, shape, alt, className }: { shot: { url: string; shapes?
   return <img src={pic.src} alt={alt} className={className} style={style} loading="lazy" decoding="async" onError={() => setOk(false)} />;
 }
 
-/**
- * Layout notes for the customer: only what the plan does well, in plain words. Open points
- * (with their numbers) go to the owner's review; we talk them through at the measure.
- */
-export function customerLayoutNotes(area: Area): string[] {
-  if (area.kind !== "kitchen") return [];
+export interface LayoutNotesData {
+  good: string[];
+  /** What is tight, in the same words as the design step; we talk it through at the measure. */
+  open: string[];
+  intro: string;
+}
+
+/** Kitchen notes for the customer: what the plan does well, and what is still tight. It only claims what is true. */
+export function layoutNotes(area: Area): LayoutNotesData {
+  const none = { good: [], open: [], intro: "" };
+  if (area.kind !== "kitchen") return none;
   try {
-    return layoutArea(area)
-      .checks.filter((c) => c.ok && !/\d\.\d/.test(c.text))
-      .map((c) => c.text);
+    const layout = layoutArea(area);
+    const { good, fixes } = customerChecks(layout.checks, leftOutOf(area, layout));
+    return {
+      good: good.filter((t) => !/\d\.\d/.test(t)),
+      open: fixes,
+      intro: fixes.length ? "What works well in this kitchen." : "Your kitchen follows the planning guidelines designers use.",
+    };
   } catch {
-    return [];
+    return none;
   }
 }
 
 export function ProposalRoom({ index, area, spec, priceLabel, price, images }: Props) {
   const facts = areaFacts(area);
   const rows = materialRows(spec, area);
-  const notes = useMemo(() => customerLayoutNotes(area), [area]);
+  const notes = useMemo(() => layoutNotes(area), [area]);
+  const hasNotes = notes.good.length + notes.open.length > 0;
   const hero = images.hero;
   const heroIsPhoto = hero?.kind === "photo";
   const exact = exactColors(resolveMaterials(spec, area), area.kind);
@@ -136,12 +146,12 @@ export function ProposalRoom({ index, area, spec, priceLabel, price, images }: P
               <span>{area.check} We confirm every size when we measure.</span>
             </p>
           )}
-          {!images.plan && notes.length > 0 && <LayoutNotes notes={notes} className="mt-8 print:mt-4" />}
+          {!images.plan && hasNotes && <LayoutNotes notes={notes} className="mt-8 print:mt-4" />}
         </div>
       </div>
 
       {images.plan && (
-        <div className={`mt-10 grid gap-10 print:mt-5 print:grid-cols-2 print:gap-6 ${notes.length ? "md:grid-cols-2" : ""}`}>
+        <div className={`mt-10 grid gap-10 print:mt-5 print:grid-cols-2 print:gap-6 ${hasNotes ? "md:grid-cols-2" : ""}`}>
           <figure className="pp-avoid">
             <h3 className="font-display text-[0.72rem] uppercase tracking-[0.2em] text-primary">On your plan</h3>
             <div className="mt-5 overflow-hidden rounded-xl border border-border bg-white print:mt-3 print:rounded-md">
@@ -149,7 +159,7 @@ export function ProposalRoom({ index, area, spec, priceLabel, price, images }: P
             </div>
             <figcaption className="mt-2 font-display text-[0.8rem] text-muted-foreground print:text-[7.5pt]">Your plan, with this room highlighted where we found it.</figcaption>
           </figure>
-          {notes.length > 0 && <LayoutNotes notes={notes} />}
+          {hasNotes && <LayoutNotes notes={notes} />}
         </div>
       )}
 
@@ -163,19 +173,37 @@ export function ProposalRoom({ index, area, spec, priceLabel, price, images }: P
   );
 }
 
-function LayoutNotes({ notes, className = "" }: { notes: string[]; className?: string }) {
+function LayoutNotes({ notes, className = "" }: { notes: LayoutNotesData; className?: string }) {
+  const list = "mt-4 grid gap-2 font-display text-[0.92rem] text-foreground/90 print:mt-2 print:grid-cols-2 print:gap-x-6 print:gap-y-1 print:text-[8.5pt]";
   return (
     <div className={`pp-avoid ${className}`}>
       <h3 className="font-display text-[0.72rem] uppercase tracking-[0.2em] text-primary">Planned with care</h3>
-      <p className="mt-2 font-display text-[0.85rem] text-muted-foreground print:text-[8pt]">Your kitchen follows the planning guidelines designers use.</p>
-      <ul className="mt-4 grid gap-2 font-display text-[0.92rem] text-foreground/90 print:mt-2 print:grid-cols-2 print:gap-x-6 print:gap-y-1 print:text-[8.5pt]">
-        {notes.map((t) => (
-          <li key={t} className="flex gap-2.5">
-            <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span>{t}</span>
-          </li>
-        ))}
-      </ul>
+      {notes.good.length > 0 && (
+        <>
+          <p className="mt-2 font-display text-[0.85rem] text-muted-foreground print:text-[8pt]">{notes.intro}</p>
+          <ul className={list}>
+            {notes.good.map((t) => (
+              <li key={t} className="flex gap-2.5">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {notes.open.length > 0 && (
+        <>
+          <p className="mt-5 font-display text-[0.85rem] text-muted-foreground print:mt-3 print:text-[8pt]">What we will work out with you when we measure.</p>
+          <ul className={list}>
+            {notes.open.map((t) => (
+              <li key={t} className="flex gap-2.5">
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

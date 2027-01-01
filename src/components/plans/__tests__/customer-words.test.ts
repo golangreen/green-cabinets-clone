@@ -4,7 +4,7 @@ import { layoutArea } from "@plans/layout.ts";
 import { isSampleArea, makeArea, withBuiltinType } from "@/lib/plans/areas";
 import { finishGroups, lookupFinish } from "@/lib/plans/finishLookup";
 import { FINISH_LOOKS, finishLook, finishesByLook } from "@/lib/plans/finishTabs";
-import { DEPTH_WORDS, HEIGHT_CHOICES, customerChecks, includedFor, leftOutOf, roomNotes, tightWords } from "../describe";
+import { DEPTH_WORDS, HEIGHT_CHOICES, customerChecks, groupWords, includedFor, leftOutOf, roomNotes, stoneNote, tightWords } from "../describe";
 
 describe("what is included", () => {
   it("names the countertop when one is picked, and says so when it is not", () => {
@@ -15,6 +15,45 @@ describe("what is included", () => {
     const plain = includedFor(true);
     expect([...plain.included, ...plain.notIncluded]).not.toContain("Countertop");
     expect(includedFor(false, "picked").notIncluded[0]).toBe("Installation");
+  });
+  it("answers what people ask on install day: old cabinets, gas, tax, the gap above the cabinets", () => {
+    const kitchen = includedFor(true, "picked", ["kitchen"]).notIncluded;
+    for (const t of ["Plumbing and gas hookups", "Removing old cabinets", "Trim up to the ceiling", "Sales tax, if any"]) expect(kitchen).toContain(t);
+  });
+  it("says nothing about sinks and stoves in a closet", () => {
+    const closet = includedFor(true, undefined, ["closet"]).notIncluded.join(" ");
+    expect(closet).not.toMatch(/appliance|sink|plumbing|ceiling/i);
+    expect(closet).toMatch(/Removing old cabinets/);
+    // one wet room in the job brings them back
+    expect(includedFor(true, undefined, ["closet", "vanity"]).notIncluded).toContain("Sinks and faucets");
+  });
+  it("calls push to open what it is on the estimate", () => {
+    expect(groupWords("handles", ["push"])).toBe("Push to open hardware");
+    expect(groupWords("handles", ["brass"])).toBe("Handles");
+    expect(groupWords("handles", ["brass", "push"])).toBe("Handles and push to open");
+    expect(groupWords("cabinets", ["push"])).toBe("Cabinets");
+  });
+  it("natural stone says its price is confirmed by hand, quartz says nothing", () => {
+    expect(stoneNote("raphael-blue-agate")).toMatch(/^Every slab of this stone is different/);
+    expect(stoneNote("raphael-venatino-white")).toBe("");
+    expect(stoneNote("none")).toBe("");
+  });
+});
+
+describe("a small kitchen is not scolded", () => {
+  const no = (id: string) => ({ id, ok: false, text: id });
+  it("six misses become a few short lines and one promise", () => {
+    const { fixes, closing } = customerChecks(["sink-landing", "sink-size", "range-landing", "fridge-landing", "triangle", "counter"].map(no));
+    expect(fixes).toEqual([
+      "There is little counter beside the sink, the stove and the fridge.",
+      "The sink cabinet is on the small side.",
+      "The walk between the sink, stove and fridge could be easier.",
+    ]);
+    expect(closing).toBe("We will suggest a fix for these with your price.");
+  });
+  it("nothing wrong, nothing promised", () => {
+    expect(customerChecks([{ id: "sink-landing", ok: true, text: "Counter space on both sides of the sink" }]).closing).toBe("");
+    expect(customerChecks([no("depth")]).closing).toBe(""); // it already asks for the sizes
   });
 });
 

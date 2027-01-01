@@ -4,6 +4,7 @@ import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { CalendarCheck } from "lucide-react";
 import { paymentSchedule } from "@plans/sell.ts";
 import { SHOT_POSITION, areasSentence, copiesMark, customerExtras, customerRoomPrices, longDate, midOf, money, moneyRange, pictureFor, projectTypeWords, type PictureShape, type RoomImages } from "./ProposalFormat";
+import { includedFor } from "./describe";
 import { ProposalRoom } from "./ProposalRoom";
 import { BrandMark, CONTACT, ContactButtons } from "./ProposalShell";
 import type { PaymentRow, QuoteStatus, Role } from "@/lib/plans/api";
@@ -24,9 +25,6 @@ export interface ProposalModel {
 /** Small cover tiles aim lower than other pictures: vanities and closets sit low in the 3D frame. */
 const TILE_POSITION = "50% 70%";
 
-/** Same list as the design step of the flow. */
-const NOT_INCLUDED = ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"];
-
 /** Shown instead of numbers when a job is priced by hand (customerPrice.handPriced). */
 export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 1 business day.";
 
@@ -43,12 +41,16 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
   const totalMid = midOf(price.total);
   const install = spec.install !== false;
   const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid, install);
-  const notIncluded = install ? NOT_INCLUDED : ["Installation (delivery only)", ...NOT_INCLUDED];
-  const anyCounter = spec.areas.some((a) => hasCounter(a.kind) && !["none", "own"].includes(resolveMaterials(spec, a).counter));
+  const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
+  const anyCounter = counters.some((c) => c !== "none" && c !== "own");
+  // The same list as the design step of the flow.
+  const { notIncluded } = includedFor(install, !counters.length ? undefined : anyCounter ? "picked" : "none", spec.areas.map((a) => a.kind));
+  const push = spec.areas.filter((a) => a.kind !== "paneling").map((a) => resolveMaterials(spec, a).hardware);
+  const hardware = push.length && push.every((h) => h === "push") ? "push to open hardware" : "the handles you picked";
   const included = [
     "Design and drawings for your approval",
     "Your cabinets, built in the finish and door style you picked",
-    "Hinges, drawer slides and the handles you picked",
+    `Hinges, drawer slides and ${hardware}`,
     ...(anyCounter ? ["Stone countertops from Raphael Stone, cut and installed"] : []),
     install ? "Delivery and installation" : "Delivery to your door",
   ];
