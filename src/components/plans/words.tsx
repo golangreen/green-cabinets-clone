@@ -23,10 +23,13 @@ export function withEmailLink(text: string): ReactNode {
 /** Our phone number, to tap. */
 export const PhoneLink = ({ className, type }: { className?: string; type?: "tel" | "sms" }) => <ObfuscatedPhone encoded="NzE4ODA0NTQ4OA==" className={className} type={type} />;
 
+/** A number stays on the line of its unit: "3 ft" never ends up as "3" and "ft". */
+export const hold = (text: string): string => text.replace(/(\d) (ft|in|sq)\b/g, "$1\u00a0$2").replace(/ft (\d)/g, "ft\u00a0$1");
+
 /** "Bathroom vanity × 2": the room's name wherever it is listed, with how many of it there are. */
 export function roomName(area: Pick<Area, "name">): string {
   const n = Math.round(Number((area as { count?: number }).count) || 1);
-  return n > 1 ? `${area.name} × ${n}` : area.name;
+  return n > 1 ? `${area.name}\u00a0×\u00a0${n}` : area.name;
 }
 
 /** Help from a person, on every step. */

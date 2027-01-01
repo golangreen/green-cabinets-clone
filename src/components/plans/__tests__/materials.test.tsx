@@ -136,7 +136,7 @@ describe("a change for every room", () => {
     pickWhite();
     fireEvent.click(screen.getByRole("radio", { name: /Shaker/ }));
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Bathroom vanity × 2" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Bathroom vanity\s×\s2/ }));
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 

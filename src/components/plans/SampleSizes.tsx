@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Area } from "@plans/types.ts";
 import { AreaSheet } from "./AreaSheet";
 import { sampleRooms, sampleSizes } from "./ownSizes";
-import { roomName } from "./words";
+import { hold, roomName } from "./words";
 import { Note } from "./ui";
 
 const one = (a: Area) => !sampleSizes(a).includes(" and ");
@@ -26,7 +26,7 @@ export function SampleSizes({ className, only }: { className?: string; only?: Ar
             {rooms.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <span className="min-w-0 flex-1 basis-[12rem] text-ivory/85">
-                  {only ? sampleSizes(a).replace(/^./, (c) => c.toUpperCase()) : `${roomName(a)}: ${sampleSizes(a)}`}.
+                  {hold(only ? sampleSizes(a).replace(/^./, (c) => c.toUpperCase()) : `${roomName(a)}: ${sampleSizes(a)}`)}.
                 </span>
                 <button type="button" data-area-edit={a.id} onClick={() => setEditId(a.id)} className={cn("lux-btn-ghost !min-h-[44px] shrink-0 !px-5")}>
                   Change {rooms.length > 1 ? <span className="sr-only">{a.name}</span> : one(a) ? "it" : "them"}

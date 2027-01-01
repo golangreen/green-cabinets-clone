@@ -56,7 +56,7 @@ describe("your design", () => {
     const { id } = S().addArea("vanity");
     S().updateArea(id, { ...S().spec.areas[0], count: 2 } as Area);
     step();
-    const card = screen.getByRole("region", { name: /Bathroom vanity × 2/ });
+    const card = screen.getByRole("region", { name: /Bathroom vanity\s×\s2/ });
     const list = within(card).getByRole("list", { name: "Materials" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     expect(list.querySelector("dl, dt, dd")).toBeNull();

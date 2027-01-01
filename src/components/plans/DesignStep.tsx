@@ -395,7 +395,7 @@ function TotalBlock({
               />
             </div>
             <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">
-              This is a range from our real prices. We check every size by hand and send your final price within 1 business day.
+              This is a range from our real prices. {groups.length > 1 && "Totals are rounded. "}We check every size by hand and send your final price within 1 business day.
             </p>
             {groups.length > 1 && (
               <dl className="mt-5 divide-y divide-white/10 rounded-2xl border border-white/10">
