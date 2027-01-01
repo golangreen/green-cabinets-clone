@@ -17,6 +17,17 @@ export function runLetter(i: number): string {
 }
 
 /** Customer words for one run of an area: "Wall A", "Island", "Back bar". */
+/** "Kitchen, wall A", but never a word twice: a closet with one wall is "Closet", not "Closet, closet". */
+export function drawingTitle(area: string, part: string): string {
+  const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const name = area.trim();
+  if (!name) return part;
+  const [a, b] = [words(name), words(part)];
+  if (b.every((w) => a.includes(w))) return name;
+  if (a.every((w) => b.includes(w))) return part;
+  return `${name}, ${part.charAt(0).toLowerCase()}${part.slice(1)}`;
+}
+
 export function runTitle(layout: AreaLayout, runIndex: number): string {
   const run = layout.runs[runIndex];
   const letter = runLetter(runIndex);
@@ -66,6 +77,7 @@ const CODE_WORDS: Array<[RegExp, string, string]> = [
   [/^LB/, "LB", "lower cabinet"],
   [/^SH/, "SH", "open shelves"],
   [/^TP/, "TP", "tall cabinet"],
+  [/^TV/, "TV", "open place for a TV"],
   [/^B\d/, "B", "base cabinet"],
   [/^W\d/, "W", "wall cabinet"],
   [/^V\d/, "V", "vanity"],
@@ -149,7 +161,7 @@ export function plainInches(inches: number): string {
  * Customer words for a piece, longest first (the drawing uses the first that
  * fits). Empty for pieces that carry no label (fillers). `sink`: a bowl sits over this piece.
  */
-export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">, sink = true): string[] {
+export function plainLabel(p: Pick<Piece, "kind" | "width" | "label" | "tv" | "hooks">, sink = true): string[] {
   const w = plainInches(p.width);
   const corner = /^LS/i.test(p.label) ? ["Corner, turntable", "Corner"] : ["Corner cabinet", "Corner"];
   switch (p.kind) {
@@ -188,7 +200,7 @@ export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">, sink = tr
     case "panel":
       return [`Panel ${w}`, "Panel", w];
     case "bookcase":
-      return ["Shelves"];
+      return p.tv ? ["TV"] : p.hooks ? ["Coat hooks", "Hooks"] : ["Shelves"];
     case "bench":
       return ["Bench"];
     case "desk":

@@ -233,6 +233,8 @@ export interface EngineReport extends CostReport {
   installMinimumAdded: number;
   /** The same top-up at cost, $ (in totals.labor and totals.install). */
   installMinimumCost: number;
+  /** Added so a kitchen never costs less than the same one a little smaller, $ sell, no cost (see sell.ts). Usually 0. */
+  heldAdded: number;
   /** Sell table version the customer price used. */
   tableVersion: string;
 }
@@ -325,6 +327,7 @@ export function costReport(spec: ProjectSpec, rates: Rates = RATES): EngineRepor
     extras,
     minimumAdded: p.minimumAdded / 100,
     installMinimumAdded: p.installMinimumAdded / 100,
+    heldAdded: p.heldAdded / 100,
     installMinimumCost,
     tableVersion: table.version,
   };

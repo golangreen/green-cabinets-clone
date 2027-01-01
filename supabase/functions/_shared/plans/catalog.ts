@@ -104,6 +104,10 @@ export const DEFAULT_MATERIALS: Materials = {
 export function resolveMaterials(spec: Pick<ProjectSpec, "materials">, area: Pick<Area, "materials" | "kind">): Materials {
   const base = { ...DEFAULT_MATERIALS, ...(spec.materials || {}) };
   const m = { ...base, ...(area.materials || {}) } as Materials;
+  // the backsplash: an unknown word means the 4 in strip, and a missing one stays missing (the strip too)
+  const splash = area.materials?.splash ?? base.splash;
+  if (splash === undefined) delete m.splash;
+  else m.splash = splash === "full" ? "full" : "low";
   // Paneling has no countertop or handles.
   if (area.kind === "paneling") return { ...m, counter: "none", hardware: "push" };
   if (area.kind === "closet" && !area.materials?.counter) return { ...m, counter: "none" };

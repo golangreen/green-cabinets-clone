@@ -6,17 +6,18 @@
 // appliances, open shelving, counters and finished panels.
 
 import * as THREE from "three";
-import { deskLegs } from "@plans/layout.ts";
+import { FRIDGE_PANEL_DEPTH, deskLegs, hingeSide } from "@plans/layout.ts";
 import type { AreaLayout, Piece, Run } from "@plans/types.ts";
 import { boxMesh, projectUVs, shadeFrontFace } from "./geom";
 import { addFront, addPull, offset, rod, type Ctx } from "./parts";
-import { FRONT_T, REVEAL, TOE_SET, hangOf, hingeToward, pullFor, rodHeights, splitFronts, toeFor, type FrontRect } from "./fronts";
+import { FRONT_T, REVEAL, TOE_SET, hingeToward, pullFor, splitFronts, toeFor, type FrontRect } from "./fronts";
 import { COUNTER_T, counterSegments, runToPlan, type CounterSeg, type SinkCut } from "./counters";
+import { tallFronts } from "./doors";
 import { roomRect, wallReturns } from "./room";
 import type { MaterialLib } from "./materials";
 import { basin, dishwasher, faucet, fridge, hood, range } from "./appliances";
 import { bookDecor, foldedStack, garment, stool, bowl, bottles, vase } from "./props";
-import { CASING, baseboards, closetStrips, downlights, mirrorWindows, pendants, splash, wallMesh, windowUnit } from "./dressing";
+import { CASING, baseboards, downlights, mirrorWindows, pendants, splash, wallMesh, windowUnit } from "./dressing";
 
 const LOWER = new Set(["base", "drawer-base", "sink-base", "corner-base", "tall", "vanity"]);
 /** Pieces from this height up are wall-hung (hidden in the plan view). */
@@ -63,7 +64,9 @@ function carcass(g: THREE.Object3D, ctx: Ctx, x0: number, x1: number, y0: number
 function fronts(g: THREE.Object3D, ctx: Ctx, p: Piece, list: FrontRect[], zBack = p.depth - FRONT_T) {
   for (const f of list) {
     addFront(g, ctx, f, p.x, p.elevation, zBack);
+    const at = g.children.length;
     addPull(g, ctx, pullFor(f, p), p.x + f.x, p.elevation + f.y, zBack + FRONT_T);
+    if (g.children[at]) g.children[at].name = "pull";
   }
 }
 
@@ -92,10 +95,10 @@ function cabinet(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece, cuts: SinkCut[
   const lazy = /^LS/i.test(p.label) && !wall;
   const blind = blindFor(run, p, wall ? 12 : 24);
   if (blind && lazy) blind.filler = 0;
-  let list = splitFronts(lazy ? { ...p, doors: 1, drawers: 0, kind: "base" } : p, { toe, blind });
-  // a single door at a run end or corner hinges there: its pull faces the middle of the run
-  const end = blind ? blind.side : endOf(run, p);
-  if (end) list = hingeToward(list, end);
+  // a standing vanity's sink bay is built like a sink cabinet: a fixed front without a handle over its doors
+  let list = p.kind === "tall" ? tallFronts(p, toe) : splitFronts(lazy ? { ...p, doors: 1, drawers: 0, kind: "base" } : p.fixedFront ? { ...p, kind: "sink-base" } : p, { toe, blind });
+  // a single door's pull faces the middle of the run
+  list = hingeToward(list, blind ? blind.side : hingeSide(run, p));
   if (lazy && !blind) {
     // the second leaf of the fold carries no pull (one pull on the pair)
     for (const f of list) addFront(g, ctx, f, p.x, p.elevation, p.depth - FRONT_T);
@@ -121,7 +124,7 @@ function endPanels(g: THREE.Object3D, up: THREE.Object3D, ctx: Ctx, run: Run) {
     const at = (p: Piece) => (end === "start" ? p.x <= 1 : p.x + p.width >= run.length - 1);
     const pcs = run.pieces.filter((p) => at(p) && p.kind !== "hood" && p.kind !== "range" && p.kind !== "panel" && p.kind !== "bookcase");
     if (!pcs.length) continue;
-    const spans = pcs.map((p) => ({ y0: p.elevation, y1: p.elevation + p.height, d: p.kind === "fridge" ? 25 : p.depth })).sort((a, b) => a.y0 - b.y0);
+    const spans = pcs.map((p) => ({ y0: p.elevation, y1: p.elevation + p.height, d: p.kind === "fridge" ? FRIDGE_PANEL_DEPTH : p.depth })).sort((a, b) => a.y0 - b.y0);
     const merged: Array<{ y0: number; y1: number; d: number }> = [];
     for (const s of spans) {
       const last = merged[merged.length - 1];
@@ -134,7 +137,9 @@ function endPanels(g: THREE.Object3D, up: THREE.Object3D, ctx: Ctx, run: Run) {
     for (const s of merged) {
       const y0 = s.y0 < 6 ? 0 : s.y0;
       const zb = run.island ? -FRONT_T : 0;
-      (y0 >= UPPER_FROM ? up : g).add(boxMesh(ctx.front.mat, x0, y0, zb, x0 + FRONT_T, s.y1, s.d, { r: 0.06, vAxis: "y", offset: offset(ctx) }));
+      const board = boxMesh(ctx.front.mat, x0, y0, zb, x0 + FRONT_T, s.y1, s.d, { r: 0.06, vAxis: "y", offset: offset(ctx) });
+      board.name = "end-board";
+      (y0 >= UPPER_FROM ? up : g).add(board);
     }
   }
 }
@@ -245,8 +250,11 @@ function gable(g: THREE.Object3D, ctx: Ctx, x: number, y0: number, y1: number, d
   g.add(boxMesh(ctx.front.mat, x, y0, 0, x + FRONT_T, y1, d, { r: 0.05, vAxis: "y", offset: offset(ctx) }));
 }
 
-function shelf(g: THREE.Object3D, ctx: Ctx, x0: number, x1: number, y: number, z0: number, z1: number) {
-  g.add(boxMesh(ctx.front.mat, x0, y, z0, x1, y + FRONT_T, z1, { r: 0.05, vAxis: "x", offset: offset(ctx) }));
+/** A shelf board; `name` marks the shelves the layout asked for. */
+function shelf(g: THREE.Object3D, ctx: Ctx, x0: number, x1: number, y: number, z0: number, z1: number, name = "shelf", t = FRONT_T) {
+  const m = boxMesh(ctx.front.mat, x0, y, z0, x1, y + t, z1, { r: 0.05, vAxis: "x", offset: offset(ctx) });
+  m.name = name;
+  g.add(m);
 }
 
 const FABRICS = ["#EAE5DB", "#B8C2CB", "#2F3744", "#8C8278", "#F3F1EC", "#5A5D60", "#C7B497", "#9AA3A8", "#D9CBB8"];
@@ -263,8 +271,8 @@ function closetSection(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece, i: numbe
       const drawers = splitFronts(p, { toe: TOE_SET });
       const top = Math.max(...drawers.map((f) => f.y + f.h)) + REVEAL / 2;
       const doors = splitFronts({ ...p, kind: "closet-hang", height: H - top }, { toe: 0 }).map((f) => ({ ...f, y: f.y + top }));
-      fronts(g, ctx, p, [...drawers, ...doors]);
-    } else fronts(g, ctx, p, splitFronts(p, { toe: TOE_SET }));
+      fronts(g, ctx, p, hingeToward([...drawers, ...doors], hingeSide(run, p)));
+    } else fronts(g, ctx, p, hingeToward(splitFronts(p, { toe: TOE_SET }), hingeSide(run, p)));
     return;
   }
   const F = ctx.front.mat;
@@ -276,43 +284,44 @@ function closetSection(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece, i: numbe
   g.add(boxMesh(F, ix0, TOE_SET, 0, ix1, H - FRONT_T, 0.5, { vAxis: "y", offset: offset(ctx) })); // back
   g.add(boxMesh(F, x0, H - FRONT_T, 0, x1, H, D, { r: 0.05, vAxis: "x", offset: offset(ctx) })); // top
   g.add(boxMesh(ctx.lib.common("toe"), ix0, 0, 1, ix1, TOE_SET, D - 1.5, { cast: false }));
-  shelf(g, ctx, ix0, ix1, TOE_SET, 0.5, D);
+  shelf(g, ctx, ix0, ix1, TOE_SET, 0.5, D, "floor-board");
+  // every shelf and every rod stands where the layout says: the drawings show the same ones
+  const shelves = p.shelves || [];
+  for (const y of shelves) shelf(g, ctx, ix0, ix1, y, 0.5, D);
   const rnd = ctx.rand;
   const iw = ix1 - ix0;
+  /** Folded clothes on a shelf: not on every one, never higher than the opening. */
+  const folded = (y: number, next: number, stacks: number) => {
+    const most = Math.floor((next - y - FRONT_T - 1.5) / 2.2);
+    for (let n = 0; n < stacks && most >= 2; n++) {
+      const col = FABRICS[Math.floor(rnd() * FABRICS.length)];
+      foldedStack(g, ctx.lib.common(`fabric:${col}`), ix0 + (iw * (n + 0.5)) / stacks, y + FRONT_T, D * 0.55, Math.min(11, iw / stacks - 2), Math.min(most, 2 + Math.floor(rnd() * 3)), rnd);
+    }
+  };
   if (p.kind === "closet-hang") {
-    // single or double hang: the layout's field when it has one, the same rule the drawings use
-    const doubleHang = hangOf(ctx.layout, run, p) === "double";
-    const rods = rodHeights(H, doubleHang ? "double" : "single");
+    const rods = p.rods || [];
     for (const [k, ry] of rods.entries()) {
-      shelf(g, ctx, ix0, ix1, ry + 2.6, 0.5, D - 0.5);
       const rz = D * 0.52;
-      g.add(rod(ctx.faucet, new THREE.Vector3(ix0, ry, rz), new THREE.Vector3(ix1, ry, rz), 0.55, 16));
+      const bar = rod(ctx.faucet, new THREE.Vector3(ix0, ry, rz), new THREE.Vector3(ix1, ry, rz), 0.55, 16);
+      bar.name = "rod";
+      g.add(bar);
       const n = Math.max(2, Math.min(9, Math.floor((iw - 3) / 2.6)));
       const used = Math.max(2, Math.round(n * (0.55 + rnd() * 0.25)));
       const step = Math.min(2.8, (iw - 4) / Math.max(1, used));
       let gx = ix0 + 2 + rnd() * 1.5;
-      const len = doubleHang ? 27 + rnd() * 4 : k === 0 ? 34 + rnd() * 10 : 30;
-      for (let j = 0; j < used && gx < ix1 - 1.5; j++) {
+      // clothes end over the hangers of the rod under them, or over the floor board
+      const most = ry - 1.4 - (k + 1 < rods.length ? rods[k + 1] + 3.5 : TOE_SET + FRONT_T + 1.5);
+      const len = Math.min(most, rods.length > 1 ? 28 + rnd() * 4 : 38 + rnd() * 10);
+      for (let j = 0; j < used && gx < ix1 - 2; j++) {
         const col = FABRICS[Math.floor(rnd() * FABRICS.length)];
         garment(g, ctx.lib.common(`fabric:${col}`), ctx.lib.common("oak-prop"), gx, ry, rz, Math.min(D - 3, 17.5), len - rnd() * 4, 0.7 + rnd() * 0.5);
         gx += step + rnd() * 0.6;
       }
     }
   } else if (p.kind === "closet-shelves") {
-    const n = Math.max(3, Math.round((H - 6) / 12));
-    const gap = (H - FRONT_T - TOE_SET - FRONT_T) / n;
-    for (let k = 1; k < n; k++) {
-      const y = TOE_SET + k * gap;
-      shelf(g, ctx, ix0, ix1, y, 0.5, D);
-      if (k < n - 1 && rnd() < 0.75) {
-        const stacks = iw >= 24 ? 2 : 1;
-        for (let s = 0; s < stacks; s++) {
-          const cx = ix0 + (iw * (s + 0.5)) / stacks;
-          const col = FABRICS[Math.floor(rnd() * FABRICS.length)];
-          foldedStack(g, ctx.lib.common(`fabric:${col}`), cx, y + FRONT_T, D * 0.55, Math.min(11, iw / stacks - 2), 2 + Math.floor(rnd() * 3), rnd);
-        }
-      }
-    }
+    shelves.forEach((y, k) => {
+      if (rnd() < 0.75) folded(y, shelves[k + 1] ?? H - FRONT_T, iw >= 24 ? 2 : 1);
+    });
   } else if (p.kind === "closet-drawers") {
     const list = splitFronts(p, { toe: TOE_SET });
     const top = Math.max(...list.map((f) => f.y + f.h)) + REVEAL / 2;
@@ -324,69 +333,86 @@ function closetSection(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece, i: numbe
       return { ...f, x: a, w: b - a };
     });
     fronts(g, ctx, p, inner, D - FRONT_T);
-    shelf(g, ctx, ix0, ix1, top, 0.5, D);
-    const n = Math.max(2, Math.round((H - top - FRONT_T) / 13));
-    const gap = (H - FRONT_T - top) / n;
-    for (let k = 1; k < n; k++) {
-      const y = top + k * gap;
-      shelf(g, ctx, ix0, ix1, y, 0.5, D);
-      if (rnd() < 0.6) foldedStack(g, ctx.lib.common(`fabric:${FABRICS[Math.floor(rnd() * FABRICS.length)]}`), ix0 + iw / 2, y + FRONT_T, D * 0.55, Math.min(11, iw - 3), 2 + Math.floor(rnd() * 2), rnd);
-    }
+    shelves.forEach((y, k) => {
+      if (k > 0 && rnd() < 0.6) folded(y, shelves[k + 1] ?? H - FRONT_T, 1);
+    });
   }
 }
 
-// ---------------------------------------------------------------- built-ins
-
-/** Open shelving above lower cabinets. `media` opens the middle bays for a TV. */
-function bookcases(g: THREE.Object3D, ctx: Ctx, run: Run, media: boolean) {
+/** Open shelving above lower cabinets: a bookcase, a media wall with its place for the TV, the open back of a mudroom. All of it from the layout. */
+function bookcases(g: THREE.Object3D, ctx: Ctx, run: Run) {
   const bays = run.pieces.filter((p) => p.kind === "bookcase").sort((a, b) => a.x - b.x);
-  if (!bays.length) return;
   const n = bays.length;
-  let open: [number, number] | null = null;
-  if (media && n >= 3) {
-    const a = n % 2 ? (n - 1) / 2 : n / 2 - 1;
-    const b = n % 2 ? a : a + 1;
-    open = [a, b];
-  } else if (media) open = [0, n - 1];
   const F = ctx.front.mat;
   const rnd = ctx.rand;
   bays.forEach((p, i) => {
     const y0 = p.elevation;
     const y1 = p.elevation + p.height;
     const d = p.depth;
-    const inOpen = open && i >= open[0] && i <= open[1];
-    const leftShared = open && i > open[0] && i <= open[1];
-    if (!leftShared) gable(g, ctx, p.x, y0, y1, d);
-    if (i === n - 1) gable(g, ctx, p.x + p.width - FRONT_T, y0, y1, d);
-    const ix0 = p.x + (leftShared ? 0 : FRONT_T);
-    const ix1 = p.x + p.width - (i === n - 1 ? FRONT_T : 0);
-    g.add(boxMesh(F, ix0, y0, 0, ix1, y1 - FRONT_T, 0.5, { vAxis: "y", offset: offset(ctx) }));
+    const shelves = p.shelves || [];
+    const last = i === n - 1;
+    // over a bench the back stays open from end to end: uprights between two units start at the lowest shelf
+    const from = p.hooks && i > 0 ? (shelves.length ? y0 + shelves[0] : y1) : y0;
+    if (y1 - from > 1) gable(g, ctx, p.x, from, y1, d);
+    if (last) gable(g, ctx, p.x + p.width - FRONT_T, y0, y1, d);
+    const ix0 = p.x + (from >= y1 ? 0 : FRONT_T);
+    const ix1 = p.x + p.width - (last ? FRONT_T : 0);
+    g.add(boxMesh(F, p.hooks && i > 0 ? p.x : ix0, y0, 0, ix1, y1 - FRONT_T, 0.5, { vAxis: "y", offset: offset(ctx) }));
     g.add(boxMesh(F, p.x, y1 - FRONT_T, 0, p.x + p.width, y1, d, { r: 0.05, vAxis: "x", offset: offset(ctx) }));
-    if (inOpen) return;
-    const rows = Math.max(2, Math.round(p.height / 13.5));
-    const gap = (p.height - FRONT_T) / rows;
-    for (let k = 0; k < rows; k++) {
-      const y = y0 + k * gap;
-      if (k > 0) shelf(g, ctx, ix0, ix1, y, 0.5, d);
-      // restrained styling: books on some shelves, a vase or bowl on others, some left empty
-      const roll = rnd();
-      const sy = y + (k > 0 ? FRONT_T : 0.05);
-      if (roll < 0.42) bookDecor(g, ctx.lib, ix0 + 0.6, ix1 - 0.6, sy, d * 0.55, Math.min(gap - 1.5, 11), rnd);
-      else if (roll < 0.62) vase(g, ctx.lib, ix0 + (ix1 - ix0) * (0.3 + rnd() * 0.4), sy, d * 0.5, Math.min(gap - 2, 9), rnd);
-      else if (roll < 0.75) bowl(g, ctx.lib, ix0 + (ix1 - ix0) / 2, sy, d * 0.5, Math.min(5, (ix1 - ix0) / 4));
+    for (const z of shelves) shelf(g, ctx, ix0, ix1, y0 + z, 0.5, d);
+    const edges = [ix0];
+    if (shelves.length)
+      for (const x of p.dividers || []) {
+        gable(g, ctx, p.x + x - FRONT_T / 2, y0 + shelves[0] + FRONT_T, y1 - FRONT_T, d);
+        edges.push(p.x + x + FRONT_T / 2);
+      }
+    edges.push(ix1 + FRONT_T / 2);
+    if (p.hooks) hookRail(g, ctx, p, y0 + p.hooks.at, i > 0 ? p.x : ix0, ix1);
+    if (p.tv) {
+      const cx = p.x + p.width / 2;
+      const tv = boxMesh(ctx.lib.common("tv"), cx - p.tv.w / 2, y0 + p.tv.z, 0.5, cx + p.tv.w / 2, y0 + p.tv.z + p.tv.h, 1.9, { r: 0.15 });
+      tv.name = "tv";
+      g.add(tv);
     }
+    // restrained styling: books on some shelves, a vase or bowl on others, some left empty; nothing in front of the TV, nothing on a bench
+    const rows = [...(p.tv || p.hooks ? [] : [0]), ...shelves];
+    rows.forEach((z, k) => {
+      const room = (rows[k + 1] ?? p.height - FRONT_T) - z;
+      for (let c = 0; c + 1 < edges.length; c++) {
+        const x0 = edges[c];
+        const x1 = edges[c + 1] - FRONT_T / 2;
+        const roll = rnd();
+        const sy = y0 + z + (z > 0 ? FRONT_T : 0.05);
+        const deco = new THREE.Group();
+        if (roll < 0.42) bookDecor(deco, ctx.lib, x0 + 0.6, x1 - 0.6, sy, d * 0.55, Math.min(room - 2.25, 11), rnd);
+        else if (roll < 0.62) vase(deco, ctx.lib, x0 + (x1 - x0) * (0.3 + rnd() * 0.4), sy, d * 0.5, Math.min(room - 2.75, 9), rnd);
+        else if (roll < 0.75) bowl(deco, ctx.lib, x0 + (x1 - x0) / 2, sy, d * 0.5, Math.min(5, (x1 - x0) / 4));
+        deco.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.name = "decor";
+        });
+        g.add(deco);
+      }
+    });
   });
-  if (open) {
-    const a = bays[open[0]];
-    const b = bays[open[1]];
-    const ox0 = a.x + FRONT_T;
-    const ox1 = b.x + b.width - (open[1] === n - 1 ? FRONT_T : 0);
-    const ow = ox1 - ox0;
-    const tvW = Math.min(65, ow - 6);
-    const tvH = (tvW * 9) / 16;
-    const cx = (ox0 + ox1) / 2;
-    const cy = a.elevation + Math.min(a.height - 4 - tvH / 2, 8 + tvH / 2);
-    g.add(boxMesh(ctx.lib.common("tv"), cx - tvW / 2, cy - tvH / 2, 0.5, cx + tvW / 2, cy + tvH / 2, 1.6, { r: 0.15 }));
+}
+
+/** A board on the open back with coat hooks in the handle metal. */
+function hookRail(g: THREE.Object3D, ctx: Ctx, p: Piece, y: number, x0: number, x1: number) {
+  g.add(boxMesh(ctx.front.mat, x0, y - 1.75, 0.5, x1, y + 1.75, 1.25, { r: 0.08, vAxis: "x", offset: offset(ctx) }));
+  const metal = ctx.hw ?? ctx.faucet;
+  const n = p.hooks!.count;
+  for (let i = 0; i < n; i++) {
+    const x = p.x + (p.width * (i + 0.5)) / n;
+    const hook = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([new THREE.Vector3(x, y + 0.9, 1.2), new THREE.Vector3(x, y + 0.4, 2.1), new THREE.Vector3(x, y - 0.9, 2.5), new THREE.Vector3(x, y - 1.1, 3.4), new THREE.Vector3(x, y - 0.1, 3.9)]),
+      18,
+      0.22,
+      8,
+    );
+    const m = new THREE.Mesh(hook, metal);
+    m.name = "hook";
+    m.castShadow = true;
+    g.add(m);
   }
 }
 
@@ -525,10 +551,9 @@ function barShelves(g: THREE.Object3D, ctx: Ctx, run: Run) {
   const x1 = Math.max(...bays.map((p) => p.x + p.width)) - 1;
   const y0 = Math.min(...bays.map((p) => p.elevation));
   const d = Math.max(...bays.map((p) => p.depth));
-  const h = Math.max(...bays.map((p) => p.height));
   const rnd = ctx.rand;
-  for (const y of [y0 + 2, y0 + h * 0.55]) {
-    g.add(boxMesh(ctx.front.mat, x0, y, 0, x1, y + 1.75, d, { r: 0.1, vAxis: "x", offset: offset(ctx) }));
+  for (const y of (bays[0].shelves || []).map((z) => y0 + z)) {
+    shelf(g, ctx, x0, x1, y, 0, d, "shelf", 1.75);
     let x = x0 + 3 + rnd() * 4;
     while (x < x1 - 6) {
       if (rnd() < 0.62) {
@@ -604,8 +629,8 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
           break;
         case "filler":
           if (layout.kind === "closet") {
-            gable(g, ctx, p.x, 0, p.height - FRONT_T, p.depth);
-            gable(g, ctx, p.x + p.width - FRONT_T, 0, p.height - FRONT_T, p.depth);
+            // a strip down to the floor at the fronts of the sections
+            g.add(boxMesh(ctx.front.mat, p.x, 0, p.depth - FRONT_T, p.x + p.width, p.height - FRONT_T, p.depth, { r: 0.05, vAxis: "y", offset: offset(ctx) }));
             g.add(boxMesh(ctx.front.mat, p.x, p.height - FRONT_T, 0, p.x + p.width, p.height, p.depth, { r: 0.05, vAxis: "x", offset: offset(ctx) }));
           } else filler(g, ctx, p);
           break;
@@ -628,7 +653,6 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
           const idx = closet.indexOf(p);
           const next = closet[idx + 1];
           closetSection(g, ctx, run, p, idx, !next || next.x > p.x + p.width + 0.5 || next.kind === "filler");
-          closetStrips(g, ctx, run, p);
           break;
         }
         case "bench":
@@ -645,12 +669,12 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
     const g = run0;
     if (layout.kind === "builtin" && run.pieces.some((p) => p.kind === "desk")) desk(g, ctx, run);
     if (layout.kind === "bar") barShelves(g, ctx, run);
-    else bookcases(g, ctx, run, layout.variant === "media");
+    else bookcases(g, ctx, run);
     if (layout.kind === "paneling") paneling(g, ctx, run, layout.variant || "flat");
     if (layout.kind !== "paneling" && layout.kind !== "closet") endPanels(g, up, ctx, run);
     if (run.island) islandBack(g, ctx, run);
     counters(g, ctx, segs.filter((s) => s.run === ri));
-    if (layout.kind === "kitchen" || layout.kind === "bar") splash(g, ctx, ri, segs, slabWindow);
+    splash(g, ctx, ri, slabWindow);
     // props on and around islands and bars (their own group: the angle view frames the cabinets, a stool may crop)
     const seg = segs.find((s) => s.run === ri);
     const props = runGroup(run);
@@ -659,7 +683,7 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
     if (run.island && seg) {
       const overhang = -seg.z0;
       const seatH = layout.kind === "bar" ? 30 : 25;
-      if (overhang >= 4 && (layout.kind === "bar" || overhang >= 9)) {
+      if (run.seats && overhang >= 4 && (layout.kind === "bar" || overhang >= 9)) {
         const span = seg.x1 - seg.x0;
         const n = Math.max(2, Math.min(6, Math.floor(span / 26)));
         // a bar's stools stand about 17 1/2 in off the bar face, clear of the foot rail

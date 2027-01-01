@@ -1,107 +1,38 @@
 // Price my plans 3D: what makes a room look lived in and photographed, around the cabinets and
-// never over them: the stone splash behind the counter, a window, two lamps over an island, hidden
-// light strips, downlights and baseboards. Run-local frame unless noted (X along, Y up, Z out).
+// never over them: the stone on the wall behind the counter, a window, two lamps over an island,
+// downlights and baseboards. No light strips in or under the cabinets: nothing we sell says they
+// come with it. Run-local frame unless noted (X along, Y up, Z out).
 import * as THREE from "three";
-import type { AreaLayout, Piece, Run } from "@plans/types.ts";
+import type { AreaLayout } from "@plans/types.ts";
+import { splashCells } from "@plans/splash.ts";
 import { boxMesh, projectUVs, seeded } from "./geom";
-import { COUNTER_T, planToRun, runToPlan, type CounterSeg } from "./counters";
-import { FRONT_T, TOE_SET, hangOf, rodHeights } from "./fronts";
+import type { CounterSeg } from "./counters";
 import { rod, type Ctx } from "./parts";
 import type { MaterialLib } from "./materials";
 import type { RoomRect } from "./room";
 
-/** Under the wall cabinets, 18 in over the counter: where a splash ends when nothing hangs above it. */
-const SPLASH_TOP = 54;
+/** Thickness of the stone on the wall. */
 const SPLASH_T = 0.5;
 
-/** Spans [x0, x1] of wall cabinets along a run (neighbors within 1.5 in join; hoods and gaps split). */
-export function wallCabinetSpans(pieces: Array<{ kind: string; x: number; width: number; elevation: number; depth: number }>): Array<{ x0: number; x1: number; y: number; depth: number }> {
-  const walls = pieces.filter((p) => (p.kind === "wall" || p.kind === "corner-wall" || p.kind === "filler") && p.elevation >= 40 && p.elevation <= 66).sort((a, b) => a.x - b.x);
-  const out: Array<{ x0: number; x1: number; y: number; depth: number }> = [];
-  for (const p of walls) {
-    const last = out[out.length - 1];
-    if (last && p.x <= last.x1 + 1.5 && Math.abs(p.elevation - last.y) < 1) {
-      last.x1 = Math.max(last.x1, p.x + p.width);
-      last.depth = Math.min(last.depth, p.depth);
-    } else out.push({ x0: p.x, x1: p.x + p.width, y: p.elevation, depth: p.depth });
-  }
-  // a lone filler is not a cabinet run
-  return out.filter((s) => s.x1 - s.x0 >= 9);
-}
-
-export interface SplashCell {
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-}
-
-/**
- * The stone behind a wall run's counter: from the counter up to whatever hangs over it (wall
- * cabinets, a hood, a window sill), behind a range too, and around an inside corner where the
- * other run's counter meets this wall.
- */
-export function splashCells(layout: AreaLayout, ri: number, segs: CounterSeg[]): SplashCell[] {
-  const run = layout.runs[ri];
-  if (run.island) return [];
-  const cover: Array<[number, number, number]> = [];
-  for (const s of segs) {
-    const other = layout.runs[s.run];
-    if (other.island) continue;
-    const pts = [[s.x0, s.z0], [s.x1, s.z0], [s.x0, s.z1], [s.x1, s.z1]].map(([x, z]) => planToRun(run, ...runToPlan(other, x, z)));
-    const zs = pts.map((p) => p[1]);
-    if (Math.min(...zs) > 1 || Math.min(...zs) < -1 || Math.max(...zs) < 4) continue;
-    const a = Math.max(0, Math.min(...pts.map((p) => p[0])));
-    const b = Math.min(run.length, Math.max(...pts.map((p) => p[0])));
-    if (b - a > 1) cover.push([a, b, s.base + COUNTER_T]);
-  }
-  if (!cover.length) return [];
-  for (const p of run.pieces) if (p.kind === "range") cover.push([p.x, p.x + p.width, p.height - 0.5]);
-  const over = run.pieces.filter((p) => p.elevation >= 40);
-  const w = layout.window?.run === ri ? layout.window : undefined;
-  const xs = new Set<number>();
-  for (const [a, b] of cover) (xs.add(a), xs.add(b));
-  for (const p of over) (xs.add(p.x), xs.add(p.x + p.width));
-  if (w) (xs.add(w.from), xs.add(w.to));
-  const cuts = [...xs].sort((a, b) => a - b);
-  const out: SplashCell[] = [];
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const [x0, x1] = [cuts[i], cuts[i + 1]];
-    if (x1 - x0 < 0.05) continue;
-    const m = (x0 + x1) / 2;
-    const at = cover.filter(([a, b]) => m > a && m < b);
-    if (!at.length) continue;
-    const y0 = Math.max(...at.map((c) => c[2]));
-    const above = over.filter((p) => m > p.x && m < p.x + p.width).map((p) => p.elevation);
-    let y1 = above.length ? Math.min(...above) : SPLASH_TOP;
-    if (w && m > w.from && m < w.to) y1 = Math.min(y1, w.sill - 1);
-    // a sliver of wall beside the window gets no stone over the sill: it would read as a stray stick
-    if (w && !above.length && x1 - x0 < 3 && (Math.abs(x0 - w.to) < 0.06 || Math.abs(x1 - w.from) < 0.06)) y1 = Math.min(y1, w.sill - 1);
-    if (y1 - y0 < 1) continue;
-    const last = out[out.length - 1];
-    if (last && Math.abs(last.x1 - x0) < 0.06 && Math.abs(last.y0 - y0) < 0.06 && Math.abs(last.y1 - y1) < 0.06) last.x1 = x1;
-    else out.push({ x0, x1, y0, y1 });
-  }
-  return out;
-}
-
-/** The splash in the chosen stone: one continuous piece of the slab per wall, with soft light under the wall cabinets. */
+/** The stone on the wall in the chosen slab: one continuous piece per wall, exactly what the price counts (splash.ts). */
 export function splash(
   g: THREE.Object3D,
   ctx: Ctx,
   ri: number,
-  segs: CounterSeg[],
   slab: (len: number, height: number, tile: [number, number], rand: () => number) => { scale: number; turn: boolean; offset: [number, number] },
 ) {
   const run = ctx.layout.runs[ri];
-  const cells = ctx.stone ? splashCells(ctx.layout, ri, segs) : [];
+  // (a caller that does not say gets the standard: a strip in a kitchen, nothing at a bar)
+  const kind = ctx.splash ?? (ctx.layout.kind === "kitchen" ? "low" : "none");
+  const cells = ctx.stone ? splashCells(ctx.layout, ri, kind) : [];
   if (!ctx.stone || !cells.length) return;
   const X0 = Math.min(...cells.map((c) => c.x0));
   const Y0 = Math.min(...cells.map((c) => c.y0));
   const w = slab(Math.max(...cells.map((c) => c.x1)) - X0, Math.max(...cells.map((c) => c.y1)) - Y0, ctx.stone.tile, seeded(run.length * 31 + ri));
   const mat = ctx.lib.shaded(ctx.stone, "splash");
   for (const c of cells) {
-    const m = boxMesh(mat, c.x0, c.y0 - 0.1, 0, c.x1, c.y1, SPLASH_T, { vAxis: "y" });
+    // it stands on the counter (and a hair below, so no wall shows between them)
+    const m = boxMesh(mat, c.x0, c.y0 - 0.4, 0, c.x1, c.y1, SPLASH_T, { vAxis: "y" });
     const uv = m.geometry.getAttribute("uv") as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) {
       const a = (uv.getX(i) - X0) / w.scale;
@@ -110,37 +41,6 @@ export function splash(
     }
     g.add(m);
   }
-  const glow = ctx.lib.glow("counter", ctx.stone, 0.5);
-  for (const s of wallCabinetSpans(run.pieces)) {
-    const under = cells.filter((c) => c.x1 > s.x0 + 0.5 && c.x0 < s.x1 - 0.5);
-    if (!under.length) continue;
-    const a = Math.max(s.x0, Math.min(...under.map((c) => c.x0)));
-    const b = Math.min(s.x1, Math.max(...under.map((c) => c.x1)));
-    light(g, glow, a, b, s.y, Math.min(17, s.y - Math.max(...under.map((c) => c.y0))), SPLASH_T + 0.02);
-  }
-}
-
-/** A strip's light on the surface at z: brightest at `top`, gone `h` inches lower. */
-function light(g: THREE.Object3D, mat: THREE.Material, x0: number, x1: number, top: number, h: number, z: number) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, h), mat);
-  m.position.set((x0 + x1) / 2, top - h / 2, z);
-  m.userData.keep = true;
-  m.renderOrder = 1;
-  g.add(m);
-}
-
-/** Light strips in an open closet section: under the top and under the shelf over the clothes. */
-export function closetStrips(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece) {
-  if (p.doors > 0 || (p.kind !== "closet-hang" && p.kind !== "closet-shelves")) return;
-  const x0 = p.x + FRONT_T + 0.3;
-  const x1 = p.x + p.width - 0.3;
-  const at = [p.height - FRONT_T];
-  if (p.kind === "closet-hang") at.push(...rodHeights(p.height, hangOf(ctx.layout, run, p)).map((y) => y + 2.6));
-  const glow = ctx.lib.glow("front", ctx.front, 0.5);
-  at.forEach((y, i) => {
-    g.add(boxMesh(ctx.lib.common("lamp"), x0 + 0.4, y - 0.22, 0.55, x1 - 0.4, y - 0.02, 1, { cast: false, receive: false }));
-    light(g, glow, x0, x1, y - 0.1, i === 0 && at.length > 1 ? 11.5 : Math.min(26, y - TOE_SET), 0.53);
-  });
 }
 
 /**

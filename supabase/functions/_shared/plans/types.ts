@@ -19,6 +19,11 @@ export interface Materials {
   /** Raphael Stone panel id (e.g. "raphael-montreux"), "none" (no countertop) or "own" (customer supplies it). */
   counter: string;
   hardware: HardwareStyle;
+  /**
+   * Stone on the wall behind the counter: "low" a 4 in strip, "full" from the counter to the wall
+   * cabinets. Missing means "low". See splash.ts for what each room shows and pays for.
+   */
+  splash?: "low" | "full";
 }
 
 /** A cabinet read from the plan by its code (B24, DB30, SB36, W3036, TP302494.8 ...). See codes.ts. */
@@ -227,8 +232,20 @@ export interface Piece {
   label: string;
   /** True for appliances (no cabinetry priced). */
   appliance?: boolean;
+  /** A front that does not open over the doors (the sink bowl is behind it): no handle, not a drawer. */
+  fixedFront?: boolean;
   /** Closet hanging sections: one long rod ("single") or two rods, one above the other ("double"). 2D and 3D draw what this says. */
   hang?: "single" | "double";
+  /** Closet rods, inches above the piece's bottom, the high one first. */
+  rods?: number[];
+  /** Open units and closet sections: the underside of every shelf inside, inches above the piece's bottom, low to high (the unit's own top and bottom are not in it). */
+  shelves?: number[];
+  /** Upright boards between two shelves over a wide opening, inches from the piece's left edge (from the lowest shelf up). */
+  dividers?: number[];
+  /** The place for a TV in a media wall: the largest usual screen that fits, its outside size, and its bottom edge above the piece's bottom. */
+  tv?: { inches: number; w: number; h: number; z: number };
+  /** Coat hooks on the open back of a mudroom: their height above the piece's bottom, and how many, evenly spaced. */
+  hooks?: { at: number; count: number };
 }
 
 export interface Run {
@@ -255,6 +272,8 @@ export interface Run {
   island?: boolean;
   /** An island-like run attached at its start to a wall run (kitchen peninsula). */
   peninsula?: boolean;
+  /** People sit at this island, peninsula or bar: only then do stools stand there, however far its top hangs over. */
+  seats?: boolean;
   /** Sink centers along the run in run inches (vanity tops). Kitchens use the sink-base piece instead. */
   sinks?: number[];
 }

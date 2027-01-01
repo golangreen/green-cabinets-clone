@@ -5,7 +5,7 @@
 // run's right-hand side: inward = (-dy, dx). Everything is drawn in output px
 // (inches x scale); text sizes stay fixed so labels are legible at any size.
 
-import { faceRects, planPoint } from "@plans/layout.ts";
+import { FRIDGE_PANEL_DEPTH, faceRects, planPoint } from "@plans/layout.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import type { Area, AreaLayout, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatSize } from "./format";
@@ -284,11 +284,11 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
       const atStart = end === "start";
       const edge = g.floor.filter((p) => (atStart ? p.x <= 0.5 : p.x + p.width >= g.run.length - 0.5));
       if (!edge.length) continue;
-      const d = Math.max(...edge.map((p) => p.depth));
+      const d = Math.max(...edge.map((p) => (p.kind === "fridge" ? FRIDGE_PANEL_DEPTH : p.depth)));
       const s0 = atStart ? -0.75 : g.run.length;
       const t = Math.max(0.75, 2.2 / sc);
       const q = quad(g, atStart ? s0 - (t - 0.75) : s0, atStart ? 0 : s0 + t, 0, d);
-      sh.push(poly(q, `fill="${pal.ink2}" stroke="none"`));
+      sh.push(poly(q, `data-end="${d}" fill="${pal.ink2}" stroke="none"`));
       grow(q);
     }
     if (g.run.island && g.floor.length) {

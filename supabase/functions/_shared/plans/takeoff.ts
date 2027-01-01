@@ -9,6 +9,7 @@ import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials
 import { BASE_DEPTH, builtinHeight, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
 import { hasCounter, resolveMaterials, tierOf } from "./catalog.ts";
 import { codeFronts, isCornerBase, isSinkBase } from "./codes.ts";
+import { BACKSPLASH_IN, runSplashArea, splashShown, type SplashKind } from "./splash.ts";
 
 /** Reference heights the per-foot prices are set at. */
 export const WALL_REF = 36;
@@ -23,8 +24,7 @@ export const DEEP_WALL_WEIGHT = 1.3;
  * that meet in a corner, and a peninsula joined to its wall run, are one piece.
  */
 export const MIN_TOP_SF = 10;
-/** Kitchen wall runs get a stone backsplash this high, in inches, as part of the countertop. */
-export const BACKSPLASH_IN = 4;
+export { BACKSPLASH_IN };
 /** Height of the finished back of an island or peninsula, in inches. */
 export const ISLAND_BACK_IN = 36;
 /** Design hours: the site measure, then per kitchen and per other area. */
@@ -232,11 +232,11 @@ function topsJoin(a: [number, number, number, number], b: [number, number, numbe
 /**
  * Stone pieces: the top of every run with a counter (range opening left out;
  * where two runs meet in a corner the shared square is counted once, on the run
- * that runs into the corner) plus, on kitchen wall runs, a 4 in backsplash.
+ * that runs into the corner) plus the stone on the wall behind it (see splash.ts).
  * Runs whose tops meet (the legs of an L or U, a peninsula and its wall run) are
  * one piece, so the small piece minimum applies to the whole connected top.
  */
-function topPieces(layout: AreaLayout, opts: { shape?: string; backsplash?: boolean } = {}): TopPiece[] {
+function topPieces(layout: AreaLayout, opts: { shape?: string; splash?: SplashKind } = {}): TopPiece[] {
   const r = layout.runs;
   const sq = r.map((run) => counterLength(run) * (run.counter?.depth || 0));
   const reaches = (run: Run | undefined, at: "start" | "end") =>
@@ -261,7 +261,7 @@ function topPieces(layout: AreaLayout, opts: { shape?: string; backsplash?: bool
   const groups = new Map<number, TopPiece>();
   r.forEach((run, i) => {
     if (!run.counter || !(sq[i] > 0)) return;
-    const splash = opts.backsplash && isWallRun(run) ? (counterLength(run) * BACKSPLASH_IN) / 144 : 0;
+    const splash = opts.splash ? runSplashArea(layout, i, opts.splash) : 0;
     const g = groups.get(find(i)) || { top: 0, splash: 0 };
     g.top += Math.max(0, sq[i]) / 144;
     g.splash += splash;
@@ -271,13 +271,13 @@ function topPieces(layout: AreaLayout, opts: { shape?: string; backsplash?: bool
 }
 
 /** One countertop line for an area: every piece (connected top) at least MIN_TOP_SF. */
-function counterLine(c: Ctx, pieces: TopPiece[], words: string) {
+function counterLine(c: Ctx, pieces: TopPiece[], words: string, splashed = `${BACKSPLASH_IN} in backsplash`) {
   if (!pieces.length) return;
   const real = pieces.reduce((s, p) => s + p.top + p.splash, 0);
   const priced = pieces.reduce((s, p) => s + Math.max(MIN_TOP_SF, p.top + p.splash), 0);
   const splash = pieces.some((p) => p.splash > 0);
   const smalls = pieces.filter((p) => p.top + p.splash < MIN_TOP_SF - 0.005).length;
-  const label = `${words}${splash ? ` and ${BACKSPLASH_IN} in backsplash` : ""}, ${sqftWords(real)}${smalls ? `, priced as ${smalls > 1 ? "small pieces" : "a small piece"}` : ""}`;
+  const label = `${words}${splash ? ` and ${splashed}` : ""}, ${sqftWords(real)}${smalls ? `, priced as ${smalls > 1 ? "small pieces" : "a small piece"}` : ""}`;
   push(c, "counter-sf", priced, label, "stone");
 }
 
@@ -439,7 +439,9 @@ function kitchenLines(c: Ctx, layout: AreaLayout) {
     push(c, "island-back-sf", sf, `Finished back of the ${run.peninsula ? "peninsula" : "island"}, ${sqftWords(sf)}`);
   }
   if (counterOn(c)) {
-    counterLine(c, topPieces(layout, { shape: k?.shape || "L", backsplash: true }), "Countertop");
+    const splash = splashShown(c.m, "kitchen");
+    const splashed = splash === "full" ? (k?.uppers ? "stone up to the wall cabinets" : "stone 18 in up the wall") : undefined;
+    counterLine(c, topPieces(layout, { shape: k?.shape || "L", splash }), "Countertop", splashed);
     cutoutLine(c, sinks);
   }
   hardwareLine(c, hardware);
@@ -555,7 +557,7 @@ function barLines(c: Ctx, layout: AreaLayout) {
   const ends = finishedEnds(layout);
   push(c, "end-panel-ea", ends, `Finished end panels, ${ends}`);
   if (counterOn(c)) {
-    counterLine(c, topPieces(layout), "Bar top");
+    counterLine(c, topPieces(layout, { splash: splashShown(c.m, "bar") }), "Bar top", "stone up to the shelves");
     cutoutLine(c, layoutSinks(layout));
   }
   hardwareLine(c, hardware);
@@ -598,6 +600,16 @@ export function areaLines(spec: Pick<ProjectSpec, "materials" | "install">, area
   return lines;
 }
 
+/** Feet of cabinets in these lines, for the delivery trips. */
+export function cabinetFeet(lines: Line[]): number {
+  return lines.filter((l) => CABINET_FEET.includes(l.key)).reduce((s, l) => s + l.qty, 0);
+}
+
+/** Delivery trips for this many feet of cabinets. A small load (a vanity, a short closet) shares a van: half a trip. */
+export function deliveryTrips(feet: number): number {
+  return feet <= 12 ? 0.5 : 1 + (feet > 40 ? Math.floor((feet - 40) / 40) : 0);
+}
+
 /** Quantities for every area plus the project lines (delivery, design), and the layouts they came from. No money. */
 export function takeoffDetail(spec: ProjectSpec): { lines: Line[]; layouts: AreaLayout[] } {
   const lines: Line[] = [];
@@ -612,9 +624,7 @@ export function takeoffDetail(spec: ProjectSpec): { lines: Line[]; layouts: Area
   if (areas.length) {
     const m = resolveMaterials(spec, { kind: "kitchen" });
     const c: Ctx = { area: { id: "project", kind: "kitchen", name: "Project" }, m, tier: tierOf(m.finish), door: m.door, lines, count: 1, install: false };
-    const feet = lines.filter((l) => CABINET_FEET.includes(l.key)).reduce((s, l) => s + l.qty, 0);
-    // A small load (a vanity, a short closet) shares a van: half a trip.
-    const trips = feet <= 12 ? 0.5 : 1 + (feet > 40 ? Math.floor((feet - 40) / 40) : 0);
+    const trips = deliveryTrips(cabinetFeet(lines));
     push(c, "delivery-ea", trips, trips < 1 ? "Delivery, small load" : `Delivery, ${trips} ${trips === 1 ? "trip" : "trips"}`);
     const hours = designHours(areas);
     push(c, "design-hr", hours, `Measuring, design and drawings, ${hours} hours`);

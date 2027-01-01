@@ -19,6 +19,8 @@ export const materialsSchema = z.object({
   finish: materialId,
   counter: materialId,
   hardware,
+  // the stone on the wall behind the counter: missing or unknown means the 4 in strip
+  splash: z.enum(["low", "full"]).optional().catch("low"),
 });
 
 const cabinetCode = z.object({
