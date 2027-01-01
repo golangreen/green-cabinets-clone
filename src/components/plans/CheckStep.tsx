@@ -14,6 +14,7 @@ import { PageSheet } from "./PageSheet";
 import { PriceLine } from "./PriceLine";
 import { usePrice } from "./price";
 import { ReAddPlans } from "./ReAddPlans";
+import { ReaderNote } from "./ReaderNote";
 import { SendAsTheyAre } from "./SendAsTheyAre";
 import {
   OFFER_TYPING_AFTER_MS,
@@ -197,7 +198,8 @@ function ReadError({ focus }: { focus: boolean }) {
       <div className="rounded-3xl border border-white/10 bg-ink p-6 sm:p-8">
         <ReAddPlans missing={missing} className="mb-6" why="This page reloaded and your plans were not kept on this device. Add them again to try again or to send them." />
         <p className="font-display text-[1.02rem] leading-relaxed text-ivory/85">{body}</p>
-        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+        {ready && <ReaderNote className="mt-5" />}
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           {/* One main button: adding the plans back comes first when they are gone. */}
           <button type="button" onClick={() => setRoomsOpen(true)} className={`${missing.length ? "lux-btn-ghost" : "lux-btn"} !min-h-[52px] sm:min-w-[260px]`}>
             <Ruler className="h-5 w-5" aria-hidden="true" />
@@ -244,6 +246,7 @@ function ReadStopped({ focus }: { focus: boolean }) {
       <StepHeading focus={focus} className="plan-left-head" title="Reading stopped" lede="The page reloaded before we finished reading your plans. Read again?" />
       <div className="rounded-3xl border border-white/10 bg-ink p-6 sm:p-8">
         <ReAddPlans missing={missing} className="mb-6" />
+        <ReaderNote className="mb-5" />
         <div className="flex flex-col gap-3 sm:flex-row">
           <button type="button" disabled={!canRead} onClick={() => void startReading()} className="lux-btn !min-h-[52px] disabled:opacity-40 sm:min-w-[220px]">
             {!restored ? <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}

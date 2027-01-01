@@ -117,6 +117,8 @@ export interface FlowState {
   sent: SentInfo | null;
   /** Installation as picked for the city (kept while the place is elsewhere). */
   cityInstall: boolean;
+  /** Did Google's AI get the plan pages, and on which Google plan ("" = only we have them). */
+  readerSaw: "" | "free" | "paid";
 
   goTo: (step: FlowStep) => void;
   setSource: (source: FlowState["source"]) => void;
@@ -134,6 +136,7 @@ export interface FlowState {
   setPlace: (place: Place) => void;
   setPlanFiles: (files: PlanFileNote[]) => void;
   setReadStatus: (status: ReadStatus) => void;
+  setReaderSaw: (plan: "free" | "paid") => void;
   setReadError: (e: ReadErrorNote | null) => void;
   /** Home or business (business jobs are priced by hand). */
   setProjectType: (t: ProjectType) => void;
@@ -223,6 +226,7 @@ const fresh = () => ({
   readInfo: null,
   sent: null,
   cityInstall: true,
+  readerSaw: "" as FlowState["readerSaw"],
 });
 
 export const usePlanFlow = create<FlowState>()(
@@ -297,6 +301,8 @@ export const usePlanFlow = create<FlowState>()(
       setPlanFiles: (planFiles) => set((s) => ({ planFiles, startedAt: s.startedAt ?? (planFiles.length ? Date.now() : null) })),
       setReadStatus: (readStatus) => set({ readStatus }),
       setReadError: (readError) => set({ readError }),
+      // Once on the free plan stays "free": Google may still have those pages.
+      setReaderSaw: (plan) => set((s) => ({ readerSaw: s.readerSaw === "free" ? "free" : plan })),
       setProjectType: (projectType) => set((s) => ({ spec: { ...s.spec, projectType } as FlowSpec })),
       // "We install it" can only be in the city.
       setInstall: (install) =>
@@ -358,6 +364,7 @@ export const usePlanFlow = create<FlowState>()(
         activeAreaId: s.activeAreaId,
         contact: s.contact,
         cityInstall: s.cityInstall,
+        readerSaw: s.readerSaw,
         readNotes: s.readNotes,
         readModel: s.readModel,
         planFiles: s.planFiles,

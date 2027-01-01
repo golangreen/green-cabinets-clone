@@ -8,7 +8,7 @@ import { isHandOnly, missingPlanFiles, usePlanFiles, usePlanFlow, type ContactDr
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { addressProblem, awayWords, emailSuggestion, isOurZip, outsideArea, OUTSIDE_WORDS, zipOf, zipProblem } from "./contact";
-import { PHOTO_AI_WORDS, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "./describe";
+import { PHOTO_AI_WORDS, PRIVACY_CONTACT_FREE, PRIVACY_WORDS, PRIVACY_WORDS_FREE, PRIVACY_WORDS_NO_AI } from "./describe";
 import { FIELD, fieldEdge } from "./fields";
 import { useReading } from "./reading";
 import { HAND_ONLY_TITLE, PriceLine } from "./PriceLine";
@@ -78,9 +78,11 @@ export function SendStep({ focus }: { focus: boolean }) {
   const files = usePlanFiles((s) => s.files);
   const restored = usePlanFiles((s) => s.restored);
   const handOnly = isHandOnly({ spec });
-  const readerOn = useReading((s) => s.readerOn);
-  // Google's AI read these plans (or would): say so. Typed rooms with the reader off: it never did.
-  const aiRead = spec.source?.read === "ai" || spec.source?.read === "partial" || (readerOn && spec.source?.read !== "typed");
+  // Say that Google's AI read the plans only when their pages really went there.
+  const freeNow = useReading((s) => s.free);
+  const readerSaw = usePlanFlow((s) => s.readerSaw);
+  const readBefore = spec.source?.read === "ai" || spec.source?.read === "partial";
+  const seen = readerSaw || (readBefore ? (freeNow ? "free" : "paid") : "");
   const missing = restored ? missingPlanFiles(notes, files) : [];
   const { price, failed: priceFailed, retry } = usePrice(spec);
   // The wait counts from when the person started the flow (or loaded the page), so
@@ -448,7 +450,7 @@ export function SendStep({ focus }: { focus: boolean }) {
         </Field>
 
         <p className="font-display text-sm leading-relaxed text-stone">
-          Free, no obligation. {aiRead ? PRIVACY_WORDS : PRIVACY_WORDS_NO_AI} {photosToo ? `${PHOTO_AI_WORDS} ` : ""}See our{" "}
+          Free, no obligation. {!seen ? PRIVACY_WORDS_NO_AI : seen === "free" ? `${PRIVACY_WORDS_FREE} ${PRIVACY_CONTACT_FREE}` : PRIVACY_WORDS} {photosToo ? `${PHOTO_AI_WORDS} ` : ""}See our{" "}
           <a href="/privacy" className="text-ivory/80 underline underline-offset-4">
             privacy policy
           </a>

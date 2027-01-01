@@ -33,6 +33,11 @@ export interface ReadingState {
   readerOn: boolean;
   /** The reader answered (or could not be asked): readerOn is known, not the default. */
   readerKnown: boolean;
+  /**
+   * The reader runs on Google's free plan: Google may keep the plans and people there may see them.
+   * True unless the reader itself says it is not (never promise privacy we are not sure of).
+   */
+  free: boolean;
 }
 
 export const useReading = create<ReadingState>()((set) => ({
@@ -50,6 +55,7 @@ export const useReading = create<ReadingState>()((set) => ({
   setEditArea: (editAreaId) => set({ editAreaId }),
   readerOn: true,
   readerKnown: false,
+  free: true,
 }));
 
 function env(name: string): string | undefined {
@@ -62,7 +68,7 @@ function env(name: string): string | undefined {
 
 let readerAsked: Promise<boolean> | null = null;
 
-/** Ask the plan reader if it is on. Any trouble counts as on (the read itself then says what happened). */
+/** Ask the plan reader if it is on, and on which Google plan. Any trouble counts as on (the read itself then says what happened). */
 export function checkReader(fetchImpl?: typeof fetch): Promise<boolean> {
   if (readerAsked && !fetchImpl) return readerAsked;
   const job = (async () => {
@@ -77,12 +83,12 @@ export function checkReader(fetchImpl?: typeof fetch): Promise<boolean> {
     const timer = setTimeout(() => ctrl?.abort(), 6000);
     try {
       const res = await (fetchImpl || fetch)(url, { method: "POST", headers, body: JSON.stringify({ action: "status" }), signal: ctrl?.signal });
-      const data = (await res.json().catch(() => null)) as { reading?: unknown } | null;
+      const data = (await res.json().catch(() => null)) as { reading?: unknown; free?: unknown } | null;
       const on = !(data && data.reading === false);
-      useReading.setState({ readerOn: on, readerKnown: true });
+      useReading.setState({ readerOn: on, readerKnown: true, free: data?.free !== false });
       return on;
     } catch {
-      useReading.setState({ readerOn: true, readerKnown: true });
+      useReading.setState({ readerOn: true, readerKnown: true, free: true });
       return true;
     } finally {
       clearTimeout(timer);
@@ -172,7 +178,10 @@ export function readErrorWords(e: unknown): string {
   return "We could not read these plans this time. That happens with some scans and very large sets.";
 }
 
-/** Read the uploaded plans. Moves to the Check step at once and reports real progress there. */
+/**
+ * Read the uploaded plans. Moves to the Check step at once and reports real progress there.
+ * The only way a page goes to Google: called by a tap ("Read my plans", "Try again", "Read again"), never by itself.
+ */
 export async function startReading(): Promise<void> {
   const id = ++runId;
   abort?.abort();
@@ -214,6 +223,9 @@ export async function startReading(): Promise<void> {
       fraction: 0.12,
     });
     const { readPlans } = await readerModule();
+    if (id !== runId) return;
+    // From here the pages go to Google: Send tells the truth about it, also after a reload.
+    usePlanFlow.getState().setReaderSaw(useReading.getState().free ? "free" : "paid");
     const read: PlanRead = await readPlans(
       pages,
       (p) => {

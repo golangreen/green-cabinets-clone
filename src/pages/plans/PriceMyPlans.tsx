@@ -5,7 +5,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import Seo from "@/components/Seo";
 import { PlanFlow } from "@/components/plans/PlanFlow";
-import { CABINETS_ONLY_WORDS, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "@/components/plans/describe";
+import { CABINETS_ONLY_WORDS, PRIVACY_TIP_FREE, PRIVACY_WORDS, PRIVACY_WORDS_FREE, PRIVACY_WORDS_NO_AI } from "@/components/plans/describe";
 import { useReading } from "@/components/plans/reading";
 import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
@@ -13,8 +13,15 @@ import { PAY_WORDS } from "@plans/paywall.ts";
 
 const PATH = "/price-my-plans";
 
+/**
+ * Paying for a second design is built but not switched on, and a page cannot ask the server about it
+ * before a design is sent. Set to true together with the payments on the server: the questions then
+ * tell the fee (PAY_WORDS.faq).
+ */
+const PAYMENTS_ON = false;
+
 const STEPS = [
-  { t: "Type a few sizes", d: "Or send your plans as a PDF or a photo. Close is fine, we check every size." },
+  { t: "Type a few sizes", d: "Or send your plans as a PDF or a photo. A rough size is fine. We check every size." },
   { t: "Pick your look", d: "Doors, finish, countertop and handles. See it in 3D with a price that updates as you go." },
   { t: "Get your final price", d: "We check every size by hand and send your final price within 1 business day." },
 ];
@@ -26,7 +33,7 @@ export const FAQS = [
   },
   {
     q: "Who sees my plans?",
-    a: "Your plans are private. When our plan reader is on, Google's AI reads them to find the cabinets. When we make a photo look of your room, Google's AI makes it from your 3D view. Only Green Cabinets sees your plans and details, and we use them only to price your project.",
+    a: "Green Cabinets, and we use them only to price your project. Google's AI sees them only if you tap Read my plans, to find the cabinets for you. When Google may keep them, we say so next to that button, before you tap. If you type your sizes instead, only we see your plans. When we make a photo look of your room, Google's AI makes it from your 3D view.",
   },
   {
     q: "Is the price on screen final?",
@@ -34,7 +41,7 @@ export const FAQS = [
   },
   {
     q: "Is it free?",
-    a: PAY_WORDS.faq,
+    a: PAYMENTS_ON ? PAY_WORDS.faq : "Yes. The design, the 3D view, the drawings and the price are free, with no obligation.",
   },
   {
     q: "What does the price include?",
@@ -56,6 +63,7 @@ export default function PriceMyPlans() {
   const big = usePlanFiles((s) => s.files.length === 0) && start;
   // Promise automatic reading only once the reader says it is on (it can be switched off).
   const reading = useReading((s) => s.readerOn && s.readerKnown);
+  const free = useReading((s) => s.free);
   return (
     <>
       <Seo
@@ -96,7 +104,7 @@ export default function PriceMyPlans() {
                     How it works
                   </h2>
                   <p className="mt-3 font-display text-[1rem] leading-relaxed text-ivory/70">
-                    It is free and takes a few minutes. {reading ? PRIVACY_WORDS : PRIVACY_WORDS_NO_AI}
+                    It is free and takes a few minutes. {!reading ? PRIVACY_WORDS_NO_AI : free ? `${PRIVACY_WORDS_FREE} ${PRIVACY_TIP_FREE}` : PRIVACY_WORDS}
                   </p>
                   <ol className="mt-7 grid gap-6 sm:grid-cols-3">
                     {STEPS.map((s, i) => (
