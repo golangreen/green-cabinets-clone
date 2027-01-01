@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN as D } from "../defaults";
 import { layoutVanity } from "../layout";
-import { STYLES, fit, shelfChoices, withStyle } from "../rules";
+import { STYLES, fit, shelfChoices, withStyle, withWalls } from "../rules";
 import type { VanityDesign } from "../types";
 
 const at = (p: Partial<VanityDesign>) => layoutVanity(fit({ ...D, ...p }));
@@ -35,6 +35,39 @@ describe("the vanity a shop would build", () => {
   });
   it("four drawers really are four drawers", () => {
     expect(at({ style: "four-drawer", width: 60 }).fronts.filter((f) => f.kind !== "door")).toHaveLength(4);
+  });
+});
+
+describe("a wall beside the vanity", () => {
+  const wall = (L: ReturnType<typeof layoutVanity>, W: number) => [r2(L.sinks[0].x + W / 2), r2(W / 2 - L.sinks[0].x)];
+  it("nobody picked a side for the sink yet: it goes to the end away from the only wall", () => {
+    const d = fit({ ...D, style: "four-drawer", width: 54, wallLeft: true });
+    expect(d.sinkSide).toBe("right");
+    expect(wall(layoutVanity(d), 54)[0]).toBeGreaterThanOrEqual(15);
+    expect(fit({ ...D, style: "four-drawer", width: 54, wallRight: true }).sinkSide).toBe("left");
+  });
+  it("one wall on the side of the sink moves the sink to the other end", () => {
+    const d = fit({ ...withStyle(D, "doors-drawers"), width: 72, sinks: 1, sinkSide: "left" });
+    expect(withWalls(d, true, false).sinkSide).toBe("right");
+    expect(withWalls(d, false, true).sinkSide).toBe("left");
+    expect(withWalls(d, true, true).sinkSide).toBe("left");
+    expect(withWalls(fit({ ...D, width: 36 }), true, false)).toMatchObject({ sinkSide: "center", wallLeft: true, wallRight: false });
+  });
+});
+
+describe("on the floor", () => {
+  it("over an open bottom shelf there are two rows of drawers, not one giant one", () => {
+    const L = at({ mount: "standing", openBase: true, width: 42, handle: "bar" });
+    expect(L.fronts).toHaveLength(2);
+    for (const f of L.fronts) expect(f.y1 - f.y0).toBeLessThan(12);
+  });
+  it("the gap over the top drawer is the 1/8 the sheet says", () => {
+    for (const handle of ["bar", "push", "channel"] as const)
+      for (const p of [{}, { openBase: true }, { sink: "vessel" as const, counterHeight: 29.5 }, { counterHeight: 35.5 }]) {
+        const d = fit({ ...D, mount: "standing", width: 42, handle, ...p });
+        const L = layoutVanity(d);
+        expect(r2(L.y1 - Math.max(...L.fronts.map((f) => f.y1))), `${handle} ${JSON.stringify(p)}`).toBe(handle === "channel" ? 1 : 0.13);
+      }
   });
 });
 

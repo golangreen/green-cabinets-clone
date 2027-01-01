@@ -145,6 +145,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
 
   const borough = useRadioKeys([...BOROUGHS, AWAY] as string[], contact.borough, (b) => edit({ borough: b }));
   const away = contact.borough === AWAY;
+  const wants = wantsFor(design, away);
   const place = awayPlace(contact);
   const delivery = place && deliveryWords(design, place);
   const near = away ? boroughOf(contact.zip.trim()) : null;
@@ -270,7 +271,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                           Delivery to {place.name}: <span className="plan-figures font-medium">{delivery.words}</span>.
                           {delivery.price !== null && (
                             <span className="block">
-                              With your vanity: <span className="plan-figures font-medium">{dollars(price.total + delivery.price)}</span>.
+                              With your {design.piece === "cabinet" ? "mirror cabinet" : design.piece === "set" ? "vanity and mirror" : "vanity"}: <span className="plan-figures font-medium">{dollars(price.total + delivery.price)}</span>.
                             </span>
                           )}
                         </span>
@@ -284,31 +285,33 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                 </div>
               )}
             </div>
-            <div>
-              <p id="vd-wants" className="mb-2 font-display text-[0.98rem] font-medium text-ivory">
-                Also price these for me
-              </p>
-              <div role="group" aria-labelledby="vd-wants" className="grid grid-cols-2 gap-2">
-                {wantsFor(design, away).map((w) => {
-                  const on = contact.wants.includes(w.id);
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      onClick={() => edit({ wants: on ? contact.wants.filter((x) => x !== w.id) : [...contact.wants, w.id] })}
-                      className={cn("plan-press flex min-h-[52px] items-center gap-2.5 rounded-xl border-2 px-3 text-left font-display text-[0.95rem] leading-tight", on ? "border-brass bg-[#1F1C19] text-ivory" : "border-white/15 text-ivory/90 hover:border-white/35")}
-                    >
-                      <span aria-hidden="true" className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2", on ? "border-brass bg-brass text-ink" : "border-white/35")}>
-                        {on && <Check className="h-4 w-4" strokeWidth={3} />}
-                      </span>
-                      {w.name}
-                    </button>
-                  );
-                })}
+            {wants.length > 0 && (
+              <div>
+                <p id="vd-wants" className="mb-2 font-display text-[0.98rem] font-medium text-ivory">
+                  Also price these for me
+                </p>
+                <div role="group" aria-labelledby="vd-wants" className="grid grid-cols-2 gap-2">
+                  {wants.map((w) => {
+                    const on = contact.wants.includes(w.id);
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() => edit({ wants: on ? contact.wants.filter((x) => x !== w.id) : [...contact.wants, w.id] })}
+                        className={cn("plan-press flex min-h-[52px] items-center gap-2.5 rounded-xl border-2 px-3 text-left font-display text-[0.95rem] leading-tight", on ? "border-brass bg-[#1F1C19] text-ivory" : "border-white/15 text-ivory/90 hover:border-white/35")}
+                      >
+                        <span aria-hidden="true" className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2", on ? "border-brass bg-brass text-ink" : "border-white/35")}>
+                          {on && <Check className="h-4 w-4" strokeWidth={3} />}
+                        </span>
+                        {w.name}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
             <Pills label="When do you need it? (optional)" value={contact.when} options={WHEN.map((w) => ({ value: w, name: w }))} onPick={(when) => edit({ when: when as Contact["when"] })} />
             <Field id="vd-notes" label="Anything else? (optional)">
               <textarea id="vd-notes" name="notes" rows={3} maxLength={2000} value={contact.notes} onChange={(e) => edit({ notes: e.target.value })} className="w-full rounded-xl border border-white/20 bg-white/[0.04] px-4 py-3 font-display text-base leading-snug text-ivory focus:border-brass focus:outline-none" />
@@ -326,7 +329,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
               {state === "slow" && "Still sending. Please keep this page open."}
               {state === "offline" && "You are offline. Your design is saved here. Tap Send when you are back online."}
               {state === "failed" && (words || "It did not send. Nothing is lost. Please try again.")}
-              {state === "failed" && fails > 1 && (
+              {state === "failed" && fails > 1 && !words.includes("orders@") && (
                 <>
                   {" "}
                   Or email us at{" "}

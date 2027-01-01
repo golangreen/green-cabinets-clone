@@ -36,6 +36,13 @@ for (const s of STYLES)
       for (const shelf of ["none", "left", "right", "both", "middle"] as const)
         for (const c of changes) sweep.push(fit({ ...withStyle(D, s.id), width, sinks, shelf, ...c }));
 
+describe("an open shelf at the bottom", () => {
+  it("the fronts end at the shelf panel, not at the cabinet bottom", () => {
+    expect(row(of({ width: 48, openBase: true }), "Fronts")).toContain("flush with the lower face of the shelf panel");
+    expect(row(of({ width: 48 }), "Fronts")).toContain("flush with the cabinet bottom");
+  });
+});
+
 describe("the build sheet: numbers from the shop's own calculator", () => {
   const d48 = of({ width: 48, finish: "tafisa-muse" });
   it("48 in: sizes, heights and fronts", () => {

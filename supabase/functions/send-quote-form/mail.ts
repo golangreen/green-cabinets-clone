@@ -378,7 +378,7 @@ const isAway = (f: QuoteForm) => /, delivery only$/.test(f.borough);
 /** What the total does not have in it: the same words as on the page (src/lib/vanity/say.ts). */
 export function notInPrice(piece: Designed["piece"]): string {
   const more = piece === "cabinet" ? "delivery" : piece === "set" ? "stone top, sink, faucet, delivery" : "stone top, sink, faucet, mirror, delivery";
-  return `Not in this price: ${more}, installation and sales tax. Your quote will list them.`;
+  return `Not in this price: ${more}, installation${piece === "cabinet" ? "" : ", connecting the water"} and sales tax. Your quote will list them.`;
 }
 
 // ---------------------------------------------------------------- the email to the shop
@@ -419,7 +419,7 @@ export function shopMail(f: QuoteForm, pictures: Pictures, left: string[], copy:
     h1(title),
     contactRows(f).length ? table(contactRows(f)) : "",
     f.notes ? callout(`<strong>Their note:</strong> ${esc(f.notes).replace(/\n/g, "<br>")}`) : "",
-    c?.wants.length ? p(`<strong>They also want:</strong> ${c.wants.map(esc).join(", ")}`, 15) : "",
+    c?.wants.length ? p(`<strong>Also to price:</strong> ${c.wants.map(esc).join(", ")}`, 15) : "",
     c?.total ? p(`<strong>Price they saw: ${esc(c.total)}.</strong> ${esc(note)}`, 15) : "",
     has("design_image") ? picture(cidOf("design_image"), "The customer's design") : "",
     c?.link ? button(c.link, "Open the design") : "",
@@ -435,7 +435,7 @@ export function shopMail(f: QuoteForm, pictures: Pictures, left: string[], copy:
       title,
       [f.name && `Name: ${f.name}`, f.email && `Email: ${f.email}`, f.emailTyped && `Email, as typed: ${f.emailTyped} (this address does not work)`, f.phone && `Phone: ${f.phone}`, f.borough && `Where: ${f.borough}`, f.when && `When: ${f.when}`],
       f.notes && `Their note:\n${f.notes}`,
-      c?.wants.length ? `They also want: ${c.wants.join(", ")}` : "",
+      c?.wants.length ? `Also to price: ${c.wants.join(", ")}` : "",
       c?.total ? `Price they saw: ${c.total}. ${note}` : "",
       c?.link ? `The design: ${c.link}` : "",
       left.length ? `Left out: ${left.join(", ")}. Open the design to see it.` : "",

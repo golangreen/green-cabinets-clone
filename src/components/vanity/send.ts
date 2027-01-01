@@ -37,7 +37,8 @@ export async function quoteForm({ design, contact, picture, guard }: { design: V
   const price = priceOf(design);
   const wants = wantsFor(design, contact.borough === AWAY).filter((w) => contact.wants.includes(w.id)).map((w) => w.name);
   const place = awayPlace(contact);
-  const totalNote = place ? notInPriceAway(design.piece, place.name, deliveryWords(design, place).words) : "";
+  const delivery = place && deliveryWords(design, place);
+  const totalNote = place && delivery ? notInPriceAway(design.piece, place.name, delivery.words) + (delivery.price === null ? "" : ` With delivery: about ${dollars(price.total + delivery.price)}.`) : "";
   const f = new FormData();
   f.set("name", contact.name.trim());
   f.set("email", contact.email.trim());

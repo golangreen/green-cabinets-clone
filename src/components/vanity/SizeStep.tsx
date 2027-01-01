@@ -129,6 +129,7 @@ export function Amount({ label, value, min, max, step = 1, unit = "in", onChange
 export function SizeStep() {
   const design = useVanity((s) => s.design);
   const set = useVanity((s) => s.set);
+  const setWalls = useVanity((s) => s.setWalls);
   const setWidth = useVanity((s) => s.setWidth);
   const setCabinet = useVanity((s) => s.setCabinet);
   const [more, setMore] = useState(false);
@@ -157,7 +158,7 @@ export function SizeStep() {
             { value: "right", name: "On the right" },
             { value: "both", name: "Both sides" },
           ]}
-          onPick={(v) => set({ wallLeft: v === "left" || v === "both", wallRight: v === "right" || v === "both" })}
+          onPick={(v) => setWalls(v === "left" || v === "both", v === "right" || v === "both")}
         />
       )}
       <button type="button" className="lux-btn-ghost mt-6 w-full" onClick={() => setHelp(true)}>

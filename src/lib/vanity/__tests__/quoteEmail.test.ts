@@ -234,7 +234,7 @@ describe("both emails know what was designed", () => {
     for (const w of ["Hi Maria", "Your cabinet estimate: $864", "The final price comes after we measure.", notInPrice("vanity"), "We will also price: Stone top, Installation.", link, OFFICE_PHONE, "1. We check"]) expect(mine).toContain(w);
     expect(mine).not.toMatch(/<|&amp;|drain|trap|undefined/i);
     const shop = shopMail(f, [], ["The picture (not a picture)"], true).text!;
-    for (const w of ["Name: Maria Lopez", "When: As soon as we can", "Phone: (718) 555-0100", "No elevator.", "They also want: Stone top", "BUILD SHEET", "Left out: The picture", link]) expect(shop).toContain(w);
+    for (const w of ["Name: Maria Lopez", "When: As soon as we can", "Phone: (718) 555-0100", "No elevator.", "Also to price: Stone top", "BUILD SHEET", "Left out: The picture", link]) expect(shop).toContain(w);
     expect(shop).toContain(f.quote);
   });
 });

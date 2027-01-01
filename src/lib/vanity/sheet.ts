@@ -160,12 +160,12 @@ export function checks(d: VanityDesign): string[] {
   if (d.piece !== "cabinet") {
     const L = layoutVanity(d);
     const close = closeWalls(d, L);
-    if (d.wallLeft && d.wallRight && L.W < 2 * SINK_TO_WALL) out.push(`There are ${inches(L.W)} inches between your walls. New York City code asks for ${2 * SINK_TO_WALL} inches between the walls for a sink. We will talk about what is possible.`);
-    else for (const w of close) out.push(`The middle of the sink is ${inches(w.gap)} inches from the ${w.side} wall. New York City code asks for ${SINK_TO_WALL}. We will talk about what is possible.`);
+    if (d.wallLeft && d.wallRight && L.W < 2 * SINK_TO_WALL) out.push(`There are ${inches(L.W)} inches between your walls. The building code asks for ${2 * SINK_TO_WALL} inches between the walls for a sink. We will talk about what is possible.`);
+    else for (const w of close) out.push(`The middle of the sink is ${inches(w.gap)} inches from the ${w.side} wall. The building code asks for ${SINK_TO_WALL}. We will talk about what is possible.`);
     if (fixedFronts(L).length) out.push(fixedText(L));
     if (L.split !== null) out.push("A vanity this wide comes in two pieces, so it fits in the elevator.");
     const apart = L.sinks.length > 1 ? L.sinks[1].x - L.sinks[0].x : 0;
-    if (apart && apart < 36 && !(d.wallLeft && d.wallRight)) out.push(`The two sinks are ${inches(apart)} inches apart. City code asks for ${SINK_TO_SINK}. If you have room for a wider vanity, 36 is more comfortable.`);
+    if (apart && apart < 36 && !(d.wallLeft && d.wallRight)) out.push(`The two sinks are ${inches(apart)} inches apart. The building code asks for ${SINK_TO_SINK}. If you have room for a wider vanity, 36 is more comfortable.`);
     if (!pipeZone(L).hidden) out.push(L.base ? "The pipe under the sink will show on the open bottom shelf." : "The pipe under the sink may show under the cabinet.");
     if (d.drain === "floor") out.push(`Your drain pipe comes from the floor. ${PIPE_WARNING}`);
   }
@@ -304,7 +304,7 @@ function partRows(d: VanityDesign, L: VanityLayout): Row[] {
 
 function buildRows(d: VanityDesign, L: VanityLayout): Row[] {
   const rows: Row[] = [
-    ["Fronts", `Inset: they go between the ends, flush with them. 1/8 gap at each end${L.openings.length > 1 || L.fronts.some((f) => f.kind === "door" && L.fronts.some((g) => g !== f && Math.abs(g.x0 - f.x1) < 0.2)) ? " and between two side by side" : ""}, ${d.handle === "channel" ? "1 over each row" : "1/8 over each row"}. ${L.openings.length > 1 ? "Side by side fronts meet in the middle of the upright" : "The bottom edge is flush with the cabinet bottom"}`],
+    ["Fronts", `Inset: they go between the ends, flush with them. 1/8 gap at each end${L.openings.length > 1 || L.fronts.some((f) => f.kind === "door" && L.fronts.some((g) => g !== f && Math.abs(g.x0 - f.x1) < 0.2)) ? " and between two side by side" : ""}, ${d.handle === "channel" ? "1 over each row" : "1/8 over each row"}. ${L.openings.length > 1 ? "Side by side fronts meet in the middle of the upright" : L.base ? "The bottom edge is flush with the lower face of the shelf panel" : "The bottom edge is flush with the cabinet bottom"}`],
     ["Panels", "3/4, in the finish above, both faces: the customer saw the inside in this color too. Band every edge that shows, same color"],
     ["Wood nobody sees", "3/4 plywood. The back is a 1/4 panel in the finish above"],
   ];

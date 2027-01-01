@@ -29,7 +29,7 @@ const PROS = [
 const CONS = [
   "Wall must be solid — pre-war plaster on lath needs blocking added",
   "Less storage than a 34½\" floor vanity (you lose ~6\"–10\" of vertical)",
-  "Drain rough-in must move up — usually 14\"–16\" off floor instead of 18\"–20\"",
+  "Drain pipe must move up: usually 19\"–22\" off the floor. We send the exact height",
   "Heavy stone tops require a French cleat or steel brackets, not just screws",
   "Co-op buildings sometimes require structural sign-off for wall-mount loads",
 ];

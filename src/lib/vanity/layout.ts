@@ -108,20 +108,20 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
     ];
   }
 
-  // the open shelf under the drawers: 8 in clear, and one row of drawers over it
+  // the open shelf under the drawers: 8 in clear. Over it one row of drawers, two when it stands on the floor
   let base: Rect | null = null;
   let fy0 = y0;
   let rows: number = style.rows;
   if (d.openBase) {
     base = { x0: xl, x1: xr, y0: y0 + t, y1: y0 + t + 8 };
     fy0 = base.y1;
-    rows = 1;
+    rows = d.mount === "standing" ? Math.min(2, style.rows) : 1;
     for (const b of bays) {
       b.y0 = base.y1 + t;
       b.shelves = shelvesIn(b.y0, b.y1);
     }
   }
-  if (d.mount === "standing" && H > 26 && rows === 2) rows = 3;
+  if (d.mount === "standing" && H > 26 && rows === 2 && !d.openBase) rows = 3;
 
   // front heights, top row first
   const free = y1 - fy0 - rows * channel;
@@ -131,6 +131,8 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
     const top = 7;
     heights = [top, dn8((free - top) / 2), dn8((free - top) / 2)];
   } else heights = Array.from({ length: rows }, () => dn8(free / rows));
+  // what the eighths leave goes to the top front, so the gap over it is the same as the others
+  heights[0] += free - heights.reduce((s, h) => s + h, 0);
 
   const cols: Array<[number, number]> = [];
   const spanOf: number[] = [];

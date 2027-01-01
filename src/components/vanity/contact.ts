@@ -70,7 +70,7 @@ export function check(c: Contact): ContactErrors {
   else if (!EMAIL.test(c.email.trim())) e.email = "Check your email. It should look like name@mail.com";
   if (c.phone.trim() && digits(c.phone).length !== 10) e.phone = "Check your phone number. It needs 10 digits. You can also leave it empty.";
   if (!c.borough) e.borough = "Please tap where the bathroom is.";
-  if (c.borough === AWAY && !placeOf(c.zip.trim())) e.zip = "Please type your ZIP code. It has 5 numbers.";
+  if (c.borough === AWAY && !placeOf(c.zip.trim())) e.zip = /^\d{5}$/.test(c.zip.trim()) ? "We do not know this ZIP code. Check it, or write to orders@greencabinetsny.com." : "Please type your ZIP code. It has 5 numbers.";
   return e;
 }
 

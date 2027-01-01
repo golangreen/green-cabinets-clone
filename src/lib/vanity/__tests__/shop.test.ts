@@ -84,7 +84,7 @@ describe("what the sheet says about the cabinet", () => {
     for (const l of ["Fronts", "Panels", "Wood nobody sees", "Drawer boxes"]) expect(row(D, l, "How it is built (shop standard)"), l).toBeTruthy();
   });
   it("the email about the price and the sheet say the same about what is not in it", () => {
-    expect(notInPrice("vanity")).toBe("Not in this price: stone top, sink, faucet, mirror, delivery, installation and sales tax. Your quote will list them.");
+    expect(notInPrice("vanity")).toBe("Not in this price: stone top, sink, faucet, mirror, delivery, installation, connecting the water and sales tax. Your quote will list them.");
     expect(notInPrice("set")).not.toContain("mirror");
     expect(notInPrice("cabinet")).toBe("Not in this price: delivery, installation and sales tax. Your quote will list them.");
     expect(text(D)).toContain(`Total: $648. ${notInPrice("vanity")}`);

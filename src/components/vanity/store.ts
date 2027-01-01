@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
 import { fromOld, fromQuery, openLink, toQuery } from "@/lib/vanity/link";
-import { fit, styleOf, withStyle, withWidth } from "@/lib/vanity/rules";
+import { fit, styleOf, withStyle, withWalls, withWidth } from "@/lib/vanity/rules";
 import { inches } from "@/lib/vanity/price";
 import type { CabinetDesign, StyleId, VanityDesign } from "@/lib/vanity/types";
 
@@ -34,6 +34,7 @@ interface VanityState {
   set: (p: Partial<VanityDesign>) => void;
   setCabinet: (p: Partial<CabinetDesign>) => void;
   setWidth: (w: number) => void;
+  setWalls: (left: boolean, right: boolean) => void;
   setStyle: (s: StyleId) => void;
   replace: (d: VanityDesign) => void;
   go: (t: Tab) => void;
@@ -98,6 +99,11 @@ export const useVanity = create<VanityState>((put, get) => {
     visiting: false,
     set: (p) => change(fit({ ...get().design, ...p })),
     setCabinet: (p) => change(fit({ ...get().design, cabinet: { ...get().design.cabinet, ...p } })),
+    setWalls: (left, right) => {
+      const before = fit({ ...get().design, wallLeft: left, wallRight: right });
+      const after = withWalls(get().design, left, right);
+      change(after, after.sinkSide === before.sinkSide ? null : { text: `We moved the sink to the ${after.sinkSide}, away from the wall.`, undo: before, key: ++notes });
+    },
     setWidth: (w) => {
       const before = get().design;
       let after = withWidth(before, w);

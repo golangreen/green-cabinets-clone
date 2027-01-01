@@ -3,7 +3,8 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEAD_STONES, OWN_TOP, STONES, stoneOf, stoneTile, type Stone } from "@/lib/vanity/catalog";
-import { LED, SHELF, dollars, inches, rateFor } from "@/lib/vanity/price";
+import { LED, SHELF, dollars, inches, priceOf, rateFor } from "@/lib/vanity/price";
+import { layoutVanity } from "@/lib/vanity/layout";
 import { canOpenBase, shelfChoices, shelfMax, sinkSides, styleOf } from "@/lib/vanity/rules";
 import { checks } from "@/lib/vanity/sheet";
 import { CABINET_NAMES, SHELF_NAMES } from "./words";
@@ -100,6 +101,9 @@ function MoreOptions() {
   const shelves = shelfChoices(d);
   const pipe = d.openBase && checks(d).find((n) => n.includes("open bottom shelf"));
   const sides = sinkSides(d);
+  // over the shelf there are fewer drawers, so fewer handles too
+  const baseShelf = priceOf({ ...d, openBase: true }).total - priceOf({ ...d, openBase: false }).total;
+  const twoRows = Math.max(...layoutVanity(d).fronts.map((f) => f.row)) === 1;
   return (
     <details className="vd-more group mt-6 border-t border-white/10">
       <summary className="plan-press flex min-h-[60px] cursor-pointer items-center justify-between gap-3 font-display text-[1rem] font-medium text-ivory">
@@ -113,9 +117,9 @@ function MoreOptions() {
             {d.shelf !== "none" && <Amount label="Shelf width" value={d.shelfWidth} min={8} max={shelfMax(d)} onChange={(shelfWidth) => set({ shelfWidth })} />}
           </div>
         )}
-        {canOpenBase(d) && <Switch title="Open shelf at the bottom" sub={`For towels, +${dollars(SHELF)}`} on={d.openBase} onChange={(openBase) => set({ openBase })} />}
+        {canOpenBase(d) && <Switch title="Open shelf at the bottom" sub={`For towels, +${dollars(baseShelf)}`} on={d.openBase} onChange={(openBase) => set({ openBase })} />}
         {pipe && <p className="!mt-3 font-display text-[0.92rem] leading-snug text-ivory/80">{pipe}</p>}
-        {(d.style === "two-drawer" || d.style === "four-drawer" || d.style === "six-drawer") && !d.openBase && (
+        {(d.style === "two-drawer" || d.style === "four-drawer" || d.style === "six-drawer") && twoRows && (
           <Pills
             label="Drawer sizes"
             value={d.rowSplit}

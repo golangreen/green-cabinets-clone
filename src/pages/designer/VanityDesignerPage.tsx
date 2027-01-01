@@ -14,7 +14,7 @@ const HIGH = Math.max(...Object.values(RATES));
 const FAQS = [
   {
     q: "How much does a custom bathroom vanity cost in NYC?",
-    a: `The cabinet is ${dollars(LOW)} to ${dollars(HIGH)} an inch, by the panel you pick. A 24 inch cabinet starts at ${dollars(24 * LOW)}, 36 inches at ${dollars(36 * LOW)}, and 60 inches at ${dollars(60 * LOW)}. Stone, sink, faucet, delivery, installation and sales tax are not in that price. Your quote lists them.`,
+    a: `The cabinet is ${dollars(LOW)} to ${dollars(HIGH)} an inch, by the panel you pick. A 24 inch cabinet starts at ${dollars(24 * LOW)}, 36 inches at ${dollars(36 * LOW)}, and 60 inches at ${dollars(60 * LOW)}. Stone, sink, faucet, delivery, installation, connecting the water and sales tax are not in that price. Your quote lists them.`,
   },
   {
     q: "Can you build a vanity to an exact size?",

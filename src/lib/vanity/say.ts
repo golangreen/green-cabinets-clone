@@ -17,10 +17,10 @@ export function finishWords(id: string): string {
 /** What the total does not have in it. The email says the same words (supabase/functions/send-quote-form/mail.ts). */
 export function notInPrice(piece: VanityDesign["piece"]): string {
   const more = piece === "cabinet" ? "delivery" : piece === "set" ? "stone top, sink, faucet, delivery" : "stone top, sink, faucet, mirror, delivery";
-  return `Not in this price: ${more}, installation and sales tax. Your quote will list them.`;
+  return `Not in this price: ${more}, installation${piece === "cabinet" ? "" : ", connecting the water"} and sales tax. Your quote will list them.`;
 }
 /** The same outside our boroughs, where we deliver and somebody else installs. `delivery`: "about $200". */
 export function notInPriceAway(piece: VanityDesign["piece"], state: string, delivery: string): string {
   const more = piece === "cabinet" ? "" : piece === "set" ? "stone top, sink, faucet and " : "stone top, sink, faucet, mirror and ";
-  return `Not in this price: ${more}sales tax. Delivery to ${state}: ${delivery}. Your own installer puts it in.`;
+  return `Not in this price: ${more}sales tax. Delivery to ${state}: ${delivery}. Your own installer puts it in${piece === "cabinet" ? "" : " and connects the water"}.`;
 }

@@ -44,8 +44,18 @@ describe("the quote form", () => {
     const customer = JSON.parse(String(f.get("customer")));
     expect(f.get("borough")).toBe("07102 New Jersey, delivery only");
     expect(customer.wants).toEqual(["Stone top"]);
-    expect(customer.totalNote).toBe("Not in this price: stone top, sink, faucet, mirror and sales tax. Delivery to New Jersey: about $200. Your own installer puts it in.");
+    expect(customer.totalNote).toBe("Not in this price: stone top, sink, faucet, mirror and sales tax. Delivery to New Jersey: about $200. Your own installer puts it in and connects the water. With delivery: about $848.");
     expect(String(f.get("quote"))).toContain("Delivery to New Jersey: about $200");
+  });
+  it("five numbers that are no ZIP we deliver to get their own words", () => {
+    const far = { ...ok, borough: AWAY };
+    expect(check({ ...far, zip: "0710" }).zip).toBe("Please type your ZIP code. It has 5 numbers.");
+    for (const zip of ["00802", "09012"]) expect(check({ ...far, zip }).zip).toBe("We do not know this ZIP code. Check it, or write to orders@greencabinetsny.com.");
+  });
+  it("far away the email shows the total with the delivery in it", async () => {
+    const note = async (zip: string) => JSON.parse(String((await quoteForm({ design: DEFAULT_DESIGN, contact: { ...ok, borough: AWAY, zip }, picture: null, guard: { hp: "", elapsedMs: 9000 } })).get("customer"))).totalNote;
+    expect(await note("07102")).toMatch(/With delivery: about \$848\.$/);
+    expect(await note("99501")).not.toMatch(/With delivery/);
   });
   it("describes a mirror cabinet alone without a vanity", () => {
     const d = { ...DEFAULT_DESIGN, piece: "cabinet" as const };

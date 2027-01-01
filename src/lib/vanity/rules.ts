@@ -130,7 +130,8 @@ export function fit(d: VanityDesign): VanityDesign {
   o.shelfWidth = clamp(snap(num(d.shelfWidth, 12), 0.5), 8, o.shelf === "none" ? 18 : Math.max(8, shelfMax(o)));
   if (!canOpenBase(o)) o.openBase = false;
   const sides = sinkSides(o);
-  if (sides.length && !sides.includes(o.sinkSide)) o.sinkSide = sides[0];
+  // nobody picked an end yet: away from the only wall
+  if (sides.length && !sides.includes(o.sinkSide)) o.sinkSide = o.wallLeft && !o.wallRight && sides.includes("right") ? "right" : sides[0];
   if (o.mount === "standing") {
     // from the floor up: the kick takes what the cabinet leaves
     o.height = clamp(snap(o.counterHeight - (s.id === "stone-apron" ? APRON_T : STONE_T) - TOE_KICK, 1 / 16), 10, 32);
@@ -141,6 +142,13 @@ export function fit(d: VanityDesign): VanityDesign {
   return o;
 }
 export const TOE_KICK = 4;
+
+/** The walls beside it. One wall: a single sink on that side goes to the other end, with room for the elbows. */
+export function withWalls(d: VanityDesign, wallLeft: boolean, wallRight: boolean): VanityDesign {
+  const n = fit({ ...d, wallLeft, wallRight });
+  const [near, far]: Side[] = wallLeft ? ["left", "right"] : ["right", "left"];
+  return wallLeft !== wallRight && n.sinkSide === near && sinkSides(n).includes(far) ? fit({ ...n, sinkSide: far }) : n;
+}
 
 /** The style asked for, or the nearest one that can be built this wide. */
 export function styleForWidth(id: StyleId, width: number): StyleId {
