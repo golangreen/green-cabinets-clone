@@ -81,6 +81,13 @@ describe("match my plan", () => {
     expect(hasUppers(setUppers(off, 0, true), 0)).toBe(true);
     expect(setUppers(off, 1, false).uppers).toBe(false);
   });
+  it("on a plan with no wall cabinets, each wall still has its own switch", () => {
+    const bare: KitchenSpec = { ...L, uppers: false, drawn: { ...L.drawn!, walls: L.drawn!.walls.map((w) => ({ floor: w.floor })) } };
+    const on = setUppers(bare, 0, true);
+    expect([on.uppers, hasUppers(on, 0), hasUppers(on, 1)]).toEqual([true, true, false]);
+    const off = setUppers(bare, 0, false);
+    expect([off.uppers, hasUppers(off, 0), hasUppers(off, 1)]).toEqual([false, false, false]);
+  });
   it("fills any room with cabinets somebody can build, and never touches the piece in hand", () => {
     const keep: DrawnFloor = { kind: "range", width: 48 };
     for (let room = 60; room <= 240; room += 1.5) {

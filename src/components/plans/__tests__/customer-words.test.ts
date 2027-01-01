@@ -126,6 +126,17 @@ describe("upper cabinet heights", () => {
   });
 });
 
+describe("a kitchen that follows a plan", () => {
+  it("says in plain words what the customer can fix, and promises no fix from us for it", () => {
+    const r = customerChecks([
+      { id: "drawn-length", ok: false, text: "The cabinets add up to the wall" },
+      { id: "drawn-sink", ok: false, text: "A sink in the kitchen" },
+    ]);
+    expect(r.fixes).toEqual(["On one wall the pieces add up to more than the wall. Please check the sizes.", "There is no sink in this kitchen yet. Add one if yours has one."]);
+    expect(r.closing).toBe("");
+  });
+});
+
 describe("finishes", () => {
   it("solid colors named after a word with 'ash' or 'pine' in it have no wood grain", () => {
     expect(lookupFinish("egger-w1100-st9")?.woodgrain).toBe(false); // Alpine White

@@ -232,7 +232,8 @@ export async function startReading(): Promise<void> {
         if (id !== runId) return;
         useReading.setState({ message: p.message, fraction: 0.12 + Math.max(0, Math.min(1, p.fraction)) * 0.86 });
       },
-      { signal },
+      // Google's free plan gives the whole site a few reads a day: one for each set of plans
+      { signal, maxReads: useReading.getState().free ? 1 : 3 },
     );
     if (id !== runId) return;
     finishRead(read, pageCount, typedBefore);

@@ -293,6 +293,8 @@ export function customerChecks(checks: Array<{ id: string; ok: boolean; text: st
     window: "The sink does not line up with the window.",
     "vanity-sinks": "Two sinks need a wider vanity, so we drew one.",
     fit: SIZES_WORDS,
+    "drawn-length": "On one wall the pieces add up to more than the wall. Please check the sizes.",
+    "drawn-sink": "There is no sink in this kitchen yet. Add one if yours has one.",
     compact: "This is a small kitchen, so we used a narrower dishwasher and stove to fit everything.",
   };
   const good: string[] = [];
@@ -311,7 +313,7 @@ export function customerChecks(checks: Array<{ id: string; ok: boolean; text: st
     } else if (c.id === "counter" && short.length > 1) continue; // the line about the counter beside them says it
     else {
       fixes.push(FIX[c.id] || "Something here could work better.");
-      if (c.id !== "depth" && c.id !== "fit") helped++;
+      if (!["depth", "fit", "drawn-length", "drawn-sink"].includes(c.id)) helped++; // these are theirs to change
     }
   }
   const lines = fixes.length - (tight ? 1 : 0);

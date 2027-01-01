@@ -229,7 +229,8 @@ export function setCorner(k: KitchenSpec, spot: Spot, to: Corner): Change {
 
 /** Wall cabinets above this wall: on (they follow the base cabinets) or none. */
 export function setUppers(k: KitchenSpec, at: number, on: boolean): KitchenSpec {
-  const walls = k.drawn!.walls.map((w, i) => (i !== at ? w : on ? { floor: w.floor } : { floor: w.floor, upper: [] }));
+  // a kitchen with none says so once for every wall: each wall gets its own answer here
+  const walls = k.drawn!.walls.map((w, i) => (i !== at ? (k.uppers ? w : { ...w, upper: [] }) : on ? { floor: w.floor } : { floor: w.floor, upper: [] }));
   return { ...k, uppers: on || walls.some((w) => !w.upper || w.upper.length > 0), drawn: { ...k.drawn!, walls } };
 }
 export const hasUppers = (k: KitchenSpec, at: number): boolean => Boolean(k.uppers && k.drawn && (k.drawn.walls[at]?.upper === undefined || k.drawn.walls[at].upper!.some((u) => u.kind === "wall")));
