@@ -3,7 +3,7 @@
 // eval runs can not get around either.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUSY_MESSAGE, FriendlyError, generateJson } from "../../../../supabase/functions/plan-read/model.ts";
-import { DAILY_GLOBAL, OFF_MESSAGE, admit, dailyCaps, ipOf, readMode, statusOf, units, type GateAsk } from "../../../../supabase/functions/plan-read/limits.ts";
+import { DAILY_GLOBAL, OFF_MESSAGE, admit, dailyCaps, ipOf, modeFor, readMode, statusOf, units, type GateAsk } from "../../../../supabase/functions/plan-read/limits.ts";
 
 const ok = (text = '{"a":1}') =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } }), { status: 200 });
@@ -134,6 +134,13 @@ describe("the owner's switch", () => {
     expect(statusOf("on")).toEqual({ reading: true });
     expect(statusOf("free")).toEqual({ reading: true, free: true });
     expect(statusOf("off")).toEqual({ reading: false });
+  });
+
+  it("the free plan is only for a page that tells people first: the iPhone app in the store does not, so for it reading is off", () => {
+    expect(modeFor("free", true)).toBe("free");
+    for (const told of [undefined, false, "true", 1]) expect(modeFor("free", told)).toBe("off");
+    expect(modeFor("on", undefined)).toBe("on");
+    expect(modeFor("off", true)).toBe("off");
   });
 });
 

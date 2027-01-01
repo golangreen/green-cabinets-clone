@@ -82,7 +82,7 @@ export function checkReader(fetchImpl?: typeof fetch): Promise<boolean> {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = setTimeout(() => ctrl?.abort(), 6000);
     try {
-      const res = await (fetchImpl || fetch)(url, { method: "POST", headers, body: JSON.stringify({ action: "status" }), signal: ctrl?.signal });
+      const res = await (fetchImpl || fetch)(url, { method: "POST", headers, body: JSON.stringify({ action: "status", told: true }), signal: ctrl?.signal });
       const data = (await res.json().catch(() => null)) as { reading?: unknown; free?: unknown } | null;
       const on = !(data && data.reading === false);
       useReading.setState({ readerOn: on, readerKnown: true, free: data?.reading !== true || data.free === true });
@@ -225,15 +225,17 @@ export async function startReading(): Promise<void> {
     const { readPlans } = await readerModule();
     if (id !== runId) return;
     // From here the pages go to Google: Send tells the truth about it, also after a reload.
-    usePlanFlow.getState().setReaderSaw(useReading.getState().free ? "free" : "paid");
+    const free = useReading.getState().free;
+    usePlanFlow.getState().setReaderSaw(free ? "free" : "paid");
     const read: PlanRead = await readPlans(
       pages,
       (p) => {
         if (id !== runId) return;
         useReading.setState({ message: p.message, fraction: 0.12 + Math.max(0, Math.min(1, p.fraction)) * 0.86 });
       },
-      // Google's free plan gives the whole site a few reads a day: one for each set of plans
-      { signal, maxReads: useReading.getState().free ? 1 : 3 },
+      // Google's free plan gives the whole site a few reads a day: one for each set of plans.
+      // told: the note about the free plan was on the page. Without it the reader keeps the free plan off.
+      { signal, maxReads: free ? 1 : 3, extra: { told: free } },
     );
     if (id !== runId) return;
     finishRead(read, pageCount, typedBefore);

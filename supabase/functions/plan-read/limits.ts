@@ -21,6 +21,15 @@ export function readMode(value: unknown): ReadMode {
   return value === "on" || value === "free" ? value : "off";
 }
 
+/**
+ * The switch as it holds for one caller. Google's free plan may keep what is sent, so it is only
+ * for a page that says so before the tap ("told": true in the body). The iPhone app in the store
+ * promises that only we see the plans, and old open pages may too: for them reading is off.
+ */
+export function modeFor(mode: ReadMode, told: unknown): ReadMode {
+  return mode === "free" && told !== true ? "off" : mode;
+}
+
 /** What the page is told (action "status"). */
 export function statusOf(mode: ReadMode): { reading: boolean; free?: true } {
   return mode === "free" ? { reading: true, free: true } : { reading: mode === "on" };

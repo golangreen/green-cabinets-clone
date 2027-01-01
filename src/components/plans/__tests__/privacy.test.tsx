@@ -89,6 +89,25 @@ describe("the words by the button", () => {
     expect(container.textContent!.split("Google may keep them")).toHaveLength(2);
   });
 
+  it("the reader hears that the note was shown, and never when it was not", async () => {
+    for (const free of [true, false]) {
+      serve({ reading: true, ...(free ? { free: true } : {}) });
+      forgetReaderCheck();
+      calls.length = 0;
+      readPlans.mockClear();
+      const { container, unmount } = flow();
+      await settle();
+      expect(calls.find((c) => c.includes('"status"'))).toContain('"told":true');
+      await addFile(container);
+      fireEvent.click(await screen.findByRole("button", { name: "Read my plans" }));
+      await waitFor(() => expect(readPlans).toHaveBeenCalledTimes(1));
+      expect(readPlans.mock.calls[0][2]).toMatchObject({ extra: { told: free } });
+      unmount();
+      S().reset();
+      usePlanFiles.getState().clear();
+    }
+  });
+
   it("paid: the plans are private", async () => {
     serve({ reading: true });
     const { container } = flow();

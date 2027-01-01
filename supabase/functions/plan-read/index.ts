@@ -1,6 +1,7 @@
 // Price my plans: AI plan reading.
 //
-// POST { action: "status" } -> { reading: boolean, free?: true }   free: on Google's free plan
+// POST { action: "status", told: true } -> { reading: boolean, free?: true }   free: on Google's free plan
+// told: this page tells people about the free plan before they send. Without it the free plan is off (limits.ts modeFor).
 // POST { action: "triage", pages: [{ index, image, width, height, text? }] }       up to 80 small pages
 //   -> { pages: PlanPage[], failed?: number[] }
 // POST { action: "read", pages: [{ index, image, width, height, text?, closeUps? }], context? } up to 8 large pages
@@ -30,7 +31,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { BUSY_MESSAGE, FriendlyError, generateJson, pool, type ErrorCode, type Usage } from "./model.ts";
 import { itemToRaw, normArea, normPages, normRead, withCount } from "./normalize.ts";
-import { FREE_TRIAGE_BATCH, ipOf, OFF_MESSAGE, readMode, type ReadMode, statusOf, TRIAGE_BATCH, units } from "./limits.ts";
+import { FREE_TRIAGE_BATCH, ipOf, modeFor, OFF_MESSAGE, readMode, type ReadMode, statusOf, TRIAGE_BATCH, units } from "./limits.ts";
 import { checkPage, checkPages, type InPage, MAX_CLOSE_UPS, pageParts } from "./pages.ts";
 import { corsGate, corsHeadersFor } from "../_shared/plans-server/http.ts";
 import { readGate } from "../_shared/plans-server/readLimits.ts";
@@ -347,15 +348,15 @@ async function handle(req: Request): Promise<Response> {
 
   const action = body.action;
   if (action === "status") {
-    return new Response(JSON.stringify(statusOf(await readingMode())), {
+    return new Response(JSON.stringify(statusOf(modeFor(await readingMode(), body.told))), {
       status: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" },
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   }
   if (action !== "triage" && action !== "read" && action !== "refine") return fail("Unknown action.", 400, "invalid");
   const evalRun = await isEval(req);
   // The owner's switch comes first, for eval runs too: no page is looked at while it is off.
-  const mode = await readingMode();
+  const mode = modeFor(await readingMode(), evalRun || body.told);
   if (mode === "off") return fail(OFF_MESSAGE, 503, "off");
   const free = mode === "free";
   const opt: Options = { ...(evalRun ? evalOptions(body) : {}), free };
