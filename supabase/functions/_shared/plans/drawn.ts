@@ -426,7 +426,7 @@ function floorPiece(f: DrawnFloor, top: number, ceiling: number): Draft {
       const h = coded?.height && coded.height >= 60 ? Math.min(ceiling, coded.height) : top;
       const d = f.depth ?? (coded?.depth && coded.depth >= 9 && coded.depth <= 30 ? coded.depth : BASE_DEPTH);
       const label = coded ? printed(f.code!) : `${f.kind === "oven" ? "OV" : "TP"}${num(w)}${num(d)}${Math.round(h)}`;
-      if (f.kind === "oven") return box("tall", /^O/.test(label) ? label : `OV${num(w)}${num(d)}${Math.round(h)}`, 2, 1, { height: h, depth: d });
+      if (f.kind === "oven") return box("tall", /^O/.test(label) ? label : `OV${num(w)}${num(d)}${Math.round(h)}`, 2, 2, { height: h, depth: d });
       return box("tall", label, (w >= 24 ? 2 : 1) * (h > 84 ? 2 : 1), 0, { height: h, depth: d });
     }
     default: {
@@ -697,7 +697,7 @@ function build(area: Area, k: KitchenSpec): AreaLayout {
   if (spot) layout.window = { run: spot.run, from: spot.from, to: spot.to, sill: WINDOW_SILL, head: Math.max(WINDOW_SILL + 12, Math.min(WINDOW_HEAD, ceiling - 6)) };
   if (g.across) layout.across = g.across;
   if (k.stops) layout.stops = { left: !!k.stops.left, right: !!k.stops.right };
-  layout.checks = checksOf(g, layout, plan, island, spot, k, lines);
+  layout.checks = checksOf(g, layout, planOf(g), island, spot, k, lines);
   return layout;
 }
 
@@ -887,6 +887,7 @@ function checksOf(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Island
   for (const c of nkbaChecks(g, seen, plan, island, spot)) {
     if (c.id === "compact" || c.id === "tall") continue;
     if (c.id === "dw" && !c.ok) out.push({ ...c, why: plan.sink ? "The dishwasher is not beside the sink." : "There is no sink to go with the dishwasher." });
+    else if (c.id === "sink-size" && !c.ok && plan.sink) out.push({ ...c, why: `The sink cabinet is ${inches(plan.sink.to - plan.sink.from)}; 30 in or more is better.` });
     else if (c.id === "window" && !c.ok) out.push({ ...c, why: spot?.hit ? "The stove stands in front of the window." : "The sink is not under the window." });
     else if (c.id === "counter") out.push(counterCheck(layout, c));
     else if (c.id === "hood" && !layout.runs.some((r) => r.pieces.some((p) => p.kind === "hood"))) continue;
@@ -1107,8 +1108,8 @@ export function drawnAppliances(drawn: DrawnKitchen, a: KitchenSpec["appliances"
   const range = find("range");
   const fridge = find("fridge");
   const out: KitchenSpec["appliances"] = { ...a, sink: !!find("sink"), dishwasher: !!find("dishwasher"), range: !!range, fridge: !!fridge };
-  if (range) out.rangeWidth = range.width;
-  if (fridge) out.fridgeWidth = fridgeSize(fridge.width);
+  if (range) out.rangeWidth = Math.min(72, Math.max(15, range.width));
+  if (fridge) out.fridgeWidth = Math.min(72, Math.max(18, fridgeSize(fridge.width)));
   const hood = drawn.walls.some((w) => w.upper?.some((u) => u.kind === "hood"));
   if (hood) out.hood = true;
   else if (range && drawn.walls.some((w) => w.upper?.length && w.floor.includes(range))) out.hood = false;

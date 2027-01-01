@@ -6,6 +6,7 @@ import { boxMesh } from "./geom";
 import { frustumGeo, rod, type Ctx } from "./parts";
 import { FRONT_T, REVEAL, TOE_BASE, TOE_SET } from "./fronts";
 import type { SinkCut } from "./counters";
+import { ovenZone } from "../ovenTower";
 
 function bar(g: THREE.Object3D, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, out: number, r = 0.42) {
   // a handle bar from a to b, standing `out` inches proud on two posts (posts go back along -Z)
@@ -77,6 +78,23 @@ export function range(g: THREE.Object3D, ctx: Ctx, p: Piece) {
       g.add(cap);
     }
   }
+}
+
+/** The oven in a wall oven cabinet: stainless with a dark glass door, controls on top and a bar handle. */
+export function wallOven(g: THREE.Object3D, ctx: Ctx, p: Piece) {
+  const S = ctx.lib.common("stainless");
+  const K = ctx.lib.common("black-glass");
+  const { from, to } = ovenZone(p.height);
+  const x0 = p.x + 0.6;
+  const x1 = p.x + p.width - 0.6;
+  const y0 = p.elevation + from + REVEAL;
+  const y1 = p.elevation + to - REVEAL;
+  const fz = p.depth;
+  g.add(boxMesh(S, x0, y0, fz - 1.2, x1, y1, fz + 0.2, { r: 0.15 }));
+  g.add(boxMesh(K, x0 + 0.5, y1 - 4.6, fz + 0.2, x1 - 0.5, y1 - 0.5, fz + 0.28, { cast: false }));
+  g.add(boxMesh(S, x0 + 0.1, y0 + 0.6, fz, x1 - 0.1, y1 - 5, fz + 0.8, { r: 0.25 }));
+  g.add(boxMesh(K, x0 + 3, y0 + 4, fz + 0.8, x1 - 3, y1 - 10, fz + 0.86, { cast: false }));
+  bar(g, S, new THREE.Vector3(x0 + 2.5, y1 - 7.2, fz + 2.4), new THREE.Vector3(x1 - 2.5, y1 - 7.2, fz + 2.4), 1.6, 0.45);
 }
 
 export function fridge(g: THREE.Object3D, ctx: Ctx, p: Piece) {

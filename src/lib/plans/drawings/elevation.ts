@@ -6,7 +6,9 @@
 
 import { AREA_WORDS } from "@plans/catalog.ts";
 import { deskLegs } from "@plans/layout.ts";
+import { openSides, standsThrough } from "@plans/spans.ts";
 import type { Area, AreaLayout, DoorStyle, Materials, Piece, Run } from "@plans/types.ts";
+import { isOvenTower, ovenZone } from "../ovenTower";
 import { formatFtIn, formatIn, formatSize } from "./format";
 import { chainSegs, mergeSlivers, sinkOver, type Drawing } from "./plan";
 import {
@@ -269,11 +271,13 @@ function drawElevation(
 
   // ------------------------------------------------ backdrop: backsplash zone, window, ceiling
   const win = layout.window?.run === runIndex ? layout.window : undefined;
+  // bare floor the plan leaves between the cabinets
+  const bare = (run.gaps || []).map(([a, b]) => ({ x: a, width: b - a }));
   const uppers = upperPieces.filter((p) => p.kind !== "hood");
   const upperBottom = uppers.reduce((m, p) => Math.min(m, p.elevation), Infinity);
   if (run.counter && !run.island && ext.counterTop && (layout.kind === "kitchen" || layout.kind === "bar")) {
     const zTop = Number.isFinite(upperBottom) ? upperBottom : ext.counterTop + 18;
-    const blocked = floorPieces.filter((p) => p.kind === "tall" || p.kind === "fridge");
+    const blocked: Array<Pick<Piece, "x" | "width">> = [...floorPieces.filter((p) => p.kind === "tall" || p.kind === "fridge"), ...bare].sort((a, b) => a.x - b.x);
     let x = run.counter.from;
     const spans: Array<[number, number]> = [];
     for (const b of blocked) {
@@ -413,8 +417,21 @@ function drawElevation(
         break;
       case "tall": {
         box(x, zb, w, zt - zb, `fill="${fill}" stroke="${pal.ink}" stroke-width="${lw}"`);
-        const per = p.doors >= 4 ? 2 : Math.max(1, p.doors);
-        if (p.doors >= 4) {
+        if (isOvenTower(p)) {
+          const o = ovenZone(h);
+          drawers(x, w, zb, z0 + o.from - zb, Math.max(1, p.drawers));
+          box(x + 0.6, z0 + o.from + 0.3, w - 1.2, o.to - o.from - 0.6, `fill="${pal.appliance}" stroke="${pal.ink}" stroke-width="${lw}"`);
+          box(x + 3.5, z0 + o.from + 4, w - 7, o.to - o.from - 14, `fill="${pal.toe}" stroke="${pal.ink2}" stroke-width="0.6"`);
+          box(x + 3, z0 + o.to - 7.6, w - 6, 0.9, `rx="${n(0.45 * sc)}" fill="${pal.ink2}" stroke="none"`);
+          sh.push(line(X(x + 0.6), Y(z0 + o.to - 5), X(x + w - 0.6), Y(z0 + o.to - 5), pal.ink2, 0.8));
+          if (zt - z0 - o.to > 6) doors(p, x, w, z0 + o.to, zt - z0 - o.to, Math.max(1, p.doors), "bottom");
+          labels.push({ p, zone: [x + 3.5, z0 + o.from + 4, w - 7, o.to - o.from - 14], halo: pal.toe, words: "Oven" });
+          break;
+        }
+        // a narrow pantry has one door over another
+        const stacked = p.doors >= 4 || (layout.drawn && p.doors === 2 && w < 24);
+        const per = p.doors >= 4 ? 2 : stacked ? 1 : Math.max(1, p.doors);
+        if (stacked) {
           const split = zb + (zt - zb) * 0.55;
           doors(p, x, w, zb, split - zb, per, "top");
           doors(p, x, w, split, zt - split, per, "bottom");
@@ -652,11 +669,11 @@ function drawElevation(
     const ends = run.finishedEnds;
     const from = c.from - (ends.includes("start") && c.from <= 0.01 ? 1.5 : 0) - (run.island ? 0.5 : 0);
     const to = c.to + (ends.includes("end") && c.to >= L - 0.01 ? 1.5 : 0) + (run.island ? 0.5 : 0);
-    const ranges = floorPieces.filter((p) => p.kind === "range").sort((a, b) => a.x - b.x);
+    const ranges: Array<Pick<Piece, "x" | "width">> = [...floorPieces.filter((p) => p.kind === "range" || (layout.drawn && standsThrough(p))), ...bare].sort((a, b) => a.x - b.x);
     let x = from;
     const bands: Array<[number, number]> = [];
     for (const r of ranges) {
-      if (r.x > x + 0.1) bands.push([x, r.x]);
+      if (Math.min(r.x, to) > x + 0.1) bands.push([x, Math.min(r.x, to)]);
       x = Math.max(x, r.x + r.width);
     }
     if (x < to - 0.1) bands.push([x, to]);
@@ -686,6 +703,12 @@ function drawElevation(
     if (top <= 0) continue;
     const t = Math.max(0.75, 2.2 / sc);
     box(atStart ? -t : L, bottom, t, top - bottom, `fill="${pal.ink2}" stroke="${pal.ink}" stroke-width="0.6"`);
+  }
+
+  // the sides that face bare floor are finished too
+  for (const s of openSides(run)) {
+    const t = Math.max(0.75, 2.2 / sc);
+    if (!s.piece.appliance) box(s.side === "right" ? s.at : s.at - t, 0, t, s.piece.elevation + s.piece.height, `fill="${pal.ink2}" stroke="${pal.ink}" stroke-width="0.6"`);
   }
 
   // ------------------------------------------------ floor line

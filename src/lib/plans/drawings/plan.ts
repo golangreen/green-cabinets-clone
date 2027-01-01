@@ -6,6 +6,7 @@
 // (inches x scale); text sizes stay fixed so labels are legible at any size.
 
 import { faceRects, planPoint } from "@plans/layout.ts";
+import { counterSpans } from "@plans/spans.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import type { Area, AreaLayout, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatSize } from "./format";
@@ -247,8 +248,8 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   // 3. countertops (same two-pass merge)
   const counters = geos
     .filter((g) => g.run.counter && g.counterIn)
-    .map((g) => {
-      const c = g.run.counter!;
+    .flatMap((g) => (layout.drawn ? counterSpans(g.run).map(([from, to]) => ({ g, c: { from, to } })) : [{ g, c: g.run.counter! }]))
+    .map(({ g, c }) => {
       const ends = g.run.finishedEnds;
       const from = c.from - (ends.includes("start") && c.from <= 0.01 ? 1.5 : 0);
       const to = c.to + (ends.includes("end") && c.to >= g.run.length - 0.01 ? 1.5 : 0);

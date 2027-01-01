@@ -164,6 +164,9 @@ describe("what does not add up is shown, not hidden", () => {
     expect(l.checks.find((c) => c.id === "dw")).toMatchObject({ ok: false, why: "The dishwasher is not beside the sink." });
     const none = lay(drawnKitchen("one-wall", [96], ["base:36 range:30 base:30"]));
     expect(ids(none)).toContain("drawn-sink");
+    const island = lay(drawnKitchen("one-wall", [120], ["base:36 range:30 base:54"], { island: { length: 72, depth: 36, seats: false } }, { island: floor("sink:36 dishwasher:24 base:12") }));
+    expect(ids(island)).not.toContain("drawn-sink");
+    expect(island.checks.find((c) => c.id === "dw")).toMatchObject({ ok: true });
   });
 });
 
@@ -184,7 +187,7 @@ describe("countertop and finished sides", () => {
   it("an oven tower between two counters is a tall cabinet", () => {
     const t = drawnKitchen("one-wall", [150], ["sink:36 base:24 oven:30 base:36 dishwasher:24"]);
     const l = lay(t);
-    expect(l.runs[0].pieces.find((p) => p.kind === "tall")).toMatchObject({ width: 30, doors: 2, drawers: 1, x: 60 });
+    expect(l.runs[0].pieces.find((p) => p.kind === "tall")).toMatchObject({ width: 30, doors: 2, drawers: 2, x: 60 });
     expect(counterSpans(l.runs[0])).toEqual([[0, 60], [90, 150]]);
     expect(t.tallUnits).toBe(1);
   });

@@ -173,7 +173,7 @@ function finishedEnds(layout: AreaLayout): number {
   for (const run of layout.runs) {
     for (const p of run.pieces) if (p.kind === "end-panel") n += panelCount(p.height);
     const ends = endPieces(run);
-    const open = run.finishedEnds;
+    const open = run.peninsula && !layout.drawn ? (run.pieces.length ? (["end"] as const) : []) : run.finishedEnds;
     for (const e of open) {
       const p = e === "start" ? ends.start : ends.end;
       if (p?.kind === "end-panel") continue;
@@ -323,7 +323,7 @@ function frontsOf(p: Piece) {
  */
 function underCorner(pen: Run, layout: AreaLayout): number {
   // from the end at the wall: its start, or its end when it leaves the left end of a drawn wall
-  const at = pen.finishedEnds.includes("start") ? pen.length : 0;
+  const at = layout.drawn && pen.finishedEnds.includes("start") ? pen.length : 0;
   const o = planPoint(pen, at, 0);
   const a = planPoint(pen, at ? at - 1 : 1, 0);
   const dir = [a[0] - o[0], a[1] - o[1]];

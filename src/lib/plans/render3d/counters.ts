@@ -6,6 +6,7 @@
 // that owns the corner cabinet keeps the corner).
 
 import type { AreaLayout, Run } from "@plans/types.ts";
+import { standsThrough } from "@plans/spans.ts";
 
 export const COUNTER_T = 1.25;
 export const FRONT_OVERHANG = 1.5;
@@ -93,7 +94,9 @@ export function counterSegments(layout: AreaLayout): CounterSeg[] {
     const under = run.pieces.filter((p) => LOWER_KINDS.has(p.kind) && p.x < x1 && p.x + p.width > x0);
     const base = under.length ? Math.max(...under.map((p) => p.elevation + p.height)) : 34.5;
     let spans: Array<[number, number]> = [[x0, x1]];
-    for (const p of run.pieces) if (p.kind === "range") spans = subtract(spans, [p.x, p.x + p.width]);
+    // a kitchen that follows a plan: the top also stops at a fridge or a tall cabinet between two counters, and at bare floor
+    for (const p of run.pieces) if (p.kind === "range" || (layout.drawn && standsThrough(p))) spans = subtract(spans, [p.x, p.x + p.width]);
+    for (const [from, to] of run.gaps || []) spans = subtract(spans, to - from > 6 ? [from + 1, to - 1] : [from, to]);
     for (let [a, b] of spans) {
       // trim against counters already placed (L and U corners)
       for (const t of segs) {
