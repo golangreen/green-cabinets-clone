@@ -1,6 +1,6 @@
 // Step 4: your design. Every room in 3D, its drawings, its materials and
 // price; the total, what is included, how payment works.
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
 import type { Area, AreaKind, AreaLayout, CustomerPrice, HardwareStyle, LeftOut, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
@@ -37,6 +37,7 @@ import { usePrice } from "./price";
 import { SampleSizes } from "./SampleSizes";
 import { awayWords, isOurZip } from "./contact";
 import { ActionBar, BackButton, Note, ResponsiveSheet, STACK, StepHeading, useMedia } from "./ui";
+import { useColumnWidth } from "./useColumnWidth";
 import { roomName } from "./words";
 
 /** Customer drawings: plain words, never cabinet codes. */
@@ -240,23 +241,6 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
       ))}
     </ul>
   );
-}
-
-/** Width of one column of a grid, following resizes and folds (0 before it is laid out). */
-function useColumnWidth<T extends HTMLElement>(): [RefObject<T>, number] {
-  const ref = useRef<T>(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const read = () => setW(Math.round(parseFloat(window.getComputedStyle(el).gridTemplateColumns) || el.getBoundingClientRect().width));
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w];
 }
 
 function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: Materials; area: Area }) {

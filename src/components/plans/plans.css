@@ -246,6 +246,9 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-viewer .plan-viewer-hint { display: block; }
   .plan-viewer .plan-viewer-hint + div { margin-top: auto; }
 
+  /* The customer's design page: titles keep to the left page. */
+  .pp-left { max-width: calc(50% - 20px); }
+
   /* Sheets use nearly the whole height. */
   /* Top and bottom make the height (the drawer moves its bottom above the keyboard). */
   .plan-sheet.plan-sheet { top: max(8px, env(safe-area-inset-top, 0px)); height: auto !important; max-height: none; margin-top: 0; }
@@ -385,6 +388,8 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-room > .plan-room-head { order: 1; }
   .plan-wrap .plan-room-views { order: 2; padding: 0 28px; }
   .plan-wrap .plan-room-mats { order: 3; align-self: stretch; margin: 16px 28px 0; }
+  /* The customer's design page: its name on the top page, the price starts under the fold. */
+  .pp-cover-words { display: flex; flex-direction: column; justify-content: center; min-height: calc(50svh - 8rem - env(safe-area-inset-top, 0px)); }
   /* A small dialog keeps to the lower page. */
   .plan-dialog.plan-dialog { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)); --tw-translate-y: 0; max-height: calc(50svh - 32px); }
 }

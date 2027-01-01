@@ -12,7 +12,7 @@ import { elevationSvg, markPage, planSvg, svgToPng } from "@/lib/plans/drawings"
 import { roomShots } from "./captures";
 import { outsideArea } from "./contact";
 import { areaTags } from "./describe";
-import { sampleLeads, sampleSizes } from "./ownSizes";
+import { SAMPLE_CHECK, sampleLeads, sampleSizes } from "./ownSizes";
 import { canvasToBlob, pageBitmap, useReading } from "./reading";
 
 export type SendStage = "views" | "drawings" | "pages" | "upload" | "finish";
@@ -83,7 +83,7 @@ export function leadSpec(spec: ProjectSpec): ProjectSpec {
     areas: spec.areas.map((a) => {
       const { given: _given, ...area } = a as Area & OwnSizes;
       const ours = sampleSizes(a);
-      return ours && !area.check ? { ...area, check: `Our sample sizes, not changed yet: ${ours}.`.slice(0, 400) } : area;
+      return ours && !area.check ? { ...area, check: `${SAMPLE_CHECK}: ${ours}.`.slice(0, 400) } : area;
     }),
   };
 }

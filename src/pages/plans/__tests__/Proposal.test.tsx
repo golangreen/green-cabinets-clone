@@ -57,10 +57,12 @@ describe("Proposal page", () => {
     // Added items show their price, never a cost
     expect(screen.getAllByText("Panel-ready fridge front").length).toBeGreaterThan(0);
     expect(screen.queryByText(/\$600\b/)).not.toBeInTheDocument();
-    // The one next step is booking the measure, by text, with no personal names
-    const book = screen.getAllByRole("link", { name: /Book your measure/ });
-    expect(book.length).toBeGreaterThan(0);
-    for (const b of book) expect(b).toHaveAttribute("href", expect.stringMatching(/^sms:\+1\d{10}\?&body=/));
+    // No price yet, so nothing to book: one tap asks us, by text on a phone, with our number beside it
+    expect(screen.queryByRole("link", { name: /Book your measure/ })).not.toBeInTheDocument();
+    const ask = screen.getAllByRole("link", { name: "Text us a question" });
+    for (const a of ask) expect(a).toHaveAttribute("href", expect.stringMatching(/^sms:\+1\d{10}\?&body=/));
+    expect(screen.getAllByRole("link", { name: /^Call \(718\)/ })).toHaveLength(ask.length);
+    expect(screen.getAllByText(/Totals are rounded\./).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("final-price")).not.toBeInTheDocument();
   });
 
@@ -96,7 +98,9 @@ describe("Proposal page", () => {
     open();
     await screen.findByTestId("estimate-range");
     expect(screen.getByTestId("project-type")).toHaveTextContent("Business project");
-    expect(screen.getAllByText("\u00d7 8").length).toBeGreaterThan(0);
+    // the list, the room's own title, the price summary
+    expect(screen.getAllByText("Guest room vanity \u00d7 8").length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText("Guest room vanity")).not.toBeInTheDocument();
     expect(screen.getByText("8 of these, all the same")).toBeInTheDocument();
     expect(screen.getByText(/A kitchen, 9 vanities and a closet/)).toBeInTheDocument();
   });
@@ -146,7 +150,9 @@ describe("Proposal page", () => {
     expect(screen.getByText("This price holds for 30 days.")).toBeInTheDocument();
     // Save as PDF once (the top bar), the brass button books the measure
     expect(screen.getAllByRole("button", { name: /Save as PDF/ })).toHaveLength(1);
-    expect(screen.getAllByRole("link", { name: /Book your measure/ })[0]).toHaveClass("lux-btn");
+    const book = screen.getAllByRole("link", { name: "Book your measure" });
+    expect(book[0]).toHaveClass("lux-btn");
+    expect(book[0]).toHaveAttribute("href", expect.stringMatching(/^sms:/));
   });
 
   it("takes a paid design fee off the final price, and lets a monthly member manage the plan", async () => {
@@ -183,6 +189,93 @@ describe("Proposal page", () => {
     expect(screen.queryByTestId("estimate-range")).not.toBeInTheDocument();
     // No room ranges; only the added item keeps its own price
     expect((container.textContent || "").match(/\$[\d,]+ to \$[\d,]+/)).toBeNull();
+  });
+
+  it("a business project is priced by hand because it is a business, not because of its size", async () => {
+    get.mockResolvedValue(customerView({ hand: true, spec: { ...SPEC, projectType: "business" } }) as never);
+    const { container } = open();
+    await screen.findByTestId("hand-priced");
+    expect(screen.getAllByText("We price business projects by hand. You will hear from us within 1 business day.").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toMatch(/this size by hand/);
+  });
+
+  it("says whose sizes the price comes from", async () => {
+    get.mockResolvedValue(customerView() as never);
+    const first = open();
+    expect(await screen.findByText(/Prices come from the sizes on your plans\./)).toBeInTheDocument();
+    first.unmount();
+    const typed = { ...SPEC, areas: SPEC.areas.map(({ sources: _s, confidence: _c, check: _k, ...a }) => a) };
+    get.mockResolvedValue(customerView({ spec: typed }) as never);
+    const { container } = open();
+    expect(await screen.findByText(/Prices come from the sizes you gave us\./)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/your plans/);
+  });
+
+  it("plans alone: names the files, says we price them by hand, and never talks about a design", async () => {
+    const v = customerView({ hand: true, spec: { ...SPEC, areas: [], extras: [] } });
+    v.files.render3d = [];
+    get.mockResolvedValue({ ...v, photos: [] } as never);
+    const { container } = open();
+    expect(await screen.findByRole("heading", { level: 1, name: "Your plans" })).toBeInTheDocument();
+    expect(screen.getByTestId("hand-priced")).toHaveTextContent("We have your plans");
+    expect(screen.getByText("We price your plans by hand. You will hear from us within 1 business day.")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "What you sent" })).getByText("Example St plans.pdf")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/you picked|finish|handles|Price summary/i);
+    expect(screen.queryByRole("navigation", { name: "Rooms in this design" })).not.toBeInTheDocument();
+  });
+
+  it("outside New York City: never promises a delivery, an installation or a measure", async () => {
+    const spec = { ...SPEC, install: false };
+    get.mockResolvedValue({ ...customerView({ spec }), away: true } as never);
+    const first = open();
+    await screen.findByTestId("estimate-range");
+    const inc = screen.getByRole("heading", { name: "Included" }).parentElement!;
+    expect(inc.textContent).not.toMatch(/deliver|install/i);
+    expect(screen.getAllByText(/tell you the delivery price before you pay anything/).length).toBeGreaterThan(0);
+    expect(first.container.textContent).not.toMatch(/when we measure|we measure/i);
+    first.unmount();
+
+    get.mockResolvedValue({ ...customerView({ spec, final: true }), away: true } as never);
+    open();
+    expect(await screen.findByTestId("final-price")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Go ahead with this price" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Book your measure" })).not.toBeInTheDocument();
+  });
+
+  it("a tap opens a drawing large, as a picture", async () => {
+    get.mockResolvedValue(customerView() as never);
+    open();
+    await screen.findByTestId("estimate-range");
+    await userEvent.click(screen.getAllByRole("button", { name: "From above: see it bigger" })[0]);
+    const big = await screen.findByRole("dialog", { name: "Kitchen" });
+    expect(within(big).getByRole("button", { name: "From above" })).toHaveAttribute("aria-pressed", "true");
+    expect(big.querySelector("svg text")).toBeNull();
+    await userEvent.click(within(big).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("on a phone the details are rows to open, on a computer the button writes an email", async () => {
+    const real = window.matchMedia;
+    const when = (re: RegExp) => ((q: string) => ({ matches: re.test(q), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      window.matchMedia = when(/max-width: 639/);
+      get.mockResolvedValue(customerView() as never);
+      const phone = open();
+      await screen.findByTestId("estimate-range");
+      const row = screen.getByRole("button", { name: "Not included" });
+      expect(row).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(row);
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      phone.unmount();
+
+      window.matchMedia = when(/hover: hover/);
+      get.mockResolvedValue(customerView({ final: true }) as never);
+      open();
+      await screen.findByTestId("final-price");
+      expect(screen.getAllByRole("link", { name: "Book your measure" })[0]).toHaveAttribute("href", expect.stringMatching(/^mailto:orders@greencabinetsny\.com\?subject=/));
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   it("shows room ranges when the server leaves out mid", async () => {

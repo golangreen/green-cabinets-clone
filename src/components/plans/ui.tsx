@@ -13,7 +13,7 @@ import "./plans.css";
 // ------------------------------------------------------------ screen shapes
 
 /** Any phone held sideways, and a folding phone open sideways: two pages. */
-const BOOK = "(min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape)";
+export const BOOK = "(min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape)";
 /** A folding phone open upright: a page above, a page below. */
 export const STACK = "(min-width: 600px) and (max-width: 767.98px) and (orientation: portrait)";
 

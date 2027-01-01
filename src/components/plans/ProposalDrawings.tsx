@@ -4,11 +4,16 @@
 //
 // Customers get plain words on the drawings (Sink, Drawers, Tall cabinet); the owner's
 // review page asks for shop codes (SB33, DB24, TP242490) with labels="shop".
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Maximize2 } from "lucide-react";
 import type { Area, ProjectSpec } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { elevationSvg, planSvg, runTitle, svgSize } from "@/lib/plans/drawings";
+import { DrawingViewer } from "./DrawingViewer";
+import { useMedia } from "./ui";
+import { useColumnWidth } from "./useColumnWidth";
+import { roomName } from "./words";
 
 export type DrawingLabels = "plain" | "shop";
 
@@ -52,6 +57,8 @@ interface Drawing {
   /** Printed width in inches (the light drawing's width x PRINT_IN_PER_UNIT). */
   printIn: number;
   kind: "plan" | "elevation";
+  /** Dark, drawn for a width on screen (its words keep their size). */
+  make: (width: number) => string;
 }
 
 export function useAreaDrawings(spec: ProjectSpec, area: Area, labels: DrawingLabels = "plain"): Drawing[] {
@@ -65,22 +72,26 @@ export function useAreaDrawings(spec: ProjectSpec, area: Area, labels: DrawingLa
         return { light: svgSrc(fit.svg), printIn: Math.round(fit.width * PRINT_IN_PER_UNIT * 100) / 100 };
       };
       if (area.kind !== "paneling" && layout.runs.length) {
+        const make = (width: number) => planSvg(layout, { theme: "dark", width, area, title: false, labels });
         out.push({
           key: "plan",
-          title: "Plan, seen from above",
+          title: labels === "plain" ? "From above" : "Plan, seen from above",
           kind: "plan",
-          dark: svgSrc(planSvg(layout, { theme: "dark", width: 1000, area, title: false, labels })),
-          narrow: svgSrc(planSvg(layout, { theme: "dark", width: 620, area, title: false, labels })),
+          make,
+          dark: svgSrc(make(1000)),
+          narrow: svgSrc(make(620)),
           ...paper((width) => planSvg(layout, { theme: "light", width, area, title: false, labels })),
         });
       }
       layout.runs.forEach((_, i) => {
+        const make = (width: number) => elevationSvg(layout, i, { theme: "dark", materials, width, area, title: false, labels });
         out.push({
           key: `elev-${i}`,
           title: runTitle(layout, i),
           kind: "elevation",
-          dark: svgSrc(elevationSvg(layout, i, { theme: "dark", materials, width: 1000, area, title: false, labels })),
-          narrow: svgSrc(elevationSvg(layout, i, { theme: "dark", materials, width: 620, area, title: false, labels })),
+          make,
+          dark: svgSrc(make(1000)),
+          narrow: svgSrc(make(620)),
           ...paper((width) => elevationSvg(layout, i, { theme: "light", materials, width, area, title: false, labels })),
         });
       });
@@ -90,6 +101,49 @@ export function useAreaDrawings(spec: ProjectSpec, area: Area, labels: DrawingLa
     }
   }, [spec, area, labels]);
 }
+
+/** Before its column is measured. */
+const FIRST_WIDTH = 360;
+
+/**
+ * The customer's drawings: each drawn for the width it has on screen, so its words can be read,
+ * and a tap opens it on the whole screen. A phone shows the view from above and names the walls,
+ * one tap away. Paper gets all of them, as AreaDrawings prints them.
+ */
+export function CustomerDrawings({ spec, area }: { spec: ProjectSpec; area: Area }) {
+  const drawings = useAreaDrawings(spec, area, "plain");
+  const phone = useMedia("(max-width: 639.98px)");
+  const [ref, column] = useColumnWidth<HTMLDivElement>();
+  const [big, setBig] = useState<string | null>(null);
+  const width = column ? Math.max(260, Math.round((column - 24) / 10) * 10) : FIRST_WIDTH;
+  const shown = useMemo(() => drawings.map((d, i) => (phone && i > 0 ? "" : svgSrc(d.make(width)))), [drawings, phone, width]);
+  const items = useMemo(() => drawings.map((d) => ({ key: d.key, label: d.title, make: d.make })), [drawings]);
+  if (!drawings.length) return null;
+  return (
+    <>
+      <p className="mt-1 font-display text-[0.95rem] text-muted-foreground print:hidden">Tap a drawing to see it bigger.</p>
+      <div ref={ref} className={`mt-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 sm:gap-5 book:!grid-cols-1 print:mt-3 print:block ${drawings.length === 3 ? "lg:grid-cols-3" : ""}`}>
+        {drawings.map((d, i) => (
+          <figure key={d.key} className="pp-avoid pp-drawing overflow-hidden rounded-xl border border-border print:overflow-visible print:rounded-md">
+            <button type="button" onClick={() => setBig(d.key)} aria-label={`${d.title}: see it bigger`} className="plan-press group block w-full p-3 text-left print:hidden">
+              {shown[i] && <img src={shown[i]} alt={`${d.title} drawing`} className="mb-2 block h-auto w-full" decoding="async" />}
+              <span className={`flex items-center justify-between gap-2 font-display text-[0.95rem] text-foreground ${shown[i] ? "" : "min-h-[24px]"}`}>
+                {d.title}
+                <Maximize2 className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
+              </span>
+            </button>
+            <PaperDrawing d={d} />
+            <figcaption className="hidden border-t border-border px-2 py-1 font-display text-[7.5pt] uppercase tracking-[0.18em] text-muted-foreground print:block">{d.title}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <DrawingViewer open={big !== null} onClose={() => setBig(null)} room={roomName(area)} items={items} start={big} picture />
+    </>
+  );
+}
+
+/** Exact paper size, so the drawing text prints at 7.3 pt (see PRINT_IN_PER_UNIT). */
+const PaperDrawing = ({ d }: { d: Drawing }) => <img src={d.light} alt="" aria-hidden="true" className="pp-print-drawing hidden h-auto print:block" style={{ width: `${d.printIn}in` }} />;
 
 /**
  * On screen: a plan with one elevation side by side, bigger rooms with the plan across the
@@ -128,8 +182,7 @@ function DrawingFigure({ d, compact }: { d: Drawing; compact: boolean }) {
         <source media="(max-width: 640px)" srcSet={d.narrow} />
         <img src={d.dark} alt={`${d.title} drawing`} className={`mx-auto block h-auto w-full object-contain ${compact ? "max-h-[340px]" : "max-h-[640px]"}`} loading="lazy" decoding="async" />
       </picture>
-      {/* Exact paper size, so the drawing text prints at 7.3 pt (see PRINT_IN_PER_UNIT). */}
-      <img src={d.light} alt="" aria-hidden="true" className="pp-print-drawing hidden h-auto print:block" style={{ width: `${d.printIn}in` }} />
+      <PaperDrawing d={d} />
       <figcaption className="border-t border-border px-4 py-2.5 font-display text-xs uppercase tracking-[0.18em] text-muted-foreground print:px-2 print:py-1 print:text-[7.5pt]">
         {d.title}
       </figcaption>
