@@ -15,9 +15,9 @@ import "./plans.css";
 /** Any phone held sideways, and a folding phone open sideways: two pages. */
 const BOOK = "(min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape)";
 /** A folding phone open upright: a page above, a page below. */
-const STACK = "(min-width: 600px) and (max-width: 767.98px) and (orientation: portrait)";
+export const STACK = "(min-width: 600px) and (max-width: 767.98px) and (orientation: portrait)";
 
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const on = useCallback(
     (fn: () => void) => {
       const m = typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
