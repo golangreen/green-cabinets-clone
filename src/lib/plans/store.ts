@@ -12,6 +12,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { Area, AreaKind, Materials, PlanRead, ProjectSpec } from "@plans/types.ts";
+import { withHandover, type Handover } from "@plans/area.ts";
 import { DEFAULT_MATERIALS, hasCounter } from "@plans/catalog.ts";
 import { makeArea, readCoverage, specFromRead, type FlowSpec, type ProjectType } from "./areas";
 import { clearFiles as clearStoredFiles, saveFiles } from "./fileStore";
@@ -84,6 +85,8 @@ export interface SentInfo {
   files?: string[];
   /** Goes outside New York City: we check the distance and tell the delivery price first. */
   away?: boolean;
+  /** They pick it up themselves. */
+  pickup?: boolean;
   /** No copy went to the customer's email (memory only). */
   receiptLimited?: boolean;
   /** Why no copy went: "daily-cap" means a very busy day, we write to them ourselves (memory only). */
@@ -141,7 +144,7 @@ export interface FlowState {
   /** Home or business (business jobs are priced by hand). */
   setProjectType: (t: ProjectType) => void;
   /** Installation by us (true) or delivery only (false). */
-  setInstall: (install: boolean) => void;
+  setHandover: (how: Handover) => void;
   /** "Not you?": forget the name, email, phone, address and notes on this device. */
   clearContact: () => void;
   /** Where the rooms came from, sent with the design (the owner and the pricing use it). */
@@ -295,7 +298,7 @@ export const usePlanFlow = create<FlowState>()(
           if (place === s.contact.place) return {};
           // Back in the city: installation as it was picked before.
           return place === "away"
-            ? { contact: { ...s.contact, place }, cityInstall: s.spec.install !== false, spec: { ...s.spec, install: false } }
+            ? { contact: { ...s.contact, place }, cityInstall: s.spec.install !== false, spec: withHandover(s.spec, "deliver") }
             : { contact: { ...s.contact, place }, spec: { ...s.spec, install: s.cityInstall } };
         }),
       setPlanFiles: (planFiles) => set((s) => ({ planFiles, startedAt: s.startedAt ?? (planFiles.length ? Date.now() : null) })),
@@ -305,10 +308,13 @@ export const usePlanFlow = create<FlowState>()(
       setReaderSaw: (plan) => set((s) => ({ readerSaw: s.readerSaw === "free" ? "free" : plan })),
       setProjectType: (projectType) => set((s) => ({ spec: { ...s.spec, projectType } as FlowSpec })),
       // "We install it" can only be in the city.
-      setInstall: (install) =>
+      setHandover: (how) =>
         set((s) => {
-          const away = s.contact.place === "away" && !install;
-          return { spec: { ...s.spec, install }, cityInstall: away ? s.cityInstall : install, contact: away ? s.contact : { ...s.contact, place: "city" } };
+          const spec = withHandover(s.spec, how);
+          if (how === "deliver" && s.contact.place === "away") return { spec };
+          // A pick up is not asked where it goes: the ZIP they gave stays as the address.
+          const address = how === "pickup" && s.contact.place === "away" ? s.contact.address.trim() || s.contact.zip : s.contact.address;
+          return { spec, cityInstall: how === "install", contact: { ...s.contact, place: "city", address } };
         }),
       clearContact: () => set((s) => ({ contact: { ...EMPTY_CONTACT, role: s.contact.role, place: s.contact.place } })),
       setPlanSource: (read, extra = {}) =>
@@ -372,7 +378,7 @@ export const usePlanFlow = create<FlowState>()(
         readError: s.readError,
         readInfo: s.readInfo,
         // The private link, its key and the email address never stay on the device.
-        sent: s.sent ? { id: s.sent.id, firstName: s.sent.firstName, at: s.sent.at, areas: s.sent.areas, rendersAsked: s.sent.rendersAsked, handOnly: s.sent.handOnly, away: s.sent.away } : null,
+        sent: s.sent ? { id: s.sent.id, firstName: s.sent.firstName, at: s.sent.at, areas: s.sent.areas, rendersAsked: s.sent.rendersAsked, handOnly: s.sent.handOnly, away: s.sent.away, pickup: s.sent.pickup } : null,
         // The time of the last change: after KEEP_SAVED_MS everything is forgotten.
         savedAt: Date.now(),
       }),

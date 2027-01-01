@@ -1,4 +1,5 @@
 // Plain words for what is in a room: "Cabinets along 2 walls: 12 ft and 9 ft. Island: 8 ft."
+import type { Handover } from "@plans/area.ts";
 import type { Area, AreaKind, AreaLayout, DoorStyle, HardwareStyle, IslandAdvice, LeftOut, Materials, PriceGroupId } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { hasCounter } from "@plans/catalog.ts";
@@ -135,24 +136,35 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
 ];
 
 /**
- * The same lists for this job: delivery only moves installation to "not included", and a
+ * The same lists for this job: what they do not want from us (installation, delivery when they
+ * pick it up) moves to "not included". `how`: true and false mean installed and delivered. A
  * countertop is listed where it belongs. Leave `counter` out for rooms that never have one.
  * `kinds` are the rooms of the job (a closet says nothing about sinks); left out, all lines show.
  * `away`: it goes outside New York City, where the delivery price is told after we look at the distance.
  */
-export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
+export function includedFor(how: Handover | boolean, counter?: "picked" | "none", kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
   const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
   const rest = NOT_IN_PRICE.filter((t) => !kinds || !t.for || t.for.some((k) => kinds.includes(k))).map((t) => t.text);
   const notIncluded = counter === "none" ? ["Countertop", ...rest] : rest;
-  if (install) return { included, notIncluded };
+  if (how === true || how === "install") return { included, notIncluded };
+  const pickup = how === "pickup";
   return {
-    included: included.filter((t) => t !== "Installation" && !(away && t === "Delivery")),
-    notIncluded: [...(away ? [AWAY_DELIVERY] : []), "Installation", ...notIncluded],
+    included: included.filter((t) => t !== "Installation" && !((away || pickup) && t === "Delivery")),
+    notIncluded: [...(pickup ? ["Delivery"] : away ? [AWAY_DELIVERY] : []), "Installation", ...notIncluded],
   };
 }
 
 /** Under "Included", before they say where it goes. */
 export const PLACE_WORDS = "We deliver and install in New York City. Somewhere else in the USA we deliver only, after a check with us.";
+
+/** Without our stone the 3D still shows a top, so the sink has something to sit in. */
+export const PLAIN_TOP_WORDS = "The plain top in the picture is not in the price.";
+
+/** They pick it up: there is no shop to walk into, so a day is always set first. */
+export { PICKUP_WORDS } from "@plans/area.ts";
+
+/** The same, when there is a stone top in the job. */
+export const PICKUP_STONE_WORDS = "A stone top is heavy, so we plan that part with you.";
 
 /** In the "not included" list of a job outside the city. */
 export const AWAY_DELIVERY = "Delivery outside New York City, we tell you its price first";
@@ -193,14 +205,15 @@ export interface GroupLine {
 /**
  * The estimate's groups by name. Outside New York City no line may promise a delivery:
  * design is then counted with the cabinets, and the total stays the sum of the lines.
+ * `pickup`: that line holds no delivery, only the design.
  */
-export function groupLines(groups: Array<{ id: PriceGroupId; low: number; high: number }>, hardware: HardwareStyle[], away = false): GroupLine[] {
+export function groupLines(groups: Array<{ id: PriceGroupId; low: number; high: number }>, hardware: HardwareStyle[], away = false, pickup = false): GroupLine[] {
   const design = away ? groups.find((g) => g.id === "delivery") : undefined;
   return groups
     .filter((g) => g !== design)
     .map((g) => {
       const join = design && g.id === "cabinets";
-      return { id: g.id, words: join ? "Cabinets and design" : groupWords(g.id, hardware), low: g.low + (join ? design.low : 0), high: g.high + (join ? design.high : 0) };
+      return { id: g.id, words: join ? "Cabinets and design" : pickup && g.id === "delivery" ? "Design and drawings" : groupWords(g.id, hardware), low: g.low + (join ? design.low : 0), high: g.high + (join ? design.high : 0) };
     });
 }
 

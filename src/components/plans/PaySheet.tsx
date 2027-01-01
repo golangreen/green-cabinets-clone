@@ -27,6 +27,7 @@ export interface PendingPay {
   handOnly: boolean;
   files?: string[];
   away?: boolean;
+  pickup?: boolean;
   skippedFiles: string[];
   at: number;
 }
@@ -120,6 +121,7 @@ function sentFrom(p: PendingPay, r: FinalizeResult) {
     handOnly: p.handOnly,
     files: p.files,
     away: p.away,
+    pickup: p.pickup,
     receiptLimited: Boolean(r.receiptLimited),
     receiptReason: r.receiptReason,
     skippedFiles: p.skippedFiles,

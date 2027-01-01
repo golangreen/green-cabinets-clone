@@ -1,7 +1,7 @@
 // Price my plans: send the design. Pictures of every room, drawings, the
 // marked plan pages and the original plans go up with the design itself.
 import type { Area, ProjectSpec } from "@plans/types.ts";
-import { needsDeliveryCheck } from "@plans/area.ts";
+import { handover, needsDeliveryCheck } from "@plans/area.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
 import type { OwnSizes } from "@/lib/plans/areas";
@@ -61,7 +61,8 @@ export const isAway = (spec: ProjectSpec, c: ContactDraft): boolean => c.place =
 export function leadNotes(spec: ProjectSpec, c: ContactDraft, skippedFiles: string[] = []): string {
   const lines: string[] = [];
   const { zip } = placeFields(c);
-  if (isAway(spec, c)) lines.push(`OUTSIDE NEW YORK CITY, ZIP ${zip}: delivery only. Check the distance and tell them the delivery price before they pay anything.`);
+  if (handover(spec) === "pickup") lines.push("PICK UP: they pick it up, no delivery and no installation. Tell them the day and where to come.");
+  else if (isAway(spec, c)) lines.push(`OUTSIDE NEW YORK CITY, ZIP ${zip}: delivery only. Check the distance and tell them the delivery price before they pay anything.`);
   else if (c.place === "away") lines.push(`Delivery only, as they asked. The ZIP ${zip} is in our area.`);
   else if (outsideArea(c.address)) lines.push(`OUTSIDE OUR 4 BOROUGHS: the address is not in Brooklyn, Manhattan, Queens or Staten Island${spec.install === false ? " (delivery only)" : ", and they asked us to install"}. Check if we can.`);
   if (isHandOnly({ spec })) lines.push("They only sent plans. Rooms and sizes: not given. Materials: not chosen.");

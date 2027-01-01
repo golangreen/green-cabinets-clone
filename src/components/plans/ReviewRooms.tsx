@@ -1,6 +1,7 @@
 // Price my plans (owner review): every room with its sizes, materials and pictures, editable.
 import { useState, type ComponentType } from "react";
 import { AlertCircle, ChevronDown, ImageIcon, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { handover, withHandover, type Handover } from "@plans/area.ts";
 import type { Area, AreaKind, Materials, ProjectSpec } from "@plans/types.ts";
 import { AREA_WORDS, DEFAULT_MATERIALS, resolveMaterials } from "@plans/catalog.ts";
 import { defaultKitchen } from "@plans/layout.ts";
@@ -75,7 +76,7 @@ export function ReviewRooms({ spec, onSpec, images, numbers, summary, crops, ren
         <p className="font-display text-sm text-muted-foreground">{spec.areas.length} in this quote</p>
       </div>
 
-      <ProjectMaterials spec={spec} onChange={setProjectMaterial} onInstall={(install) => onSpec({ ...spec, install })} />
+      <ProjectMaterials spec={spec} onChange={setProjectMaterial} onHandover={(how) => onSpec(withHandover(spec, how))} />
 
       <ol className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6">
         {spec.areas.map((area, i) => (
@@ -365,16 +366,16 @@ function AddsUp({ summary }: { summary: PriceSummary }) {
 function ProjectMaterials({
   spec,
   onChange,
-  onInstall,
+  onHandover,
 }: {
   spec: ProjectSpec;
   onChange: (field: keyof Materials, value: string) => void;
-  onInstall: (install: boolean) => void;
+  onHandover: (how: Handover) => void;
 }) {
   const [open, setOpen] = useState(false);
   const value = { ...DEFAULT_MATERIALS, ...spec.materials } as Materials;
-  const install = spec.install !== false;
-  const words = [...materialRows(spec, { id: "", kind: "kitchen", name: "" }).map((r) => r.name), install ? "Installed" : "Delivery only"].join(" · ");
+  const how = handover(spec);
+  const words = [...materialRows(spec, { id: "", kind: "kitchen", name: "" }).map((r) => r.name), { install: "Installed", deliver: "Delivery only", pickup: "Pick up" }[how]].join(" · ");
   return (
     <div className="mt-6 rounded-2xl border border-border bg-card">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-4 px-5 py-3 text-left sm:px-6">
@@ -390,10 +391,11 @@ function ProjectMaterials({
       {open && (
         <div className="border-t border-border p-5 sm:p-6">
           <ReviewMaterials value={value} onChange={onChange} />
-          <Field label="Installation" hint="Delivery only takes installation out of the price." className="mt-3 sm:max-w-[calc(50%-0.375rem)]">
-            <SelectInput value={install ? "yes" : "no"} onChange={(v) => onInstall(v === "yes")} ariaLabel="Installation">
-              <option value="yes">We install it</option>
-              <option value="no">Delivery only</option>
+          <Field label="Delivery and installation" hint="Delivery only takes installation out of the price. Pick up takes delivery out too." className="mt-3 sm:max-w-[calc(50%-0.375rem)]">
+            <SelectInput value={how} onChange={(v) => onHandover(v as Handover)} ariaLabel="Delivery and installation">
+              <option value="install">We install it</option>
+              <option value="deliver">Delivery only</option>
+              <option value="pickup">They pick it up</option>
             </SelectInput>
           </Field>
         </div>

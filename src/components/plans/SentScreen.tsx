@@ -2,7 +2,7 @@
 // A photo-like rendering shows only when one is really made; we never promise
 // one that may not come.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CalendarClock, FileText, Mail, Truck } from "lucide-react";
+import { ArrowRight, CalendarClock, FileText, Mail, Truck, MapPin } from "lucide-react";
 import type { Area } from "@plans/types.ts";
 import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { resolveMaterials } from "@plans/catalog.ts";
@@ -138,6 +138,17 @@ export function SentScreen({ focus }: { focus: boolean }) {
               <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
                 <span className="block text-ivory">Delivery only, outside New York City.</span>
                 We look at the distance and tell you the delivery price before you pay anything.
+              </p>
+            </li>
+          )}
+          {sent.pickup && (
+            <li className="flex gap-4">
+              <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
+                <span className="block text-ivory">You pick it up.</span>
+                In Brooklyn, by appointment. We tell you when it is ready and where to come.
               </p>
             </li>
           )}

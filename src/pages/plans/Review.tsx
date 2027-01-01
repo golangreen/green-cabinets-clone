@@ -7,6 +7,7 @@ import { useLocation, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ChevronUp, Loader2, Printer, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
+import { handover } from "@plans/area.ts";
 import type { Area, ProjectSpec } from "@plans/types.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { roundPrice } from "@plans/sell.ts";
@@ -443,6 +444,7 @@ export default function Review() {
             >
               <ReviewPriceBox
                 report={model.pricing}
+                how={handover(model.spec)}
                 customerSaw={model.customerSaw?.total || model.pricing.customer.total}
                 customerSawHand={Boolean(model.customerSaw?.handPriced)}
                 credit={model.credit}

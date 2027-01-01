@@ -9,7 +9,7 @@
 
 import { resendAuthHeaders, RESEND_GATEWAY_URL } from "../resendGateway.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../plans/types.ts";
-import { needsDeliveryCheck } from "../plans/area.ts";
+import { coversWords, handover, needsDeliveryCheck, PICKUP_WORDS, type Handover } from "../plans/area.ts";
 import { handPricedWords } from "../plans/hand.ts";
 import type { Flag } from "./flags.ts";
 import { designCredit, feeWords, type Payment } from "../plans/paywall.ts";
@@ -197,12 +197,11 @@ export function receiptEmail(input: {
       byHand
         ? `<strong>${esc(byHandWords)}</strong>`
         : `<strong>Your final price comes within 1 business day, after we check your plans.</strong> ${
-            input.away
-              ? "It includes design and building. Installation is not included."
-              : input.spec.install === false ? "It includes design, building and delivery. Installation is not included." : "It includes design, building, delivery and installation."
+            `It includes ${coversWords(handover(input.spec), input.away).toLowerCase()}.${{ install: "", deliver: " Installation is not included.", pickup: " Delivery and installation are not included." }[handover(input.spec)]}`
           }`,
     ),
     input.away ? callout("It goes outside New York City, so we look at the distance first. We tell you the delivery price before you pay anything.") : "",
+    handover(input.spec) === "pickup" && !plansOnly ? callout(PICKUP_WORDS) : "",
     button(input.pageUrl, plansOnly ? "See your page" : "See your design", true),
     p(`Questions or changes? Just reply to this email and we will help.`, 15),
   ].join("\n");
@@ -300,11 +299,11 @@ export function ownerEmail(input: {
     [
       "Installation",
       spec.install === false
-        ? "Left out: supply and delivery only"
+        ? handover(spec) === "pickup" ? "Left out: they pick it up" : "Left out: supply and delivery only"
         : `${round1(t.installFt)} ft at ${money(report.rates.install.perFt)}/ft = ${money(t.install)}`,
     ],
     [`Design, ${round1(t.designHrs)} h at ${money(report.rates.designHour)}/h`, money(t.labor - t.install)],
-    [extrasList.length ? "Stone, delivery and extras (outsourced)" : "Stone and delivery (outsourced)", money(t.sub)],
+    [`Stone${handover(spec) === "pickup" ? "" : extrasList.length ? ", delivery" : " and delivery"}${extrasList.length ? " and extras" : ""} (outsourced)`, money(t.sub)],
     ["Direct cost", money(t.direct)],
     [`Overhead ${pct(report.rates.overhead)}`, money(t.overhead)],
     [`Contingency ${pct(report.rates.contingency)}`, money(t.contingency)],
@@ -341,6 +340,7 @@ export function ownerEmail(input: {
   const away = needsDeliveryCheck(spec, customer.zip);
   const body = [
     away ? callout(`<strong>Outside New York City, ZIP ${esc(customer.zip)}: delivery only.</strong> Check the distance and tell them the delivery price before they pay anything.`) : "",
+    handover(spec) === "pickup" ? callout("<strong>They pick it up.</strong> No delivery and no installation in this price. Tell them the day and where to come.") : "",
     input.test ? callout("<strong>Test lead.</strong> The customer email is a Resend test address.") : "",
     input.receiptHeld ? callout("<strong>No receipt went to the customer.</strong> We had a lot of designs today, so we kept this lead but did not email them. Please write to them.") : "",
     h1(hand ? "New plans to price by hand" : "New plans priced"),
@@ -400,8 +400,8 @@ export function finalEmail(input: {
   rows: Array<{ label: string; pct: number; amount: number; when: string }>;
   note?: string;
   pageUrl: string;
-  /** False when the customer chose supply and delivery only. */
-  install?: boolean;
+  /** Installed by us (also when missing), delivered, or picked up. */
+  how?: Handover;
   /** A paid design fee that comes off the price, $. */
   credit?: number;
 }): { subject: string; html: string } {
@@ -423,7 +423,7 @@ export function finalEmail(input: {
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:18px 12px;background:${C.soft};border-radius:12px;">
         <div style="font-family:${SANS};font-size:14px;color:${C.muted};">Your price</div>
         <div style="font-family:'Times New Roman', Times, serif;font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;font-size:40px;line-height:48px;color:${C.text};">${money(input.price)}</div>
-        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">${input.install === false ? "Design, building and delivery" : "Design, building, delivery and installation"}</div>
+        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">${coversWords(input.how ?? "install")}</div>
       </td></tr></table>`,
       "12px 28px",
     ),

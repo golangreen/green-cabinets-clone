@@ -1,5 +1,6 @@
 // Price my plans (owner review): the numbers that matter, the final price, and the one Send button.
 import { AlertTriangle, Check, CircleDot, Loader2, RefreshCw, Send, ThumbsDown, Trophy } from "lucide-react";
+import type { Handover } from "@plans/area.ts";
 import type { CostReport } from "@plans/types.ts";
 import {
   AlertDialog,
@@ -51,6 +52,8 @@ export function stillShows(sent: SentFinal | null | undefined): string {
 }
 
 interface Props {
+  /** How they get it: the payment steps follow it. */
+  how?: Handover;
   report: CostReport;
   /** $ the customer already paid as a design fee: the schedule is on the price minus this. */
   credit?: number;
@@ -101,7 +104,7 @@ export function ReviewPriceBox(p: Props) {
   const margin = final > 0 ? profit / final : 0;
   const below = final > 0 && final < t.floor;
   const credit = Math.min(final, Math.max(0, p.credit || 0));
-  const rows = paymentSchedule(p.schedule, final - credit, p.report.customer.install?.included !== false);
+  const rows = paymentSchedule(p.schedule, final - credit, p.how ?? "install");
   const range = p.customerSaw || p.report.customer.total;
   const canSend = canSendFinal(final, p);
   const words = sendWords(final, p.sent, { schedule: p.schedule, note: p.note, hasDraft: p.hasDraft });

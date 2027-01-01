@@ -2,6 +2,7 @@
 // price; the total, what is included, how payment works.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
+import { handover, type Handover } from "@plans/area.ts";
 import type { Area, AreaKind, AreaLayout, CustomerPrice, HardwareStyle, LeftOut, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea, suggestFix, type KitchenFix } from "@plans/layout.ts";
@@ -19,7 +20,10 @@ import {
   DOOR_WORDS,
   EXACT_WORDS,
   HARDWARE_WORDS,
+  PICKUP_STONE_WORDS,
+  PICKUP_WORDS,
   PLACE_WORDS,
+  PLAIN_TOP_WORDS,
   customerChecks,
   exactColors,
   formatMoney,
@@ -48,7 +52,7 @@ export function DesignStep({ focus }: { focus: boolean }) {
   const spec = usePlanFlow((s) => s.spec);
   const role = usePlanFlow((s) => s.contact.role);
   // They said "somewhere else" on Send and came back to look: no delivery promise here either.
-  const away = usePlanFlow((s) => s.contact.place === "away" && s.spec.install === false && !isOurZip(s.contact.zip));
+  const away = usePlanFlow((s) => s.contact.place === "away" && handover(s.spec) === "deliver" && !isOurZip(s.contact.zip));
   const goTo = usePlanFlow((s) => s.goTo);
   const { price, failed, retry } = usePrice(spec);
   const [turn, setTurn] = useState<Area | null>(null);
@@ -75,7 +79,7 @@ export function DesignStep({ focus }: { focus: boolean }) {
       </div>
 
       <div className="plan-wide">
-        <TotalBlock price={price} failed={failed} retry={retry} role={role || "homeowner"} counter={counter} kinds={kinds} install={spec.install !== false} away={away} hardware={hardware} stone={counters.map(stoneNote).find(Boolean) || ""} />
+        <TotalBlock price={price} failed={failed} retry={retry} role={role || "homeowner"} counter={counter} kinds={kinds} how={handover(spec)} away={away} hardware={hardware} stone={counters.map(stoneNote).find(Boolean) || ""} />
       </div>
 
       <ActionBar wide className="plan-bar-wide" top={<PriceLine price={price} failed={failed} retry={retry} row />}>
@@ -214,7 +218,7 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
     rows.push({
       k: "Countertop",
       v: counter ? counter.name : materials.counter === "own" ? "Your own countertop" : "No countertop",
-      sub: counter ? ["Raphael Stone", splashWords(materials, area)].filter(Boolean).join(" · ") : undefined,
+      sub: counter ? ["Raphael Stone", splashWords(materials, area)].filter(Boolean).join(" · ") : PLAIN_TOP_WORDS,
       swatch: counter,
     });
   if (area.kind !== "paneling")
@@ -393,7 +397,7 @@ function TotalBlock({
   role,
   counter,
   kinds,
-  install,
+  how,
   away,
   hardware,
   stone,
@@ -404,7 +408,8 @@ function TotalBlock({
   role: "homeowner" | "designer" | "contractor";
   counter?: "picked" | "none";
   kinds: AreaKind[];
-  install: boolean;
+  /** Installed by us, delivered, or picked up. */
+  how: Handover;
   /** It goes outside New York City: the delivery price comes after we look at the distance. */
   away: boolean;
   hardware: HardwareStyle[];
@@ -412,9 +417,9 @@ function TotalBlock({
   stone: string;
 }) {
   const hand = price?.handPriced;
-  const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, install) : []), [price, role, install]);
-  const lists = includedFor(install, counter, kinds, away);
-  const groups = groupLines(price?.groups || [], hardware, away);
+  const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, how) : []), [price, role, how]);
+  const lists = includedFor(how, counter, kinds, away);
+  const groups = groupLines(price?.groups || [], hardware, away, how === "pickup");
   return (
     <section aria-labelledby="design-total" className="plan-halves-in mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
       <div>
@@ -481,8 +486,12 @@ function TotalBlock({
         </div>
         {away ? (
           <Note className="!mt-5">{awayWords(kinds)}</Note>
+        ) : how === "pickup" ? (
+          <Note className="!mt-5">
+            {PICKUP_WORDS} {counter === "picked" && PICKUP_STONE_WORDS}
+          </Note>
         ) : (
-          install && <p className="mt-5 max-w-xl font-display text-[0.95rem] text-ivory/75">{PLACE_WORDS}</p>
+          how === "install" && <p className="mt-5 max-w-xl font-display text-[0.95rem] text-ivory/75">{PLACE_WORDS}</p>
         )}
 
         {schedule.length > 0 && (

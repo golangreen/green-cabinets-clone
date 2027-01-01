@@ -149,6 +149,7 @@ const specBase = z.object({
   projectType: z.enum(["home", "business"]).optional(),
   // installation by us; missing means yes
   install: z.boolean().optional(),
+  pickup: z.boolean().optional(),
 });
 
 /** Customers never set extras: they are dropped. */

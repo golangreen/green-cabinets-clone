@@ -4,8 +4,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import { handover } from "@plans/area.ts";
+import { makeArea } from "@/lib/plans/areas";
 import { EMPTY_CONTACT, usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { groupLines, includedFor, PICKUP_WORDS } from "../describe";
+import { materialRows } from "../ProposalFormat";
 import { resetFlowHistory } from "../flowHistory";
 import { HandoverPicker } from "../MaterialPickers";
 import { MaterialsStep } from "../MaterialsStep";
@@ -50,6 +52,7 @@ describe("with or without stone", () => {
     expect(S().spec.materials.counter).toBe("none");
     expect(screen.queryByRole("button", { name: /^See all \d+ countertops/ })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Backsplash" })).toBeNull();
+    expect(screen.getByText("The plain top in the picture is not in the price.")).toBeInTheDocument();
     // back again: the stone they had
     fireEvent.click(top().getByRole("radio", { name: /^With stone/ }));
     expect(S().spec.materials.counter).toBe("raphael-montreux");
@@ -125,7 +128,15 @@ describe("installed, delivered or picked up", () => {
 
   it("the thank you screen repeats it", () => {
     act(() => S().setSent({ id: "1", viewUrl: "/p/1", email: "r@gmail.com", firstName: "Rosa", at: 1, areas: [], viewToken: "t", handOnly: false, files: [], pickup: true }));
-    page(<SentScreen />);
+    page(<SentScreen focus={false} />);
     expect(screen.getByText("You pick it up.")).toBeInTheDocument();
+  });
+});
+
+describe("the proposal without stone", () => {
+  const row = (kind: "kitchen" | "closet") => materialRows({ version: 1, areas: [], materials: { ...DEFAULT_MATERIALS, counter: "none" } }, makeArea(kind)).find((r) => r.role === "counter");
+  it("says so, only in rooms that have a top", () => {
+    expect(row("kitchen")).toMatchObject({ name: "Without stone", detail: "The plain top in the picture is not in the price." });
+    expect(row("closet")).toBeUndefined();
   });
 });

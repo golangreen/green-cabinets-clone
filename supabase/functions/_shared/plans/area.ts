@@ -23,6 +23,15 @@ export function withHandover<T extends Pick<ProjectSpec, "install" | "pickup">>(
   return { ...rest, install: how === "install", ...(how === "pickup" ? { pickup: true } : {}) } as T;
 }
 
+/** What the price covers, in one sentence (emails and proposals). `away`: its delivery price comes later. */
+export function coversWords(how: Handover, away = false): string {
+  if (how === "install") return "Design, building, delivery and installation";
+  return how === "pickup" || away ? "Design and building" : "Design, building and delivery";
+}
+
+/** They pick it up. We have no shop to walk into, so a day is always set first. */
+export const PICKUP_WORDS = "You pick it up in Brooklyn, by appointment. We tell you when it is ready and where to come.";
+
 /** Delivery only, to a ZIP outside our four boroughs: the distance is checked and its delivery price told first. */
 export function needsDeliveryCheck(spec: Pick<ProjectSpec, "install" | "pickup"> | null | undefined, zip: string | null | undefined): boolean {
   const z = String(zip || "").trim().slice(0, 5);

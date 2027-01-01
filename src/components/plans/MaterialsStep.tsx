@@ -1,11 +1,12 @@
 // Step 3: choose materials, see them in 3D, watch the price.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { handover, withHandover, type Handover } from "@plans/area.ts";
 import type { Area, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
 import { usePlanFlow, type FlowSpec } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
-import { BacksplashPicker, CounterPicker, DoorPicker, FinishPicker, HandlePicker, InstallPicker } from "./MaterialPickers";
+import { BacksplashPicker, CounterPicker, DoorPicker, FinishPicker, HandlePicker, HandoverPicker } from "./MaterialPickers";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
 import { priceChange, usePrice } from "./price";
@@ -51,7 +52,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
   const setActive = usePlanFlow((s) => s.setActiveArea);
   const setMaterials = usePlanFlow((s) => s.setMaterials);
   const setAreaMaterials = usePlanFlow((s) => s.setAreaMaterials);
-  const setInstall = usePlanFlow((s) => s.setInstall);
+  const setHandover = usePlanFlow((s) => s.setHandover);
   const goTo = usePlanFlow((s) => s.goTo);
   const { price, table, failed, retry } = usePrice(spec);
   const scopeId = useId();
@@ -137,6 +138,12 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
       return done.get(key);
     };
   }, [spec, table, own, active]);
+
+  // The same for how they get it, which is one choice for the whole job.
+  const getsFor = useMemo(
+    () => Object.fromEntries((["install", "deliver", "pickup"] as const).map((how) => [how, how === handover(spec) ? undefined : priceChange(spec, withHandover(spec, how), table)])) as Record<Handover, string | undefined>,
+    [spec, table],
+  );
 
   const counterRooms = own && active ? (hasCounter(active.kind) ? [active] : []) : areas.filter((a) => hasCounter(a.kind) && !a.materials);
   const handleRooms = own && active ? (active.kind === "paneling" ? [] : [active]) : areas.filter((a) => a.kind !== "paneling" && !a.materials);
@@ -227,7 +234,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
             <BacksplashPicker value={editing.splash === "full" ? "full" : "low"} onChange={(splash) => set({ splash })} change={(splash) => changeFor({ splash })} />
           )}
           {handleRooms.length > 0 && <HandlePicker value={editing.hardware} onChange={(hardware) => set({ hardware })} change={(hardware) => changeFor({ hardware })} />}
-          <InstallPicker value={spec.install !== false} onChange={setInstall} adds={price && !price.handPriced ? price.install?.amount : undefined} />
+          <HandoverPicker value={handover(spec)} onChange={setHandover} change={(how) => getsFor[how]} />
         </div>
       </div>
 

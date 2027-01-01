@@ -1,16 +1,16 @@
 // The four material choices: door style, finish, countertop, handles.
 // Lead picks first, every other color one tap deeper in a list beside the 3D.
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { create } from "zustand";
 import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
-import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
+import type { Handover } from "@plans/area.ts";
+import { DEFAULT_MATERIALS, DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
 import { counterOptions, firstLookUrl, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
 import { addRecent, finishMakers, looksOf, shortRow, type Maker, type MakerId } from "@/lib/plans/finishMakers";
 import { FINISH_LOOKS, finishLook, type FinishLook } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
-import { roundPrice } from "@plans/sell.ts";
-import { CLOSE_WORDS, formatMoney, stoneNote, stoneWords } from "./describe";
+import { CLOSE_WORDS, PLAIN_TOP_WORDS, stoneNote, stoneWords } from "./describe";
 import { LiveList } from "./LiveList";
 import { ChoiceGroup, SectionTitle } from "./ui";
 
@@ -329,6 +329,17 @@ function Chips<T extends string>({ label, value, onPick, chips, small }: { label
 
 // ------------------------------------------------------------ countertop
 
+/** A card's words, with what picking it does to the price under them. */
+const withMore = (words: string, more?: string) =>
+  more ? (
+    <>
+      {words}
+      <span className="mt-1 block text-ivory/85">{more}</span>
+    </>
+  ) : (
+    words
+  );
+
 export function CounterPicker({
   value,
   onChange,
@@ -339,7 +350,11 @@ export function CounterPicker({
 }: { value: string; onChange: (id: string) => void; note?: string; change?: Change<string> } & ListProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const { items, pick } = useShortRow("counter", LEAD_COUNTERS, value !== "none" && value !== "own" ? value : "", onChange);
+  const bare = value === "none" || value === "own";
+  // Back to "With stone" brings back the stone they had.
+  const last = useRef(bare ? DEFAULT_MATERIALS.counter : value);
+  if (!bare) last.current = value;
+  const { items, pick } = useShortRow("counter", LEAD_COUNTERS, bare ? "" : value, onChange);
   const all = useMemo(() => counterOptions(), []);
   const aside = stoneNote(value);
   const show = (o: boolean) => {
@@ -348,41 +363,50 @@ export function CounterPicker({
   };
   return (
     <section aria-labelledby={id}>
-      <SectionTitle id={id} hint={note || "Quartz and natural stone from Raphael Stone."}>
+      <SectionTitle id={id} hint={note}>
         Countertop
       </SectionTitle>
-      <SwatchGrid items={items} value={value} onPick={pick} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
-      <p role="status" className={cn("font-display text-[0.9rem] leading-snug text-ivory/75 [text-wrap:pretty]", aside && "mt-3")}>
-        {aside}
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        {(
-          [
-            ["none", "No countertop"],
-            ["own", "We have our own"],
-          ] as const
-        ).map(([v, label]) => (
+      <ChoiceGroup
+        labelledBy={id}
+        value={bare ? "without" : "with"}
+        onChange={(v) => v !== (bare ? "without" : "with") && onChange(v === "with" ? last.current : "none")}
+        className="plan-tight grid-cols-2"
+        options={[
+          { value: "with", title: "With stone", hint: withMore("Quartz or natural stone, cut to fit", bare ? change?.(last.current) : undefined) },
+          { value: "without", title: "Without stone", hint: withMore("Cabinets only", bare ? undefined : change?.("none")) },
+        ]}
+      />
+      {bare ? (
+        <>
           <button
-            key={v}
             type="button"
-            aria-pressed={value === v}
-            onClick={() => onChange(v)}
-            className={cn(
-              "plan-press min-h-[56px] rounded-2xl border px-3 py-2 font-display text-[0.95rem] leading-snug",
-              value === v ? "border-brass bg-brass/[0.08] text-ivory" : "border-white/[0.12] text-ivory/80 hover:border-white/30",
-            )}
+            role="checkbox"
+            aria-checked={value === "own"}
+            onClick={() => onChange(value === "own" ? "none" : "own")}
+            className="plan-press mt-3 flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-1 text-left font-display text-[0.95rem] text-ivory/85"
           >
-            {label}
-            {value !== v && change?.(v) && <span className="block text-sm text-stone">{change(v)}</span>}
+            <span aria-hidden="true" className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", value === "own" ? "border-brass bg-brass text-ink" : "border-white/35")}>
+              {value === "own" && <Check className="h-4 w-4" strokeWidth={3} />}
+            </span>
+            I have my own countertop
           </button>
-        ))}
-      </div>
-      <button type="button" aria-haspopup="dialog" onClick={() => show(true)} className="lux-btn-ghost mt-3 !min-h-[48px] w-full">
-        See all {all.length} countertops
-      </button>
-      <LiveList open={open} onClose={() => show(false)} title="All countertops" description="Quartz and natural stone from Raphael Stone. Tap one to see it in the room." footer={listFooter}>
-        <SwatchGrid items={all} value={value} onPick={pick} label="Countertops" className={SHEET_GRID} sub={(f) => stoneWords(f.category, f.name)} change={change} />
-      </LiveList>
+          <p className="mt-1 font-display text-[0.9rem] text-stone">{PLAIN_TOP_WORDS}</p>
+        </>
+      ) : (
+        <>
+          <p className="mb-3 mt-5 font-display text-[0.9rem] text-stone">Pick a stone. They are all from Raphael Stone.</p>
+          <SwatchGrid items={items} value={value} onPick={pick} label="Stones" className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
+          <p role="status" className={cn("font-display text-[0.9rem] leading-snug text-ivory/75 [text-wrap:pretty]", aside && "mt-3")}>
+            {aside}
+          </p>
+          <button type="button" aria-haspopup="dialog" onClick={() => show(true)} className="lux-btn-ghost mt-4 !min-h-[48px] w-full">
+            See all {all.length} countertops
+          </button>
+          <LiveList open={open} onClose={() => show(false)} title="All countertops" description="Quartz and natural stone from Raphael Stone. Tap one to see it in the room." footer={listFooter}>
+            <SwatchGrid items={all} value={value} onPick={pick} label="Countertops" className={SHEET_GRID} sub={(f) => stoneWords(f.category, f.name)} change={change} />
+          </LiveList>
+        </>
+      )}
     </section>
   );
 }
@@ -392,17 +416,7 @@ export function CounterPicker({
 /** The stone on a kitchen's wall behind the counter: a low strip, or all the way up. */
 export function BacksplashPicker({ value, onChange, change }: { value: "low" | "full"; onChange: (v: "low" | "full") => void; change?: Change<"low" | "full"> }) {
   const id = useId();
-  const hint = (v: "low" | "full", words: string) => {
-    const more = v === value ? undefined : change?.(v);
-    return more ? (
-      <>
-        {words}
-        <span className="mt-1 block text-ivory/85">{more}</span>
-      </>
-    ) : (
-      words
-    );
-  };
+  const hint = (v: "low" | "full", words: string) => withMore(words, v === value ? undefined : change?.(v));
   return (
     <section aria-labelledby={id}>
       <SectionTitle id={id}>Backsplash</SectionTitle>
@@ -435,25 +449,21 @@ export function HandleDrawing({ id, hex, className }: { id: HardwareStyle; hex: 
   );
 }
 
-/**
- * Installation by us, or delivery only (their own installer). `adds` is what installation adds
- * to the price, whole dollars; left out when there is no instant price.
- */
-export function InstallPicker({ value, onChange, adds }: { value: boolean; onChange: (v: boolean) => void; adds?: number }) {
+/** How the customer gets it: we install it, we deliver it, or they pick it up. Each card says what it does to the price. */
+export function HandoverPicker({ value, onChange, change }: { value: Handover; onChange: (v: Handover) => void; change?: Change<Handover> }) {
   const id = useId();
-  // A small job can cost the same either way: then there is nothing to add.
-  const more = roundPrice(adds || 0);
+  const hint = (v: Handover, words: string) => withMore(words, v === value ? undefined : change?.(v));
   return (
     <section aria-labelledby={id}>
-      <SectionTitle id={id}>Installation</SectionTitle>
-      <ChoiceGroup
+      <SectionTitle id={id}>Delivery and installation</SectionTitle>
+      <ChoiceGroup<Handover>
         labelledBy={id}
-        value={value ? "yes" : "no"}
-        onChange={(v) => onChange(v === "yes")}
-        className="plan-tight grid-cols-2"
+        value={value}
+        onChange={onChange}
         options={[
-          { value: "yes", title: "We install it", hint: more > 0 ? `Adds about ${formatMoney(more)}` : "Our crew sets every cabinet" },
-          { value: "no", title: "Delivery only", hint: "Your own installer" },
+          { value: "install", title: "We install it", hint: hint("install", "We bring it and set every cabinet.") },
+          { value: "deliver", title: "Delivery only", hint: hint("deliver", "We bring it. Your own installer sets it.") },
+          { value: "pickup", title: "Pick it up", hint: hint("pickup", "In Brooklyn, by appointment. Your own installer sets it.") },
         ]}
       />
     </section>

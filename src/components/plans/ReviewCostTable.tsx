@@ -1,6 +1,7 @@
 // Price my plans (owner review): the private cost breakdown, line by line and in total.
 // Same columns and order as the owner's hand-built internal cost sheet.
 import { Fragment } from "react";
+import { handover, type Handover } from "@plans/area.ts";
 import type { CostLine, CostReport, ProjectSpec } from "@plans/types.ts";
 import { DOOR_STYLES, TIER_WORDS, type FinishTier } from "@plans/catalog.ts";
 import { groupLines, lineName, lineQty, money, pct, type LineGroup } from "./ProposalFormat";
@@ -80,7 +81,7 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
         </p>
       </div>
 
-      <MoneyFlow report={report} finalPrice={finalPrice} installOff={spec.install === false} />
+      <MoneyFlow report={report} finalPrice={finalPrice} how={handover(spec)} />
 
       <h3 className="mt-10 font-display text-[0.72rem] uppercase tracking-[0.2em] text-primary print:mt-5">Line by line</h3>
       <div className="mt-3 overflow-x-auto rounded-2xl border border-border print:overflow-visible print:rounded-none">
@@ -149,7 +150,9 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
 }
 
 /** Where the money goes: direct costs, then overhead, contingency, floor, profit, sell. */
-export function MoneyFlow({ report, finalPrice, installOff }: { report: ReviewReport; finalPrice?: number; installOff?: boolean }) {
+export function MoneyFlow({ report, finalPrice, how = "install" }: { report: ReviewReport; finalPrice?: number; how?: Handover }) {
+  const installOff = how !== "install";
+  const sent = how === "pickup" ? "" : ", delivery";
   const t = report.totals;
   const r = report.rates;
   const sell = t.sell || 1;
@@ -158,10 +161,10 @@ export function MoneyFlow({ report, finalPrice, installOff }: { report: ReviewRe
   const rows: Array<{ label: string; value: number; strong?: boolean; note?: string }> = [
     { label: "Cabinets, panels and hardware, built", value: t.material },
     installOff
-      ? { label: "Installation", value: 0, note: "Left out: supply and delivery only." }
+      ? { label: "Installation", value: 0, note: how === "pickup" ? "Left out: they pick it up." : "Left out: supply and delivery only." }
       : { label: `Installation, ${feet(t.installFt)} at ${money(r.install.perFt)}`, value: t.install, note: toppedUp ? `Smallest install, ${money(r.install.minimum)}.` : undefined },
     { label: `Design, ${Math.round(t.designHrs)} hrs at ${money(r.designHour)}`, value: design },
-    { label: report.extras?.length ? "Stone, delivery and added items (outsourced)" : "Stone and delivery (outsourced)", value: t.sub },
+    { label: report.extras?.length ? `Stone${sent} and added items (outsourced)` : how === "pickup" ? "Stone (outsourced)" : "Stone and delivery (outsourced)", value: t.sub },
     { label: "Direct cost", value: t.direct, strong: true },
     { label: `Overhead ${pct(r.overhead)}`, value: t.overhead },
     { label: `Contingency ${pct(r.contingency)}`, value: t.contingency },
@@ -203,7 +206,7 @@ export function MoneyFlow({ report, finalPrice, installOff }: { report: ReviewRe
         <p>
           {installOff ? (
             <>
-              <span className="text-foreground">No installation:</span> the customer chose supply and delivery only.
+              <span className="text-foreground">No installation:</span> {how === "pickup" ? "the customer picks it up." : "the customer chose supply and delivery only."}
             </>
           ) : (
             <>

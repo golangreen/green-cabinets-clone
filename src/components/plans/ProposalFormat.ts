@@ -1,9 +1,10 @@
 // Price my plans: words and numbers shared by the proposal (customer) and review (owner) pages.
 import { splashWords } from "@plans/splash.ts";
 import type { Area, CostLine, CustomerPrice, LineKey, ProjectSpec } from "@plans/types.ts";
-import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, resolveMaterials } from "@plans/catalog.ts";
+import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { roundPrice } from "@plans/sell.ts";
 import { firstLookUrl, lookupFinish } from "@/lib/plans/finishLookup";
+import { PLAIN_TOP_WORDS } from "./describe";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 export const money = (v: number): string => usd.format(Math.round(Number.isFinite(v) ? v : 0));
@@ -157,8 +158,9 @@ export function materialRows(spec: ProjectSpec, area: Area): MaterialRow[] {
     image: f?.thumb || f?.image,
     hex: f?.hex,
   });
-  if (m.counter && m.counter !== "none" && area.kind !== "paneling") {
-    if (m.counter === "own") rows.push({ role: "counter", label: "Countertop", name: "Your own countertop", detail: "You supply it, we fit the cabinets to it" });
+  if (m.counter === "none" && hasCounter(area.kind)) rows.push({ role: "counter", label: "Countertop", name: "Without stone", detail: PLAIN_TOP_WORDS });
+  else if (m.counter && m.counter !== "none" && area.kind !== "paneling") {
+    if (m.counter === "own") rows.push({ role: "counter", label: "Countertop", name: "Your own countertop", detail: "You supply it, we fit the cabinets to it. The top in the picture is not in the price." });
     else {
       const c = lookupFinish(m.counter);
       rows.push({ role: "counter", label: "Countertop", name: c ? stoneName(c.name) : "Stone countertop", detail: ["Raphael Stone", splashWords(m, area)].filter(Boolean).join(", "), look: firstLookUrl(c), image: c?.thumb || c?.image, hex: c?.hex });

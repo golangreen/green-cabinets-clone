@@ -1,5 +1,6 @@
 // Price my plans: the customer's proposal document (screen and Save as PDF).
 import type { MouseEvent } from "react";
+import { coversWords, handover, PICKUP_WORDS, type Handover } from "@plans/area.ts";
 import type { CustomerPrice, ProjectSpec } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { handPricedWords } from "@plans/hand.ts";
@@ -67,12 +68,13 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
   const roomPrices = customerRoomPrices(price, extrasTotal, isFinal ? final!.price : null);
   const roomPrice = (areaId: string) => roomPrices.get(areaId) || "";
   const totalMid = midOf(price.total);
-  const install = spec.install !== false;
-  const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid, install);
+  const how = handover(spec);
+  const install = how === "install";
+  const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid, how);
   const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
   const anyCounter = counters.some((c) => c !== "none" && c !== "own");
   // The same list as the design step of the flow.
-  const { notIncluded } = includedFor(install, !counters.length ? undefined : anyCounter ? "picked" : "none", spec.areas.map((a) => a.kind), away);
+  const { notIncluded } = includedFor(how, !counters.length ? undefined : anyCounter ? "picked" : "none", spec.areas.map((a) => a.kind), away);
   const push = spec.areas.filter((a) => a.kind !== "paneling").map((a) => resolveMaterials(spec, a).hardware);
   const hardware = push.length && push.every((h) => h === "push") ? "push to open hardware" : "the handles you picked";
   const included = [
@@ -80,10 +82,10 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
     plansOnly ? "Your cabinets, built from your plans" : "Your cabinets, built in the finish and door style you picked",
     ...(plansOnly ? [] : [`Hinges, drawer slides and ${hardware}`]),
     ...(anyCounter ? [`Stone countertops from Raphael Stone, cut${install ? " and installed" : " to size"}`] : []),
-    ...(install ? ["Delivery and installation"] : away ? [] : ["Delivery to your door"]),
+    ...(install ? ["Delivery and installation"] : away || how === "pickup" ? [] : ["Delivery to your door"]),
   ];
-  const sizeWords = away ? "We go over every size with you before we build." : "We confirm every size when we measure.";
-  const ask: Ask = !isFinal ? "question" : away ? "ahead" : "measure";
+  const sizeWords = away || how === "pickup" ? "We go over every size with you before we build." : "We confirm every size when we measure.";
+  const ask: Ask = !isFinal ? "question" : away || how === "pickup" ? "ahead" : "measure";
   // One room has its name and price right below: no list of one.
   const list = spec.areas.length + extras.length > 1;
   const heroes = spec.areas
@@ -338,6 +340,7 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
               Prices come from the sizes {!typed ? "on your plans" : samples ? "on this page" : "you gave us"}. {sizeWords} If a size changes, the price changes with it.
             </li>
             {away && <li>{awayWords(spec.areas.map((a) => a.kind))}</li>}
+            {how === "pickup" && <li>{PICKUP_WORDS}</li>}
             <li>Renderings show the look and the materials. Your built room follows the drawings you approve.</li>
             {isFinal && <li>This price holds for 30 days.</li>}
           </ul>
@@ -345,7 +348,7 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
           </>
         )}
 
-        <NextSteps isFinal={isFinal} hand={hand} install={install} away={away} typed={typed} ask={details ? ask : null} titleId={details ? undefined : "terms-title"} />
+        <NextSteps isFinal={isFinal} hand={hand} how={how} away={away} typed={typed} ask={details ? ask : null} titleId={details ? undefined : "terms-title"} />
 
         {isFinal && (
           <div className="pp-avoid mt-14 hidden print:mt-6 print:block">
@@ -378,9 +381,7 @@ function PriceStatus({ model, isFinal, plansOnly, ask }: { model: ProposalModel;
           <p className="mt-3 font-display text-[0.92rem] text-muted-foreground print:text-[8.5pt]">
             {model.away
               ? `Design and building. Not included: installation, and delivery outside New York City. We tell you the delivery price before you pay anything.`
-              : model.spec.install === false
-                ? "Design, building and delivery. Installation is not included."
-                : "Design, building, delivery and installation."}
+              : `${coversWords(handover(model.spec))}.${{ install: "", deliver: " Installation is not included.", pickup: " Delivery and installation are not included." }[handover(model.spec)]}`}
           </p>
           {(final!.credit || 0) > 0 && (
             <p className="pp-num mt-2 font-display text-[0.95rem] text-foreground print:text-[9pt]" data-testid="design-credit">
@@ -434,10 +435,10 @@ const AwayNote = () => (
   </p>
 );
 
-function NextSteps({ isFinal, hand, install, away, typed, ask, titleId }: { isFinal: boolean; hand: boolean; install: boolean; away: boolean; typed: boolean; ask: Ask | null; titleId?: string }) {
+function NextSteps({ isFinal, hand, how, away, typed, ask, titleId }: { isFinal: boolean; hand: boolean; how: Handover; away: boolean; typed: boolean; ask: Ask | null; titleId?: string }) {
   // On a page with nothing but these steps they are the section itself.
   const Title = titleId ? "h2" : "h3";
-  const build = install ? "we build and install your cabinets." : "we build and deliver your cabinets.";
+  const build = how === "install" ? "we build and install your cabinets." : "we build and deliver your cabinets.";
   const look: [string, string] = isFinal
     ? ["Look it over", "Share this page with your family or your contractor. Save it as a PDF any time."]
     : [typed ? "We check your sizes" : "We check your plans", `We look over every size and send your ${hand ? "" : "final "}price within 1 business day.`];
@@ -447,6 +448,12 @@ function NextSteps({ isFinal, hand, install, away, typed, ask, titleId }: { isFi
         ["We tell you the delivery price", "We look at the distance first. You pay nothing before you know it."],
         ["Approve and build", "You approve the final drawings and every size, and we build your cabinets and deliver them."],
       ]
+    : how === "pickup"
+      ? [
+          look,
+          ["Approve and build", "You approve the final drawings and every size, and we build your cabinets."],
+          ["Pick it up", "In Brooklyn, by appointment. We tell you when it is ready and where to come."],
+        ]
     : [
         look,
         isFinal

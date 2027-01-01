@@ -28,7 +28,7 @@
 //   customer receipts: 3 per email address per day.
 // Customer responses carry prices only: whole-hundred mids, never costs.
 
-import { needsDeliveryCheck } from "../_shared/plans/area.ts";
+import { handover, needsDeliveryCheck } from "../_shared/plans/area.ts";
 import { costReport, sellTable } from "../_shared/plans/engine.ts";
 import { paymentSchedule, type SellTable } from "../_shared/plans/sell.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../_shared/plans/types.ts";
@@ -706,10 +706,10 @@ async function sendFinal(body: Record<string, unknown>) {
   }
 
   const finalSpec = (row.draft_spec || row.spec || {}) as unknown as ProjectSpec;
-  const install = finalSpec.install !== false;
+  const how = handover(finalSpec);
   // a paid design fee comes off what the customer pays
   const credit = Math.min(price, designCredit((row.payment || {}) as Payment));
-  const rows = paymentSchedule(d.schedule, price - credit, install);
+  const rows = paymentSchedule(d.schedule, price - credit, how);
   const sentAt = new Date().toISOString();
   const final = { price, credit, schedule: d.schedule, rows, note, sentAt };
   // The owner's draft becomes what the customer sees, priced again now; the link gets a fresh 400 days.
@@ -726,7 +726,7 @@ async function sendFinal(body: Record<string, unknown>) {
     price,
     rows,
     note,
-    install,
+    how,
     credit,
     pageUrl: customerPageUrl(row.id, String(row.view_token || "")),
   });

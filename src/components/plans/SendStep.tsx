@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, Paperclip } from "lucide-react";
 import { useSpamGuard } from "@/lib/spamGuard";
+import { handover, PICKUP_WORDS } from "@plans/area.ts";
 import type { Area, CustomerPrice, ProjectSpec } from "@plans/types.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { isHandOnly, missingPlanFiles, usePlanFiles, usePlanFlow, type ContactDraft, type Place, type Role, type Timing } from "@/lib/plans/store";
@@ -137,7 +138,8 @@ export function SendStep({ focus }: { focus: boolean }) {
   const away = contact.place === "away";
   /** A place they kept after we asked ("No, keep it as it is"). */
   const [placeSure, setPlaceSure] = useState("");
-  const outside = !away && outsideArea(contact.address);
+  const pickup = handover(spec) === "pickup";
+  const outside = !away && !pickup && outsideArea(contact.address);
   const ourZip = away && isOurZip(contact.zip);
   const moveTo = (place: Place, patch: Partial<ContactDraft>) => {
     setPlace(place);
@@ -199,6 +201,7 @@ export function SendStep({ focus }: { focus: boolean }) {
         handOnly,
         files: files.map((f) => f.name),
         away: isAway(spec, contact),
+        pickup,
         receiptLimited: r.receiptLimited,
         receiptReason: r.receiptReason,
         skippedFiles: r.skippedFiles,
@@ -219,6 +222,7 @@ export function SendStep({ focus }: { focus: boolean }) {
           handOnly,
           files: files.map((f) => f.name),
           away: isAway(spec, contact),
+          pickup,
           skippedFiles: err.skippedFiles,
           at: Date.now(),
         });
@@ -339,24 +343,28 @@ export function SendStep({ focus }: { focus: boolean }) {
         <Field label="Phone" name="phone" optional hint="So we can still reach you if the email bounces.">
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ phone: e.target.value })} />}
         </Field>
-        <div>
-          <p id={placeId} className="mb-2 font-display text-[0.95rem] text-ivory">
-            Where do the cabinets go?
-          </p>
-          <ChoiceGroup<Place>
-            labelledBy={placeId}
-            value={contact.place}
-            onChange={(place) => {
-              setPlace(place);
-              // What was typed already comes along.
-              if (place === "away" && !contact.zip) setContact({ zip: zipOf(contact.address) ?? "" });
-            }}
-            options={[
-              { value: "city", title: !away && spec.install === false ? "In New York City, delivery only" : "In New York City, we install it", hint: "Brooklyn, Manhattan, Queens or Staten Island" },
-              { value: "away", title: "Somewhere else in the USA, delivery only", hint: "You have your own installer" },
-            ]}
-          />
-        </div>
+        {pickup ? (
+          <Note>{PICKUP_WORDS}</Note>
+        ) : (
+          <div>
+            <p id={placeId} className="mb-2 font-display text-[0.95rem] text-ivory">
+              Where do the cabinets go?
+            </p>
+            <ChoiceGroup<Place>
+              labelledBy={placeId}
+              value={contact.place}
+              onChange={(place) => {
+                setPlace(place);
+                // What was typed already comes along.
+                if (place === "away" && !contact.zip) setContact({ zip: zipOf(contact.address) ?? "" });
+              }}
+              options={[
+                { value: "city", title: !away && spec.install === false ? "In New York City, delivery only" : "In New York City, we install it", hint: "Brooklyn, Manhattan, Queens or Staten Island" },
+                { value: "away", title: "Somewhere else in the USA, delivery only", hint: "You have your own installer" },
+              ]}
+            />
+          </div>
+        )}
         {away ? (
           <>
             <Field label="ZIP code" name="zip" error={errors.zip} hint="5 numbers, where the cabinets go.">
@@ -393,7 +401,7 @@ export function SendStep({ focus }: { focus: boolean }) {
           </>
         ) : (
           <>
-            <Field label="Address or ZIP code" name="address" error={errors.address} hint="Where the cabinets go.">
+            <Field label="Address or ZIP code" name="address" error={errors.address} hint={pickup ? "Where the cabinets will go." : "Where the cabinets go."}>
               {(p) => <input {...p} type="text" autoComplete="street-address" value={contact.address} onBlur={() => left("address")} onChange={(e) => type("address", e.target.value)} />}
             </Field>
             {outside && placeSure !== contact.address && (
