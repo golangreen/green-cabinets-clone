@@ -35,13 +35,13 @@ import {
   type Theme,
 } from "./svg";
 import { APPLIANCE_WORDS, codeKey, plainLabel, runLetter, type LabelMode } from "./words";
-import { counterSegments, type SinkCut } from "../render3d/counters";
+import { counterSegments, stoolSpots, type SinkCut } from "../render3d/counters";
 
 export interface PlanOptions {
   theme?: Theme;
   /** Output width in px (default 800). Text keeps its size; the drawing scales to fit. */
   width?: number;
-  /** The area the layout came from: adds stools, sink count and the title. Optional. */
+  /** The area the layout came from: adds the sink count and the title. Optional. */
   area?: Area;
   /** Title over the drawing. Default: the area name. false hides the title block. */
   title?: string | false;
@@ -85,7 +85,7 @@ interface RunGeo {
   stoolIn: number;
 }
 
-function geoOf(run: Run, index: number, area?: Area): RunGeo {
+function geoOf(run: Run, index: number, layout: AreaLayout): RunGeo {
   const a = (run.angle * Math.PI) / 180;
   const dir: V2 = [Math.cos(a), Math.sin(a)];
   const inw: V2 = [-dir[1], dir[0]];
@@ -100,13 +100,9 @@ function geoOf(run: Run, index: number, area?: Area): RunGeo {
   const deepest = Math.max(0, ...floor.map((p) => p.depth));
   const front = Math.max(counterIn ? counterIn[1] : 0, deepest);
   let back = run.island ? Math.max(0, counterIn ? -counterIn[0] : 0) : WALL_T;
-  const stools: number[] = [];
+  const stools = stoolSpots(layout, index);
   let stoolIn = 0;
-  const seats = run.island && ((area?.kind === "kitchen" && area.kitchen?.island?.seats) || (area?.kind === "bar" && area.bar?.seats));
-  if (seats && run.length >= 30) {
-    const count = Math.max(1, Math.floor((run.length - 6) / 24));
-    const step = run.length / count;
-    for (let i = 0; i < count; i++) stools.push(step * (i + 0.5));
+  if (stools.length) {
     stoolIn = (counterIn ? counterIn[0] : 0) - 1.5;
     back = Math.max(back, -(stoolIn - 7.5));
   }
@@ -119,7 +115,7 @@ export function planDrawing(layout: AreaLayout, opts: PlanOptions = {}): Drawing
   const W = Math.max(280, Math.round(opts.width || 800));
   const k = fontScale(W);
   const pad = Math.round(14 * k);
-  const geos = layout.runs.map((r, i) => geoOf(r, i, opts.area));
+  const geos = layout.runs.map((r, i) => geoOf(r, i, layout));
   const hatchId = nextId("gcph");
   const defs =
     `<pattern id="${hatchId}" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">` +
@@ -216,7 +212,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
     for (const s of g.stools) {
       const [cx, cy] = P(g, s, g.stoolIn);
       const r = 7.5 * sc;
-      sh.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="none" stroke="${pal.faint}" stroke-width="${lw}"/>`);
+      sh.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="none" stroke="${pal.faint}" stroke-width="${lw}" data-stool=""/>`);
       grow([
         [cx - r, cy - r],
         [cx + r, cy + r],

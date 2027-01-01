@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutArea } from "@plans/layout.ts";
 import { defaultKitchen } from "@plans/layout.ts";
 import type { Area, AreaLayout } from "@plans/types.ts";
-import { counterSegments } from "../../render3d/counters";
+import { counterSegments, stoolSpots } from "../../render3d/counters";
 import { REVEAL, TOE_SET, doorColumns, splitFronts } from "../../render3d/fronts";
 import { PALETTES, fontScale, printedPt } from "../svg";
 import { plainInches, plainLabel, runLetter } from "../words";
@@ -347,5 +347,23 @@ describe("drawings match the 3D and the new pieces", () => {
     const e = elevationDrawing(layout, i, { width: 800, area });
     expect(allText(parse(e.svg))).toContain("Peninsula");
     noOverlaps(e.texts);
+  });
+
+  it("draws a stool for every seat the 3D view shows, and none where there are none", () => {
+    const stools = (area: Area) => {
+      const layout = layoutArea(area);
+      const svg = planDrawing(layout, { width: 1000, area, legend: false }).svg;
+      return { layout, n: (svg.match(/<circle [^>]*data-stool/g) || []).length };
+    };
+    const base = defaultKitchen();
+    const pen = stools({ id: "p", kind: "kitchen", name: "Kitchen", kitchen: { ...base, shape: "L", walls: [132, 120], peninsula: { length: 60, depth: 40, seats: true } } });
+    const penRun = pen.layout.runs.find((r) => r.peninsula)!;
+    expect(penRun.seats).toBe(true);
+    expect(pen.n).toBe(stoolSpots(pen.layout, pen.layout.runs.indexOf(penRun)).length);
+    expect(pen.n).toBeGreaterThan(1);
+    const isl = stools({ id: "i", kind: "kitchen", name: "Kitchen", kitchen: { ...base, shape: "L", walls: [168, 144], island: { length: 84, depth: 40, seats: true } } });
+    expect(isl.n).toBe(3);
+    const none = stools({ id: "n", kind: "kitchen", name: "Kitchen", kitchen: { ...base, shape: "L", walls: [168, 144], island: { length: 84, depth: 40, seats: false } } });
+    expect(none.n).toBe(0);
   });
 });

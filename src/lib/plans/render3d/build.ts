@@ -11,7 +11,7 @@ import type { AreaLayout, Piece, Run } from "@plans/types.ts";
 import { boxMesh, projectUVs, shadeFrontFace } from "./geom";
 import { addFront, addPull, offset, rod, type Ctx } from "./parts";
 import { FRONT_T, REVEAL, TOE_SET, hingeToward, pullFor, splitFronts, toeFor, type FrontRect } from "./fronts";
-import { COUNTER_T, counterSegments, runToPlan, type CounterSeg, type SinkCut } from "./counters";
+import { COUNTER_T, counterSegments, runToPlan, stoolSpots, type CounterSeg, type SinkCut } from "./counters";
 import { tallFronts } from "./doors";
 import { roomRect, wallReturns } from "./room";
 import { openSides } from "@plans/spans.ts";
@@ -693,18 +693,10 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
     props.userData.run = ri;
     props.userData.prop = true;
     if (run.island && seg) {
-      const overhang = -seg.z0;
       const seatH = layout.kind === "bar" ? 30 : 25;
-      if (run.seats && overhang >= 4 && (layout.kind === "bar" || overhang >= 9)) {
-        const span = seg.x1 - seg.x0;
-        const n = Math.max(2, Math.min(6, Math.floor(span / 26)));
-        // a bar's stools stand about 17 1/2 in off the bar face, clear of the foot rail
-        const sz = layout.kind === "bar" ? Math.min(seg.z0 - 5, -FRONT_T - 17.5) : seg.z0 - 5;
-        for (let k = 0; k < n; k++) {
-          const sx = seg.x0 + (span * (k + 0.5)) / n;
-          stool(props, ctx.lib, sx, sz, seatH, ctx.hwStyle, ctx.rand);
-        }
-      }
+      // a bar's stools stand about 17 1/2 in off the bar face, clear of the foot rail
+      const sz = layout.kind === "bar" ? Math.min(seg.z0 - 5, -FRONT_T - 17.5) : seg.z0 - 5;
+      for (const sx of stoolSpots(layout, ri, segs)) stool(props, ctx.lib, sx, sz, seatH, ctx.hwStyle, ctx.rand);
       if (layout.kind === "bar") footRail(g, ctx, run, -FRONT_T);
       else if (seg.x1 - seg.x0 > 60) bowl(props, ctx.lib, seg.x0 + (seg.x1 - seg.x0) * 0.62, seg.base + COUNTER_T, (seg.z0 + seg.z1) / 2 + 2, 6, true);
     }

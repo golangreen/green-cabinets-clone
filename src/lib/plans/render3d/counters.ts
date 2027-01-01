@@ -143,3 +143,18 @@ export function counterSegments(layout: AreaLayout): CounterSeg[] {
   }
   return segs;
 }
+
+/**
+ * Where the stools stand along an island, peninsula or bar, in run inches. Empty when the run has no seats
+ * or its counter does not reach far enough past the cabinets for knees. The 3D view and the floor plan both
+ * use this, so they always show the same stools.
+ */
+export function stoolSpots(layout: AreaLayout, runIndex: number, segs: CounterSeg[] = counterSegments(layout)): number[] {
+  const run = layout.runs[runIndex];
+  const seg = segs.find((s) => s.run === runIndex);
+  if (!run?.island || !run.seats || !seg) return [];
+  if (-seg.z0 < (layout.kind === "bar" ? 4 : 9)) return [];
+  const span = seg.x1 - seg.x0;
+  const n = Math.max(2, Math.min(6, Math.floor(span / 26)));
+  return Array.from({ length: n }, (_, k) => seg.x0 + (span * (k + 0.5)) / n);
+}

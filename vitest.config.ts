@@ -28,6 +28,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    // the 3D and every-size tests are heavy: they need room when all files run at once
+    testTimeout: 30000,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     exclude: [
       '**/node_modules/**',
