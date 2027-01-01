@@ -119,10 +119,10 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
       }}
       footer={
         // Two rows when there is no room for both side by side (large text): the main one on top.
-        <div className="flex flex-wrap-reverse gap-3">
+        <div className="flex flex-wrap-reverse gap-x-2 gap-y-3">
           <button
             type="button"
-            className="lux-btn-ghost !min-h-[52px] flex-1 basis-[6rem] !px-4"
+            className="lux-btn-ghost !min-h-[52px] flex-1 basis-[5.5rem] !px-3"
             onClick={() => {
               cancelled.current = true;
               close(false);
@@ -130,7 +130,7 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
           >
             Cancel
           </button>
-          <button type="button" className="lux-btn !min-h-[52px] flex-[2] basis-[10rem] !px-3" onClick={done}>
+          <button type="button" className="lux-btn !min-h-[52px] flex-[2] basis-[8.5rem] !px-3" onClick={done}>
             {price?.handPriced ? "Save sizes" : "Show my price"}
           </button>
         </div>

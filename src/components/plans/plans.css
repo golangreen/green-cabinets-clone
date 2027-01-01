@@ -103,6 +103,11 @@ body:has(.plan-wrap) header.fixed { background: #0E0D0C; -webkit-backdrop-filter
   .plan-bar-in > .plan-next { flex: 1 1 auto; }
 }
 
+/* Large text: a button's words take a second line before they run off its edge. */
+:is(.plan-wrap, .plan-sheet, .plan-dialog, .plan-live) :is(.lux-btn, .lux-btn-ghost) { white-space: normal; text-align: center; padding-top: 4px; padding-bottom: 4px; }
+/* Large text: two shapes across instead of four, so no word breaks. */
+:is(.plan-sheet, .plan-dialog) [role="radiogroup"]:has(> .plan-shape) { grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); }
+
 /* The makers of our finishes: three across on a phone, two when the words are large. */
 .plan-makers { grid-template-columns: repeat(auto-fill, minmax(max(6.4rem, 30%), 1fr)); }
 
