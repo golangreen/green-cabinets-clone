@@ -64,7 +64,7 @@ export const BOROUGHS: Record<BoroughSlug, BoroughSeo> = {
         question:
           "How much do custom kitchen cabinets cost in Brooklyn?",
         answer:
-          "Custom kitchen cabinets in Brooklyn typically run $350 per linear foot for full kitchens, $225/lf for base cabinets, and $125/lf for wall cabinets. A typical Brooklyn kitchen ranges between $8,000 and $25,000+ depending on size, materials, and finish.",
+          "Custom kitchen cabinets in Brooklyn typically run $350 per linear foot for full kitchens, $225/lf for base cabinets, and $125/lf for wall cabinets. Most kitchens fall into three sizes: $4,200 to $6,500 for a small kitchen (10 to 14 linear feet), $6,000 to $9,500 for a standard kitchen (16 to 22), and $12,000 to $20,000+ for a full brownstone kitchen (26 to 36), depending on materials and finish.",
       },
       {
         question:

@@ -56,7 +56,7 @@ const Landing = () => {
     <div className="min-h-screen bg-background">
       <Helmet>
         <title>Get a Free Quote | Green Cabinets NY</title>
-        <meta name="description" content="Request a free quote for custom kitchen cabinets and bathroom vanities from Green Cabinets, Brooklyn-based, serving Brooklyn, Manhattan &amp; Queens." />
+        <meta name="description" content="Request a free quote for custom kitchen cabinets and bathroom vanities from Green Cabinets, Brooklyn-based, serving Brooklyn, Manhattan, Queens &amp; Staten Island." />
         <meta name="robots" content="noindex, nofollow" />
         <meta property="og:title" content="Get a Free Quote | Green Cabinets" />
         <meta property="og:description" content="Request a free quote for custom kitchen cabinets and bathroom vanities in Brooklyn." />
@@ -89,7 +89,7 @@ const Landing = () => {
               <span className="text-primary">Premium Custom Cabinets</span>
             </h1>
             <p className="text-lg sm:text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto">
-              NYC's trusted experts in <span className="text-foreground font-semibold">custom kitchen cabinetry</span> since 2009. Get a free quote in 24 hours.
+              NYC's trusted experts in <span className="text-foreground font-semibold">custom kitchen cabinetry</span> since 2009. Ask for a free quote and we reply within 1 business day.
             </p>
             <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
               Many clients who renovate bathrooms also upgrade their kitchens with our <span className="text-foreground font-semibold">custom cabinetry solutions in Brooklyn</span>.
@@ -161,7 +161,7 @@ const Landing = () => {
               {
                 icon: <CheckCircle2 className="w-8 h-8 text-primary" />,
                 title: "Fast Turnaround",
-                description: "Get your quote in 24 hours and completed project within weeks, not months."
+                description: "We reply within 1 business day, and most projects are finished in weeks, not months."
               },
               {
                 icon: <CheckCircle2 className="w-8 h-8 text-primary" />,
@@ -193,7 +193,7 @@ const Landing = () => {
                 Get Your Free Quote
               </h2>
               <p className="text-lg text-muted-foreground">
-                Tell us about your project and we'll get back to you within 24 hours
+                Tell us about your project and we'll get back to you within 1 business day
               </p>
             </div>
             
@@ -288,7 +288,7 @@ const Landing = () => {
                 <MapPin className="w-8 h-8 text-primary" />
                 <div>
                   <div className="font-semibold text-foreground">Service Area</div>
-                  <div className="text-sm text-muted-foreground">Brooklyn, Manhattan & Queens, by appointment</div>
+                  <div className="text-sm text-muted-foreground">Brooklyn, Manhattan, Queens & Staten Island, by appointment</div>
                 </div>
               </div>
             </div>

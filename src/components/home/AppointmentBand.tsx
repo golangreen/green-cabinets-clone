@@ -7,7 +7,7 @@ const AppointmentBand = () => {
       <div className="container relative z-10 mx-auto px-4 sm:px-6 text-center">
         <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8">
           <p className="text-base sm:text-lg md:text-xl text-ivory/80">
-            Green Cabinets NY is appointment-only. There is no walk-in shop, showroom, or factory. We bring finish and door samples to your home in Brooklyn, Manhattan, and Queens.
+            Green Cabinets NY is appointment-only. There is no walk-in shop, showroom, or factory. We bring finish and door samples to your home in Brooklyn, Manhattan, Queens, and Staten Island.
           </p>
           
           <p className="text-base sm:text-lg md:text-xl text-ivory/80">

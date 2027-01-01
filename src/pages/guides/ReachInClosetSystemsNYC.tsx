@@ -58,7 +58,7 @@ const faqSchema = {
       name: "What does a custom reach-in closet cost in NYC?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "At Green Cabinets NY, a custom reach-in system in melamine starts around $1,800 for a 6 ft closet and $2,800 for an 8 ft closet with a drawer bank. Hardwood-front drawers run 30–50% more. Install is included for NYC five-borough projects.",
+        text: "At Green Cabinets NY, a custom reach-in system in melamine starts around $1,800 for a 6 ft closet and $2,800 for an 8 ft closet with a drawer bank. Hardwood-front drawers run 30–50% more. Install is included in Brooklyn, Manhattan, Queens, and Staten Island.",
       },
     },
     {
@@ -179,7 +179,7 @@ const ReachInClosetSystemsNYC = () => (
             <li><strong>6 ft melamine with drawer tower:</strong> ~$1,800–$2,400</li>
             <li><strong>8 ft melamine with drawers + shoe shelves:</strong> ~$2,800–$3,600</li>
             <li><strong>Hardwood-front upgrade (white oak / walnut):</strong> +30–50%</li>
-            <li><strong>Five-borough install:</strong> typically included</li>
+            <li><strong>Installation:</strong> typically included</li>
           </ul>
 
           <div className="p-6 border border-border rounded-lg bg-muted/30 mb-8">

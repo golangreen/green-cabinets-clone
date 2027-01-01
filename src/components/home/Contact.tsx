@@ -92,7 +92,7 @@ const Contact = () => {
             </div>
             <h3 className="font-display text-lg md:text-xl font-bold text-ivory mb-3">Service Area</h3>
             <p className="text-sm md:text-base text-muted-foreground">
-              Brooklyn, Manhattan &amp; Queens
+              Brooklyn, Manhattan, Queens &amp; Staten Island
               <br />
               By appointment only
               <br />

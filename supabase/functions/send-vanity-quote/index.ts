@@ -112,7 +112,7 @@ const handler = async (req: Request): Promise<Response> => {
 
           <div style="margin-top: 30px; padding-top: 20px; border-top: 2px solid #ddd; color: #666; font-size: 14px;">
             <p>This quote request was submitted through the Green Cabinets website.</p>
-            <p><strong>Action Required:</strong> Please contact the customer within 24 hours to confirm the quote and discuss next steps.</p>
+            <p><strong>Action Required:</strong> Please contact the customer within 1 business day to confirm the quote and discuss next steps.</p>
           </div>
         </div>
       `,
@@ -144,7 +144,7 @@ const handler = async (req: Request): Promise<Response> => {
           
           <p>Hi ${escapeHtml(validatedData.customerName)},</p>
           
-          <p>Thank you for requesting a quote for your custom vanity. We've received your request and will get back to you within 24 hours with a detailed quote.</p>
+          <p>Thank you for requesting a quote for your custom vanity. We've received your request and will get back to you within 1 business day with a detailed quote.</p>
 
           <div style="background-color: #f5f5f5; padding: 20px; margin: 20px 0; border-radius: 8px;">
             <h3 style="color: #333; margin-top: 0;">Your Configuration Summary</h3>

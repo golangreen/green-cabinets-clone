@@ -32,7 +32,7 @@ export function reviewPageUrl(id: string, adminToken: string): string {
   return `${siteUrl()}/price-my-plans/review/${id}#k=${adminToken}`;
 }
 
-export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 2 business days.";
+export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 1 business day.";
 
 /** Test mode: a customer at @resend.dev sends the owner report to Resend's test inbox. */
 export function isTestCustomer(email: string | undefined): boolean {

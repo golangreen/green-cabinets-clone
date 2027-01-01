@@ -9,16 +9,16 @@ import { openQuote } from "@/lib/quote";
 
 const faqs = [
   {
-    q: "What makes your custom kitchen cabinets in Brooklyn, Manhattan, and Queens different?",
-    a: "Every project starts with a free in-home consultation across Brooklyn, Manhattan, Queens, and the wider New York area. Our custom kitchen cabinetry, from classic shaker and modern slim shaker to flat-panel, is designed by us and built to our specifications by vetted millwork suppliers using FSC-certified hardwoods, low-VOC finishes, and European hardware, so you get a true one-of-a-kind kitchen that fits your space exactly.",
+    q: "What makes your custom kitchen cabinets in Brooklyn, Manhattan, Queens, and Staten Island different?",
+    a: "Every project starts with a free in-home consultation across Brooklyn, Manhattan, Queens, and Staten Island. Our custom kitchen cabinetry, from classic shaker and modern slim shaker to flat-panel, is designed by us and built to our specifications by vetted millwork suppliers using FSC-certified hardwoods, low-VOC finishes, and European hardware, so you get a true one-of-a-kind kitchen that fits your space exactly.",
   },
   {
     q: "Do you build shaker and slim shaker cabinet doors?",
-    a: "Yes. Shaker and slim shaker are two of our most-requested door styles for custom kitchen cabinets in Brooklyn, Manhattan, and Queens. Traditional shaker uses a wider 2.25\" rail and stile for a timeless look, while slim shaker uses a narrower ~1.5\" frame for a cleaner, more modern profile, both available in painted, stained, or natural finishes.",
+    a: "Yes. Shaker and slim shaker are two of our most-requested door styles for custom kitchen cabinets in Brooklyn, Manhattan, Queens, and Staten Island. Traditional shaker uses a wider 2.25\" rail and stile for a timeless look, while slim shaker uses a narrower ~1.5\" frame for a cleaner, more modern profile, both available in painted, stained, or natural finishes.",
   },
   {
-    q: "How much do custom kitchen cabinets in Brooklyn, Manhattan, and Queens cost?",
-    a: "Pricing for our custom cabinetry solutions in Brooklyn, Manhattan, and Queens typically runs $350 per linear foot for full kitchens and vanities (shaker, slim shaker, or flat-panel), $225/lf for base cabinets, and $125/lf for wall cabinets. A typical NYC kitchen ranges between $8,000 and $25,000+ depending on size, materials, and finishes.",
+    q: "How much do custom kitchen cabinets in Brooklyn, Manhattan, Queens, and Staten Island cost?",
+    a: "Pricing for our custom cabinetry solutions in Brooklyn, Manhattan, Queens, and Staten Island typically runs $350 per linear foot for full kitchens and vanities (shaker, slim shaker, or flat-panel), $225/lf for base cabinets, and $125/lf for wall cabinets. Most kitchens fall into three sizes: $4,200 to $6,500 for a small kitchen (10 to 14 linear feet), $6,000 to $9,500 for a standard kitchen (16 to 22), and $12,000 to $20,000+ for a full brownstone kitchen (26 to 36), depending on materials and finishes.",
   },
   {
     q: "How long does a custom kitchen cabinetry project take in NYC?",
@@ -26,7 +26,7 @@ const faqs = [
   },
   {
     q: "Do you handle both kitchens and bathroom vanities?",
-    a: "Yes. Many clients who renovate bathrooms also upgrade their kitchens with our custom cabinetry solutions in Brooklyn, Manhattan, and Queens. We design both as a coordinated package, matching shaker, slim shaker, or flat-panel doors, so finishes, hardware, and woodwork stay consistent across your home.",
+    a: "Yes. Many clients who renovate bathrooms also upgrade their kitchens with our custom cabinetry solutions in Brooklyn, Manhattan, Queens, and Staten Island. We design both as a coordinated package, matching shaker, slim shaker, or flat-panel doors, so finishes, hardware, and woodwork stay consistent across your home.",
   },
   {
     q: "Where do you source your materials?",
@@ -50,11 +50,11 @@ const faqs = [
   },
   {
     q: "Do you work with architects, designers, and developers?",
-    a: "Yes. We design, specify, and install custom cabinetry for homeowners, architects, and developers across Brooklyn, Manhattan, and Queens, and we issue building-specific COIs for condo and co-op boards, typically within 48 hours.",
+    a: "Yes. We design, specify, and install custom cabinetry for homeowners, architects, and developers across Brooklyn, Manhattan, Queens, and Staten Island, and we issue building-specific COIs for condo and co-op boards, typically within 48 hours.",
   },
   {
-    q: "Which Brooklyn, Manhattan, and Queens neighborhoods do you serve?",
-    a: "We work throughout Brooklyn (Park Slope, Williamsburg, DUMBO, Brooklyn Heights, Carroll Gardens, Bushwick), across Manhattan (Tribeca, SoHo, West Village, Upper East Side, Upper West Side, Harlem), and Queens (Long Island City, Astoria, Forest Hills), plus the greater NYC metro area.",
+    q: "Which Brooklyn, Manhattan, Queens, and Staten Island neighborhoods do you serve?",
+    a: "We work throughout Brooklyn (Park Slope, Williamsburg, DUMBO, Brooklyn Heights, Carroll Gardens, Bushwick), across Manhattan (Tribeca, SoHo, West Village, Upper East Side, Upper West Side, Harlem), in Queens (Long Island City, Astoria, Forest Hills), and on Staten Island.",
   },
 ];
 

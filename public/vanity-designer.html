@@ -420,7 +420,7 @@
           <header class="gc-head">
             <span class="gc-eyebrow">Green Cabinets &mdash; Brooklyn, NY</span>
             <h1>Compose your <em>vanity</em></h1>
-            <p>Built to the inch by our millwork suppliers, installed by appointment across Brooklyn, Manhattan and Queens. Choose a silhouette, set your dimensions, select a finish &mdash; your price follows in real time.</p>
+            <p>Built to the inch by our millwork suppliers, installed by appointment across Brooklyn, Manhattan, Queens and Staten Island. Choose a silhouette, set your dimensions, select a finish &mdash; your price follows in real time.</p>
           </header>
 
           <div class="gc-grid">
@@ -638,6 +638,7 @@
                             <option value="Brooklyn">Brooklyn</option>
                             <option value="Manhattan">Manhattan</option>
                             <option value="Queens">Queens</option>
+                            <option value="Staten Island">Staten Island</option>
                         </select>
                         <span class="gc-emailhint" id="emailHint"></span>
                     </div>
@@ -6370,7 +6371,7 @@
             if (nm.length < 2) return fail(nameInp, "Please enter your full name.");
             if (!email || !isEmail(email)) return fail(inp, "Please enter a valid email address.");
             if (phone.replace(/\D/g, "").length < 10) return fail(phoneInp, "Please enter a valid phone number.");
-            if (!borough) return fail(boroughInp, "Please select your borough \u2014 Brooklyn, Manhattan or Queens.");
+            if (!borough) return fail(boroughInp, "Please select your borough: Brooklyn, Manhattan, Queens or Staten Island.");
             [inp, nameInp, phoneInp, boroughInp].forEach(e => e.classList.remove("bad"));
             hint.classList.remove("err");
             const s = modalSpec || {

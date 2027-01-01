@@ -9,7 +9,7 @@ const SECTIONS: { h: string; p: string[] }[] = [
   {
     h: "Who we are",
     p: [
-      "Green Cabinets NY (\"Green Cabinets\", \"we\", \"us\") designs and installs custom cabinetry in Brooklyn, Manhattan and Queens. This policy covers greencabinetsny.com and the Green Cabinets iPhone app. Questions: orders@greencabinetsny.com.",
+      "Green Cabinets NY (\"Green Cabinets\", \"we\", \"us\") designs and installs custom cabinetry in Brooklyn, Manhattan, Queens and Staten Island. This policy covers greencabinetsny.com and the Green Cabinets iPhone app. Questions: orders@greencabinetsny.com.",
     ],
   },
   {

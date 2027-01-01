@@ -28,6 +28,10 @@ export const HOME_SERVICE_SCHEMA = {
         {
           "@type": "City",
           "name": "Queens"
+        },
+        {
+          "@type": "City",
+          "name": "Staten Island"
         }
       ],
       "offers": {
@@ -64,6 +68,10 @@ export const HOME_SERVICE_SCHEMA = {
         {
           "@type": "City",
           "name": "Queens"
+        },
+        {
+          "@type": "City",
+          "name": "Staten Island"
         }
       ],
       "offers": {
@@ -100,6 +108,10 @@ export const HOME_SERVICE_SCHEMA = {
         {
           "@type": "City",
           "name": "Queens"
+        },
+        {
+          "@type": "City",
+          "name": "Staten Island"
         }
       ]
     }

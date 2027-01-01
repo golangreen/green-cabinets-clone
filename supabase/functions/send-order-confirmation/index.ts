@@ -137,7 +137,7 @@ serve(async (req) => {
               <div style="background: #f0fdfa; border-left: 4px solid #2dd4bf; padding: 15px; margin: 20px 0;">
                 <h3 style="margin-top: 0; color: #2dd4bf;">What's Next?</h3>
                 <ul style="margin: 0; padding-left: 20px;">
-                  <li>Our team will review your order within 24 hours</li>
+                  <li>Our team will review your order within 1 business day</li>
                   <li>We'll contact you to confirm specifications and measurements</li>
                   <li>Production will begin once all details are finalized</li>
                   <li>We'll keep you updated throughout the process</li>

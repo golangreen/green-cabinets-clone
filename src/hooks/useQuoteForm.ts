@@ -16,7 +16,7 @@ export function useQuoteForm() {
       
       if (result.success) {
         toast.success('Quote request submitted!', {
-          description: 'We\'ll get back to you within 24 hours.',
+          description: 'We\'ll get back to you within 1 business day.',
         });
         return { success: true };
       } else {

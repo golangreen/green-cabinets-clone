@@ -139,7 +139,7 @@ export function useCustomVanityConfig({ product }: UseCustomVanityConfigOptions)
         additionalNotes: additionalNotes || undefined,
       });
       toast.success("Quote request sent!", {
-        description: "We'll get back to you within 24 hours with a detailed quote.",
+        description: "We'll get back to you within 1 business day with a detailed quote.",
       });
       setShowQuoteDialog(false);
       setCustomerName("");

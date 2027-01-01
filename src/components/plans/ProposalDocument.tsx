@@ -28,7 +28,7 @@ const TILE_POSITION = "50% 70%";
 const NOT_INCLUDED = ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"];
 
 /** Shown instead of numbers when a job is priced by hand (customerPrice.handPriced). */
-export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 2 business days.";
+export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 1 business day.";
 
 export function ProposalDocument({ model }: { model: ProposalModel }) {
   const { spec, price, final } = model;
@@ -386,7 +386,7 @@ function NextSteps({ isFinal, hand, install = true }: { isFinal: boolean; hand: 
         ["Approve and build", `You approve the final drawings, pay the deposit, and ${build}`],
       ]
     : [
-        ["We check your plans", hand ? "We look over every size and send your price within 2 business days." : "We look over every size and send your final price within 1 business day."],
+        ["We check your plans", hand ? "We look over every size and send your price within 1 business day." : "We look over every size and send your final price within 1 business day."],
         ["Book your measure", "Reply to the email or text us to book a measure. We bring the samples."],
         ["Approve and build", `You approve the final drawings, and ${build}`],
       ];

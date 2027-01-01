@@ -103,7 +103,7 @@ const SendDrawings = () => {
               <SendToOffice
                 kind="drawings"
                 pictures={pages}
-                blurb={`We price from your ${pages.length === 1 ? "page" : `${pages.length} pages`} and reply within 24 hours.`}
+                blurb={`We price from your ${pages.length === 1 ? "page" : `${pages.length} pages`} and reply within 1 business day.`}
               />
             </div>
           </section>

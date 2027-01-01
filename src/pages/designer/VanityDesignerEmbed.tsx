@@ -17,7 +17,7 @@ const FAQS = [
   },
   {
     q: "Which areas do you serve?",
-    a: "Brooklyn, Manhattan and Queens, by appointment. We design and specify with vetted millwork suppliers, then measure and install on site — there is no walk-in showroom.",
+    a: "Brooklyn, Manhattan, Queens and Staten Island, by appointment. We design and specify with vetted millwork suppliers, then measure and install on site — there is no walk-in showroom.",
   },
   {
     q: "What do I get after I submit my design?",
@@ -41,13 +41,13 @@ const VanityDesignerEmbed = () => {
         <title>Custom Bathroom Vanity Designer NYC | Live Price</title>
         <meta
           name="description"
-          content="Design a custom bathroom vanity built to the inch, with a live price. Real panel finishes, plumbing U-cut specs. Brooklyn, Manhattan & Queens by appointment."
+          content="Design a custom bathroom vanity built to the inch, with a live price and real panel finishes. Brooklyn, Manhattan, Queens & Staten Island by appointment."
         />
         <link rel="canonical" href="https://greencabinetsny.com/designer" />
         <meta property="og:title" content="Custom Bathroom Vanity Designer NYC | Live Price" />
         <meta
           property="og:description"
-          content="Free 3D vanity designer: built to the inch, real finishes, instant pricing. Brooklyn, Manhattan & Queens by appointment."
+          content="Free 3D vanity designer: built to the inch, real finishes, instant pricing. Brooklyn, Manhattan, Queens & Staten Island by appointment."
         />
         <meta property="og:url" content="https://greencabinetsny.com/designer" />
         <meta property="og:type" content="website" />
@@ -72,7 +72,7 @@ const VanityDesignerEmbed = () => {
               </p>
               <p className="mt-4 text-base text-foreground/80 leading-relaxed">
                 Every vanity is designed and specified with vetted millwork suppliers, then measured
-                and installed on site in <strong>Brooklyn, Manhattan and Queens — by appointment</strong>.
+                and installed on site in <strong>Brooklyn, Manhattan, Queens and Staten Island — by appointment</strong>.
                 No showroom visit, no sales pressure: finish your design, email yourself the quote,
                 and keep the printable U-cut spec sheet with full build measurements.
               </p>

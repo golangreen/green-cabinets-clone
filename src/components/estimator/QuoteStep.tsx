@@ -68,7 +68,7 @@ const QuoteStep: React.FC<QuoteStepProps> = ({ costs, location, fileName, select
       if (data?.error) throw new Error(data.error);
       const msg = sendToCustomer && customerEmail.trim()
         ? "Quote sent to Green Cabinets and a copy to your email!"
-        : "Quote sent to Green Cabinets! They'll contact you within 24 hours.";
+        : "Quote sent to Green Cabinets! They'll contact you within 1 business day.";
       toast.success(msg);
     } catch (err: any) {
       console.error('Send quote error:', err);
@@ -167,7 +167,7 @@ const QuoteStep: React.FC<QuoteStepProps> = ({ costs, location, fileName, select
               <AlertDialogDescription>
                 This will email your quote ({fmt(costs.grandTotal)}) to Green Cabinets NY.
                 {sendToCustomer && customerEmail && ` A copy will also be sent to ${customerEmail}.`}
-                {' '}They typically respond within 24 hours.
+                {' '}They typically respond within 1 business day.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

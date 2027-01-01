@@ -1,8 +1,8 @@
 # Green Cabinets NY
 
-> Custom kitchen cabinets, bathroom vanities, closets, and millwork for homeowners, architects, and developers across Brooklyn, Manhattan, and Queens since 2009. Based at 10 Montieth St, Brooklyn, NY 11206; appointment-based service, no walk-in showroom or storefront.
+> Custom kitchen cabinets, bathroom vanities, closets, and millwork for homeowners, architects, and developers across Brooklyn, Manhattan, Queens, and Staten Island since 2009. Based at 10 Montieth St, Brooklyn, NY 11206; appointment-based service, no walk-in showroom or storefront.
 
-Green Cabinets NY designs, specifies, and installs premium custom cabinetry, sourcing millwork through vetted suppliers and installing by appointment across Brooklyn, Manhattan, and Queens. Specialties: shaker and slim-shaker kitchens, sustainable bathroom vanities, walk-in closet systems, and architectural millwork. Free in-home consultations by appointment. There is no walk-in shop, showroom, or factory to visit.
+Green Cabinets NY designs, specifies, and installs premium custom cabinetry, sourcing millwork through vetted suppliers and installing by appointment across Brooklyn, Manhattan, Queens, and Staten Island. Specialties: shaker and slim-shaker kitchens, sustainable bathroom vanities, walk-in closet systems, and architectural millwork. Free in-home consultations by appointment. There is no walk-in shop, showroom, or factory to visit.
 
 ## Full text
 - [llms-full.txt](https://greencabinetsny.com/llms-full.txt): full text of the main service, location, guide, wood-species and case-study pages
@@ -16,7 +16,7 @@ Green Cabinets NY designs, specifies, and installs premium custom cabinetry, sou
 - Google Business Profile: https://maps.google.com/?cid=6719978256595588989
 - Instagram: https://instagram.com/green_cabinets_
 - Hours: Mon–Fri 8:00–18:00, Sat 9:00–15:00 by appointment (closed Sunday)
-- Service area: Brooklyn, Manhattan, and Queens — by appointment
+- Service area: Brooklyn, Manhattan, Queens, and Staten Island — by appointment
 
 ## Pricing (linear foot)
 - Full custom kitchen cabinets: $350/lf

@@ -179,7 +179,7 @@ describe("Proposal page", () => {
     get.mockResolvedValue(customerView({ hand: true }) as never);
     const { container } = open();
     expect(await screen.findByTestId("hand-priced")).toHaveTextContent("Priced by hand");
-    expect(screen.getAllByText("We price projects this size by hand. You will hear from us within 2 business days.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("We price projects this size by hand. You will hear from us within 1 business day.").length).toBeGreaterThan(0);
     expect(screen.queryByTestId("estimate-range")).not.toBeInTheDocument();
     // No room ranges; only the added item keeps its own price
     expect((container.textContent || "").match(/\$[\d,]+ to \$[\d,]+/)).toBeNull();

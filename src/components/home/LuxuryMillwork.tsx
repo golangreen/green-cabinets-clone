@@ -53,7 +53,7 @@ const LuxuryMillwork = () => {
           <p className="text-xl text-muted-foreground leading-relaxed">
             From shaker and slim shaker kitchens to full commercial millwork
             packages, Green Cabinets delivers premium craftsmanship across
-            Brooklyn, Manhattan, and Queens.
+            Brooklyn, Manhattan, Queens, and Staten Island.
           </p>
         </div>
 

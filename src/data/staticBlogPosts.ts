@@ -1730,7 +1730,7 @@ export const STATIC_BLOG_POSTS: BlogArticle[] = [
       "<h3>Can I see samples before deciding?</h3>",
       "<p>Yes. Because we are appointment-only, we bring finish and door samples to your home in Brooklyn, Manhattan, or Queens. Seeing the rail width next to your trim, flooring, and light is the only way to make a confident choice.</p>",
       "<h3>Will my co-op or condo board care which style I choose?</h3>",
-      "<p>Boards care about noise, hours, insurance, and alteration agreements, not door style. We provide certificates of insurance, work within building hours, and coordinate freight elevator access when needed. We have worked in co-op and condo buildings across all five boroughs.</p>",
+      "<p>Boards care about noise, hours, insurance, and alteration agreements, not door style. We provide certificates of insurance, work within building hours, and coordinate freight elevator access when needed. We have worked in co-op and condo buildings across Brooklyn, Manhattan, Queens, and Staten Island.</p>",
       "<h3>Do you provide renders?</h3>",
       "<p>The <a href=\"/designer\">designer</a> gives a live planning view with accurate dimensions and pricing. For complex kitchens we can also provide 3D renderings as part of the quote process once we have field measurements and a confirmed layout.</p>",
       "<h2>Get a shaker cabinet quote for your NYC apartment</h2>",

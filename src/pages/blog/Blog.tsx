@@ -54,7 +54,7 @@ export default function Blog() {
           <h1 className="text-4xl md:text-5xl font-bold mb-4">Blog{page > 1 ? `, page ${page}` : ""}</h1>
           <p className="text-muted-foreground max-w-2xl mx-auto">
             Design ideas, project stories, and craft notes from Green Cabinets NY — custom
-            millwork by appointment in Brooklyn, Manhattan, and Queens.
+            millwork by appointment in Brooklyn, Manhattan, Queens, and Staten Island.
           </p>
         </header>
 

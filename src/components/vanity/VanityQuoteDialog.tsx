@@ -138,7 +138,7 @@ export const VanityQuoteDialog = ({
         <DialogHeader>
           <DialogTitle>Request a Quote</DialogTitle>
           <DialogDescription>
-            Fill in your contact information and we'll send you a detailed quote within 24 hours.
+            Fill in your contact information and we'll reply within 1 business day.
           </DialogDescription>
         </DialogHeader>
 

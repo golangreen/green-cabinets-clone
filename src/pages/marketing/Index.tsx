@@ -31,7 +31,7 @@ const Index = () => {
         {/* Primary Meta Tags */}
         <title>Bespoke European Cabinetry NYC | Green Cabinets NY</title>
         <meta name="title" content="Bespoke European Cabinetry & Luxury Kitchens NYC | Green Cabinets" />
-        <meta name="description" content="Bespoke European cabinetry and luxury custom kitchens for Brooklyn, Manhattan & Queens. Designed in Bushwick since 2009: vanities, closets, millwork." />
+        <meta name="description" content="Bespoke European cabinetry and custom kitchens, vanities and closets for Brooklyn, Manhattan, Queens & Staten Island. Designed in Bushwick since 2009." />
 
         <meta name="keywords" content="custom kitchen cabinets in Brooklyn, custom kitchen cabinets Manhattan, custom kitchen cabinets Queens, shaker cabinets NYC, slim shaker cabinets, shaker kitchen cabinets Brooklyn, bathroom vanities NYC, custom cabinetry Brooklyn, kitchen cabinets New York, closet systems Brooklyn, cabinet maker Brooklyn, sustainable cabinets NYC" />
 
@@ -41,7 +41,7 @@ const Index = () => {
         <meta property="og:locale" content="en_US" />
         <meta property="og:url" content="https://greencabinetsny.com/" />
         <meta property="og:title" content="Bespoke European Cabinetry & Luxury Kitchens in NYC | Green Cabinets NY" />
-        <meta property="og:description" content="Bespoke European cabinetry, luxury custom kitchens, vanities and millwork designed in Bushwick for Brooklyn, Manhattan and Queens homes since 2009." />
+        <meta property="og:description" content="Bespoke European cabinetry, custom kitchens, vanities and millwork designed in Bushwick for Brooklyn, Manhattan, Queens and Staten Island homes." />
         <meta property="og:image" content="https://greencabinetsny.com/og-cover.jpg" />
         <meta property="og:image:secure_url" content="https://greencabinetsny.com/og-cover.jpg" />
         <meta property="og:image:type" content="image/jpeg" />

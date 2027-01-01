@@ -4,7 +4,7 @@ const About = () => {
       <div className="container mx-auto px-6">
         <div className="max-w-4xl mx-auto text-center space-y-8">
           <h2 className="font-display text-5xl font-bold text-ivory mb-6">
-            Brooklyn, Manhattan & Queens Custom Cabinet Makers
+            Brooklyn, Manhattan, Queens & Staten Island Custom Cabinet Makers
           </h2>
           <div className="space-y-6 text-lg text-muted-foreground leading-relaxed">
             <p className="text-xl">
@@ -12,7 +12,7 @@ const About = () => {
               Green Cabinets has been crafting exceptional cabinetry solutions that transform spaces into works of art.
             </p>
             <p className="text-xl">
-              We specialize in <span className="text-ivory font-semibold">premium custom kitchen cabinets in Brooklyn, Manhattan, and Queens</span> — including signature <span className="text-ivory font-semibold">shaker and slim shaker</span> door styles — tailored for modern apartments, brownstones, and luxury homes.
+              We specialize in <span className="text-ivory font-semibold">premium custom kitchen cabinets in Brooklyn, Manhattan, Queens, and Staten Island</span> — including signature <span className="text-ivory font-semibold">shaker and slim shaker</span> door styles — tailored for modern apartments, brownstones, and luxury homes.
             </p>
             <p>
               We specialize in both <span className="text-ivory font-semibold">stock and custom cabinets</span>, 

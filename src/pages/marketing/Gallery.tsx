@@ -115,7 +115,7 @@ const GalleryPage = () => {
               Rooms we&rsquo;ve <em className="italic text-brass">built</em> for.
             </>
           }
-          lede="Kitchens, vanities and closets across Brooklyn, Manhattan and Queens. Every one drawn to the room it lives in, not picked from a catalog."
+          lede="Kitchens, vanities and closets across Brooklyn, Manhattan, Queens and Staten Island. Every one drawn to the room it lives in, not picked from a catalog."
         />
 
         {/* Category tabs: stick under the header while the grid scrolls */}

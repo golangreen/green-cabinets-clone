@@ -175,7 +175,7 @@ const handler = async (req: Request): Promise<Response> => {
       html: `
         <h2>Thank you for your quote request, ${escapeHtml(quoteData.customerName)}!</h2>
         
-        <p>We've received your custom bathroom vanity configuration and will get back to you within 24 hours with a detailed quote.</p>
+        <p>We've received your custom bathroom vanity configuration and will get back to you within 1 business day with a detailed quote.</p>
         
         <h3>Your Configuration Summary</h3>
         <p><strong>Brand:</strong> ${escapeHtml(quoteData.brand)}</p>

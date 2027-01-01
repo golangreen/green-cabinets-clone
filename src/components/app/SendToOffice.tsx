@@ -78,7 +78,7 @@ const SendToOffice = ({ kind, pictures, summary = [], title = "Send it to Green 
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
         <h2 className="lux-display mt-5 text-[2rem]">It's with us.</h2>
-        <p className="lux-body mt-2 text-ivory/70">Reference {sent}. We reply within 24 hours, by email or text.</p>
+        <p className="lux-body mt-2 text-ivory/70">Reference {sent}. We reply within 1 business day, by email or text.</p>
       </div>
     );
   }

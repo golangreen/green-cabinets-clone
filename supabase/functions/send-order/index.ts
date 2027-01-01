@@ -80,7 +80,7 @@ function buildOrderEmailHtml(orderNumber: string, order: Record<string, string>,
   ].join("");
 
   const greeting = forCustomer
-    ? `<p>Hi ${escape(order.name)},</p><p>Thank you for your order! Here's a summary of what you submitted. Our team at Green Cabinets NY will contact you within 24 hours to confirm the details and schedule your installation.</p>`
+    ? `<p>Hi ${escape(order.name)},</p><p>Thank you for your order! Here's a summary of what you submitted. Our team at Green Cabinets NY will contact you within 1 business day to confirm the details and schedule your installation.</p>`
     : `<p><strong>New Order Received</strong> — a customer has placed an order through the estimator app.</p>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">

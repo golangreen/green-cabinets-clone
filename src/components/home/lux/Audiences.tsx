@@ -11,7 +11,7 @@ const AUDIENCES: { n: string; who: string; title: string; lede: string; points: 
     n: "01",
     who: "Homeowners",
     title: "A kitchen that fits the room you actually have.",
-    lede: "Brownstones, co-ops, condos and lofts across Brooklyn, Manhattan and Queens.",
+    lede: "Brownstones, co-ops, condos and lofts across Brooklyn, Manhattan, Queens and Staten Island.",
     points: ["Free in-home consult", "Samples brought to you", "Board paperwork handled"],
     action: { label: "Request a quote", quote: true },
   },

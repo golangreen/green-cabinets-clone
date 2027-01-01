@@ -42,7 +42,7 @@ const MobileActionBar = () => {
         <p className="flex-1 font-display text-xs leading-snug text-stone">
           Free in-home consult
           <br />
-          <span className="text-ivory/90">Brooklyn, Manhattan &amp; Queens</span>
+          <span className="text-ivory/90">Brooklyn, Manhattan, Queens &amp; Staten Island</span>
         </p>
         {isApp() ? (
           <Link to="/scan" tabIndex={shown ? 0 : -1} className="lux-btn">

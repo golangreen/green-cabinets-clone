@@ -241,7 +241,7 @@ const CabinetWoodTypesAndCosts = () => (
           <div className="p-6 border border-border rounded-lg bg-muted/30 mb-10">
             <h2 className="text-xl font-bold mb-2">Want a real number for your kitchen?</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Send us your linear footage, preferred species, and door style — we quote in 24 hours.
+              Send us your linear footage, preferred species, and door style — we reply within 1 business day.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg" className="bg-brass hover:bg-[#D4B272] hover:scale-105 transition-ui">

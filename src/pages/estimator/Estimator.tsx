@@ -201,7 +201,7 @@ const Estimator = () => {
             Questions? Call{' '}
             <ObfuscatedPhone encoded="NzE4ODA0NTQ4OA==" type="tel" className="text-primary font-medium hover:underline" />
           </p>
-          <p className="mt-1">Green Cabinets NY — Brooklyn, NY · Serving Brooklyn, Manhattan &amp; Queens by appointment</p>
+          <p className="mt-1">Green Cabinets NY — Brooklyn, NY · Serving Brooklyn, Manhattan, Queens &amp; Staten Island by appointment</p>
         </div>
       </div>
     </div>

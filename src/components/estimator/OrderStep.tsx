@@ -133,7 +133,7 @@ const OrderStep: React.FC<OrderStepProps> = ({ costs, collection, location, sele
           </div>
           <h2 className="text-2xl font-bold text-foreground">Order Submitted!</h2>
           <p className="text-muted-foreground mt-2 text-sm">
-            Green Cabinets NY will contact you within 24 hours to confirm details and schedule your installation.
+            Green Cabinets NY will contact you within 1 business day to confirm details and schedule your installation.
           </p>
         </div>
 
@@ -187,7 +187,7 @@ const OrderStep: React.FC<OrderStepProps> = ({ costs, collection, location, sele
       <div>
         <h2 className="text-2xl font-bold tracking-tight text-foreground">Place Your Order</h2>
         <p className="text-muted-foreground mt-1 text-sm">
-          Confirm your details and submit — our team will follow up within 24 hours
+          Confirm your details and submit — our team will follow up within 1 business day
         </p>
       </div>
 
