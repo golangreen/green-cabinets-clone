@@ -66,6 +66,12 @@ const UPPER_WORDS: Array<[RegExp, DrawnUpperKind | "window"]> = [
 
 const kindIn = <T,>(words: Array<[RegExp, T]>, text: string, dflt: T): T => words.find(([re]) => re.test(text))?.[1] ?? dflt;
 
+/** A printed code has a number in it. "D/W" or "FRIDGE" only says again what the piece is. */
+const codeIn = (v: unknown): string | undefined => {
+  const c = str(v, 24);
+  return /\d/.test(c) ? c : undefined;
+};
+
 interface Said {
   words: string;
   width?: number;
@@ -80,7 +86,7 @@ const FEET = String.raw`\d+\s*'\s*-?\s*(?:\d+(?:\.\d+)?(?:\s+\d+\/\d+)?\s*"?)?`;
 /** "sink 36 SB36", "tall 24 TP242484 12 deep", "wall 30 x 18 high", "base 2'-3 1/2\"", or an object with the same fields. */
 function said(v: unknown): Said | undefined {
   const o = obj(v);
-  if (o) return { words: str(o.kind, 40).toLowerCase(), width: num(o.width), code: str(o.code, 24) || undefined, deep: num(o.depth), high: num(o.height) };
+  if (o) return { words: str(o.kind, 40).toLowerCase(), width: num(o.width), code: codeIn(o.code), deep: num(o.depth), high: num(o.height) };
   let t = str(v, 90);
   if (!t) return undefined;
   const take = (re: RegExp): number | undefined => {
@@ -89,15 +95,15 @@ function said(v: unknown): Said | undefined {
     t = t.replace(m[0], " ").trim();
     return num(m[1].trim());
   };
-  const deep = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*(?:deep|d\b)`, "i"));
-  const high = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*(?:high|tall\b|h\b)`, "i"));
+  const deep = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*deep\b`, "i"));
+  const high = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*high\b`, "i"));
   const m = t.match(new RegExp(String.raw`^([^\d]*?)\s*(${FEET}|${NUMBER})(?=$|[\s",x])\s*(?:"|in\b\.?|inches)?\s*(?:wide\b)?[\s,]*(.*)$`, "i"));
   // no width of its own: the words, then maybe a code ("sink SB36", "dishwasher DW")
   if (!m) {
-    const c = t.match(/^([a-z ]+?)\s+([A-Z(][A-Za-z0-9 .,/"'#()+&-]*\d[A-Za-z0-9 .,/"'#()+&-]*|DW|REF)$/);
+    const c = t.match(/^([a-z ]+?)\s+([A-Z(][A-Za-z0-9 .,/"'#()+&-]*\d[A-Za-z0-9 .,/"'#()+&-]*)$/);
     return { words: (c ? c[1] : t).toLowerCase(), code: c?.[2], deep, high };
   }
-  return { words: m[1].trim().toLowerCase(), width: num(m[2].trim()), code: m[3].replace(/^x\b/i, "").trim() || undefined, deep, high };
+  return { words: m[1].trim().toLowerCase(), width: num(m[2].trim()), code: codeIn(m[3].replace(/^x\b/i, "")), deep, high };
 }
 
 function coded(code?: string): CabinetCode | undefined {

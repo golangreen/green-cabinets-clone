@@ -200,7 +200,10 @@ describe("pieces in the reader's words", () => {
   it("understands kinds, printed widths and codes", () => {
     expect(one("base 18 B18")).toEqual({ kind: "base", width: 18, code: "B18" });
     expect(one('drawers 27 1/2" DB27.5')).toEqual({ kind: "drawers", width: 27.5, code: "DB27.5" });
-    expect(one("dishwasher 24 DW")).toEqual({ kind: "dishwasher", width: 24, code: "DW" });
+    // a label with no number in it says nothing new
+    expect(one("dishwasher 18 D/W")).toEqual({ kind: "dishwasher", width: 18 });
+    expect(one("fridge 30 REF.")).toEqual({ kind: "fridge", width: 30 });
+    expect(one("fridge 36 REF36")).toEqual({ kind: "fridge", width: 36, code: "REF36" });
     expect(one("range 36\" RANGE")).toMatchObject({ kind: "range", width: 36 });
     expect(one("refrigerator 3'-0\"")).toEqual({ kind: "fridge", width: 36 });
     expect(one("tall 30 TP301294 12 deep")).toEqual({ kind: "tall", width: 30, code: "TP301294", depth: 12 });

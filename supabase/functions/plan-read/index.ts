@@ -3,7 +3,8 @@
 // POST { action: "status" } -> { reading: boolean, free?: true }   free: on Google's free plan
 // POST { action: "triage", pages: [{ index, image, width, height, text? }] }       up to 80 small pages
 //   -> { pages: PlanPage[], failed?: number[] }
-// POST { action: "read", pages: [{ index, image, width, height, text? }], context? } up to 8 large pages
+// POST { action: "read", pages: [{ index, image, width, height, text?, closeUps? }], context? } up to 8 large pages
+//   closeUps: [{ box, image, width, height }] parts of the same page drawn larger (pages.ts)
 //   -> PlanRead
 // POST { action: "refine", page: { index, image, width, height, text? }, area }    one close-up crop
 //   -> { area: Area }
@@ -27,9 +28,10 @@
 // runs too. Browsers may call this only from our own site (_shared/plans-server/http.ts).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
-import { BUSY_MESSAGE, FriendlyError, generateJson, pool, type ErrorCode, type Part, type Usage } from "./model.ts";
+import { BUSY_MESSAGE, FriendlyError, generateJson, pool, type ErrorCode, type Usage } from "./model.ts";
 import { itemToRaw, normArea, normPages, normRead, withCount } from "./normalize.ts";
 import { FREE_TRIAGE_BATCH, ipOf, OFF_MESSAGE, readMode, type ReadMode, statusOf, TRIAGE_BATCH, units } from "./limits.ts";
+import { checkPage, checkPages, type InPage, MAX_CLOSE_UPS, pageParts } from "./pages.ts";
 import { corsGate, corsHeadersFor } from "../_shared/plans-server/http.ts";
 import { readGate } from "../_shared/plans-server/readLimits.ts";
 import { KIND_ITEMS, READ_PROMPT, READ_SCHEMA, REFINE_PROMPT, TRIAGE_PROMPT, TRIAGE_SCHEMA } from "./prompts.ts";
@@ -80,60 +82,6 @@ async function readBody(req: Request): Promise<string | undefined> {
     at += c.byteLength;
   }
   return new TextDecoder().decode(all);
-}
-
-interface InPage {
-  index: number;
-  image: string;
-  mime: string;
-  width: number;
-  height: number;
-  text?: string;
-}
-
-const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
-
-function mimeOf(b64: string): string | undefined {
-  if (b64.startsWith("/9j/")) return "image/jpeg";
-  if (b64.startsWith("iVBORw0KGgo")) return "image/png";
-  if (b64.startsWith("UklGR")) return "image/webp";
-  return undefined;
-}
-
-/** Validates one page. Returns a string error for the customer, or the page. */
-function checkPage(p: unknown): InPage | string {
-  if (!p || typeof p !== "object") return "A page is missing.";
-  const o = p as Record<string, unknown>;
-  const index = o.index;
-  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index > 999) return "A page number is not valid.";
-  let image = typeof o.image === "string" ? o.image : "";
-  const comma = image.startsWith("data:") ? image.indexOf(",") : -1;
-  if (comma >= 0) image = image.slice(comma + 1);
-  image = image.replace(/\s+/g, "");
-  if (image.length < 200 || !B64.test(image)) return "A page image could not be read.";
-  const mime = mimeOf(image);
-  if (!mime) return "Pages must be JPEG, PNG or WebP images.";
-  const width = o.width;
-  const height = o.height;
-  if (typeof width !== "number" || typeof height !== "number" || !(width > 0 && width <= 12000 && height > 0 && height <= 12000)) return "A page size is not valid.";
-  const out: InPage = { index, image, mime, width: Math.round(width), height: Math.round(height) };
-  if (typeof o.text === "string" && o.text.trim()) out.text = o.text.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").slice(0, 6000);
-  return out;
-}
-
-function checkPages(v: unknown, max: number): InPage[] | string {
-  if (!Array.isArray(v) || v.length === 0) return "Please add at least one page.";
-  if (v.length > max) return `Please send at most ${max} pages at a time.`;
-  const out: InPage[] = [];
-  const seen = new Set<number>();
-  for (const p of v) {
-    const r = checkPage(p);
-    if (typeof r === "string") return r;
-    if (seen.has(r.index)) return "Two pages have the same number.";
-    seen.add(r.index);
-    out.push(r);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------- rate limits
@@ -209,17 +157,6 @@ interface Options {
  */
 function effort(opt: Options, hedgeAfterMs: number) {
   return opt.free ? { maxCalls: 2, onQuota: "next" as const } : { maxCalls: 2, hedgeAfterMs };
-}
-
-function pageParts(pages: InPage[], withText: boolean, textMax: number): Part[] {
-  const parts: Part[] = [];
-  for (const p of pages) {
-    let label = `Page ${p.index}`;
-    if (withText && p.text) label += `\nText found in this page's PDF (partial, unordered): ${p.text.slice(0, textMax)}`;
-    parts.push({ text: label });
-    parts.push({ inline_data: { mime_type: p.mime, data: p.image } });
-  }
-  return parts;
 }
 
 function addUsage(a: Usage, b: Usage): Usage {
@@ -434,7 +371,7 @@ async function handle(req: Request): Promise<Response> {
     const given = body.area as Record<string, unknown>;
     area = { ...a, id: typeof given.id === "string" ? given.id.slice(0, 20) : "a1", sources: Array.isArray(given.sources) ? (given.sources as Area["sources"]) : [] };
   } else {
-    const r = checkPages(body.pages, action === "triage" ? MAX_TRIAGE_PAGES : MAX_READ_PAGES);
+    const r = action === "triage" ? checkPages(body.pages, MAX_TRIAGE_PAGES) : checkPages(body.pages, MAX_READ_PAGES, MAX_CLOSE_UPS);
     if (typeof r === "string") return fail(r, 400, "invalid");
     pages = r;
   }
