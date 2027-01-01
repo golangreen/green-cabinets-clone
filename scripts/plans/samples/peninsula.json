@@ -1,0 +1,121 @@
+{
+ "set": "peninsula",
+ "file": "peninsula.pdf",
+ "title": "PLAN 4  KITCHEN WITH A COUNTER TO SIT AT",
+ "note": "One wall, and a counter leg that sticks out at its right end, with the sink in it.",
+ "draw": {
+  "room": [
+   180,
+   140
+  ],
+  "from": [
+   0
+  ],
+  "peninsula": [
+   108,
+   24
+  ],
+  "peninsulaBack": "right",
+  "walls": [
+   "top"
+  ],
+  "at": [
+   240,
+   160
+  ]
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "one-wall"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "one-wall",
+    "sides": [
+     {
+      "wall": "stove wall",
+      "back": "top",
+      "length": 132,
+      "floorFrom": "plan",
+      "floor": [
+       "fridge 33 REF33",
+       "filler 3 F3",
+       "base 24 B24",
+       "range 30 RANGE30",
+       "base 18 B18",
+       "corner 24"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "wall 33 W331824",
+       "filler 3",
+       "wall 24 W2436",
+       "hood 30 HOOD30",
+       "wall 18 W1836"
+      ]
+     }
+    ],
+    "walls": [
+     132
+    ],
+    "uppers": true,
+    "upperHeight": 36,
+    "ceiling": 96,
+    "tallUnits": 0,
+    "island": null,
+    "peninsula": {
+     "length": 66,
+     "depth": 36,
+     "seats": true,
+     "wall": "stove wall",
+     "end": "last",
+     "floor": [
+      "sink 33 SB33",
+      "dishwasher 24 DW24",
+      "base 9 B9"
+     ]
+    },
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 30,
+     "fridgeWidth": 33
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "fridge 33",
+    "filler 3",
+    "base 24",
+    "range 30",
+    "base 18",
+    "corner 24"
+   ]
+  ],
+  "uppers": [
+   [
+    "wall 33",
+    "filler 3",
+    "wall 24",
+    "hood 30",
+    "wall 18"
+   ]
+  ],
+  "peninsula": [
+   "sink 33",
+   "dishwasher 24",
+   "base 9"
+  ]
+ }
+}

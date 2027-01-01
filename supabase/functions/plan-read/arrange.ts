@@ -206,7 +206,12 @@ function sideOf(v: unknown, i: number, say: Say): Side | undefined {
     const ups = upper.map(upperPiece).filter((p): p is DrawnUpper & { window?: true } => !!p && p.width > 0);
     // "none": the drawing shows that nothing hangs there
     if (ups.length || upper.every((u) => /^\s*none\b/i.test(typeof u === "string" ? u : str(obj(u)?.kind, 20)))) side.upper = ups;
-    if (turns(back, o.upperFrom)) side.upper?.reverse();
+    if (side.upper && turns(back, o.upperFrom)) {
+      // the list starts at the same end as the floor: what it leaves out at its end is now at the start
+      const short = round2(Math.max(side.length ?? 0, total(side.floor)) - total(side.upper));
+      side.upper.reverse();
+      if (side.upper.length && short > 0.1) side.upper.unshift({ kind: "open", width: short });
+    }
   }
   if (side.turned) side.floor.reverse();
   return side;

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutArea } from "@plans/layout.ts";
 import { cleanDrawn, drawnFromLayout, usesDrawn, withDrawn } from "@plans/drawn.ts";
-import type { DrawnFloor, KitchenSpec } from "@plans/types.ts";
+import type { DrawnFloor, DrawnKitchen, KitchenSpec } from "@plans/types.ts";
 import { SAYS } from "../../../../supabase/functions/plan-read/arrange.ts";
 import { mergeAreas, normArea, normRead } from "../../../../supabase/functions/plan-read/normalize.ts";
 import { KIND_ITEMS, READ_PROMPT } from "../../../../supabase/functions/plan-read/prompts.ts";
@@ -38,6 +38,16 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
   }
   const kitchens = Array.from({ length: 240 }, (_, n) => [n, drawnKitchen(n)] as const).filter((x): x is [number, KitchenSpec] => !!x[1]);
 
+  /** Where every wall cabinet and hood hangs, in inches from the left end. */
+  const hung = (d: DrawnKitchen) =>
+    d.walls.map((w) => {
+      let x = 0;
+      return (w.upper || []).flatMap((u) => {
+        x += u.width;
+        return u.kind === "open" ? [] : [`${u.kind} ${u.width}@${Math.round((x - u.width) * 10) / 10}`];
+      });
+    });
+
   const same = (k: KitchenSpec, opts: AsReadOptions, n: number) => {
     const got = read(asRead(k, opts)).k;
     const want = cleanDrawn(k.drawn, k)!;
@@ -45,6 +55,7 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
     expect(got.shape, label).toBe(k.shape);
     expect(got.walls.map((w) => Math.round(w * 8)), label).toEqual(k.walls.map((w) => Math.round(w * 8)));
     expect(got.drawn!.walls.map((w) => w.floor), label).toEqual(want.walls.map((w) => w.floor));
+    expect(hung(got.drawn!), label).toEqual(hung(want));
     expect(got.drawn!.island, label).toEqual(want.island);
     expect(got.drawn!.peninsula, label).toEqual(want.peninsula);
     expect(got.drawn!.peninsulaEnd, label).toBe(want.peninsulaEnd);
@@ -63,6 +74,7 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
   it("reads it the same when walls come from elevations, or in another order", () => {
     for (const [n, k] of kitchens) {
       same(k, { turn: n % 4, elevation: [n % k.walls.length] }, n);
+      same(k, { turn: (n + 2) % 4, uppersFromElevation: true }, n);
       if (k.walls.length > 1 && !k.peninsula && k.shape !== "galley") same(k, { turn: n % 4, order: k.walls.map((_, i) => i).reverse() }, n);
     }
   });

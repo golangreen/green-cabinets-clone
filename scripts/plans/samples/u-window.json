@@ -1,0 +1,171 @@
+{
+ "set": "u-window",
+ "file": "u-window.pdf",
+ "title": "PLAN 2  KITCHEN WITH A WINDOW",
+ "note": "A U that opens to the top of the page: every wall is upside down or sideways. Window over the sink.",
+ "draw": {
+  "room": [
+   156,
+   150
+  ],
+  "from": [
+   36,
+   0,
+   36
+  ],
+  "at": [
+   200,
+   120
+  ]
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "U"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "U",
+    "sides": [
+     {
+      "wall": "fridge wall",
+      "back": "left",
+      "length": 114,
+      "floorFrom": "plan",
+      "floor": [
+       "fridge 36 REF36",
+       "base 18 B18",
+       "drawers 24 DB24",
+       "corner 36 LS36"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "wall 36 W361824",
+       "wall 18 W1836",
+       "wall 24 W2436",
+       "wall 24 W2436",
+       "open 12"
+      ]
+     },
+     {
+      "wall": "sink wall",
+      "back": "bottom",
+      "length": 156,
+      "floorFrom": "plan",
+      "floor": [
+       "corner 36 LS36",
+       "base 15 B15",
+       "sink 36 SB36",
+       "dishwasher 24 DW24",
+       "base 21 B21",
+       "corner 24"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "wall 27 W2736",
+       "wall 24 W2436",
+       "window 36",
+       "wall 30 W3036",
+       "wall 39 W3936"
+      ]
+     },
+     {
+      "wall": "stove wall",
+      "back": "right",
+      "length": 114,
+      "floorFrom": "plan",
+      "floor": [
+       "base 18 B18",
+       "range 36 RANGE36",
+       "drawers 18 DB18",
+       "corner 42 BBC42"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "wall 18 W1836",
+       "hood 36 HOOD36",
+       "wall 24 W2436",
+       "wall 24 W2436",
+       "open 12"
+      ]
+     }
+    ],
+    "walls": [
+     114,
+     156,
+     114
+    ],
+    "uppers": true,
+    "upperHeight": 36,
+    "ceiling": 96,
+    "tallUnits": 0,
+    "island": null,
+    "peninsula": null,
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 36,
+     "fridgeWidth": 36
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "base 18",
+    "range 36",
+    "drawers 18",
+    "corner 42"
+   ],
+   [
+    "corner 24",
+    "base 21",
+    "dishwasher 24",
+    "sink 36",
+    "base 15",
+    "corner 36"
+   ],
+   [
+    "corner 36",
+    "drawers 24",
+    "base 18",
+    "fridge 36"
+   ]
+  ],
+  "uppers": [
+   [
+    "wall 18",
+    "hood 36",
+    "wall 24",
+    "wall 24",
+    "open 12"
+   ],
+   [
+    "wall 39",
+    "wall 30",
+    "open 36",
+    "wall 24",
+    "wall 27"
+   ],
+   [
+    "open 12",
+    "wall 24",
+    "wall 24",
+    "wall 18",
+    "wall 36"
+   ]
+  ],
+  "window": {
+   "wall": 1,
+   "width": 36
+  }
+ }
+}
