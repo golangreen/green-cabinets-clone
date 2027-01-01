@@ -27,6 +27,8 @@ export type FlowStep = "plans" | "check" | "materials" | "design" | "send" | "se
 export const FLOW_STEPS: FlowStep[] = ["plans", "check", "materials", "design", "send"];
 
 export type Role = "homeowner" | "designer" | "contractor";
+/** Where the cabinets go: New York City, where we install, or elsewhere in the USA, delivery only. */
+export type Place = "city" | "away";
 export type { Timing };
 /** How many of a room (kitchens, vanities, closets), default 1. */
 export type CountedArea = Area & { count?: number };
@@ -54,7 +56,11 @@ export interface ContactDraft {
   email: string;
   phone: string;
   address: string;
-  role: Role;
+  place: Place;
+  /** The ZIP code of a place outside the city. */
+  zip: string;
+  /** Empty until they say (never filled in for them). */
+  role: Role | "";
   timing: Timing | "";
   notes: string;
 }
@@ -74,6 +80,10 @@ export interface SentInfo {
   areas: Array<{ id: string; name: string }>;
   /** Sent without rooms, to be priced by hand from the plans. */
   handOnly?: boolean;
+  /** The plan files that went along, by name (memory only). */
+  files?: string[];
+  /** Goes outside New York City: we check the distance and tell the delivery price first. */
+  away?: boolean;
   /** No copy went to the customer's email (memory only). */
   receiptLimited?: boolean;
   /** Why no copy went: "daily-cap" means a very busy day, we write to them ourselves (memory only). */
@@ -105,6 +115,10 @@ export interface FlowState {
   /** Pages in the plans and pages we actually read (a partial read says so). */
   readInfo: { total: number; read: number } | null;
   sent: SentInfo | null;
+  /** Installation as picked for the city (kept while the place is elsewhere). */
+  cityInstall: boolean;
+  /** Did Google's AI get the plan pages, and on which Google plan ("" = only we have them). */
+  readerSaw: "" | "free" | "paid";
 
   goTo: (step: FlowStep) => void;
   setSource: (source: FlowState["source"]) => void;
@@ -118,8 +132,11 @@ export interface FlowState {
   setAreaMaterials: (id: string, patch: Partial<Materials> | null) => void;
   setActiveArea: (id: string | null) => void;
   setContact: (patch: Partial<ContactDraft>) => void;
+  /** In the city (we install, unless they picked delivery only) or elsewhere (delivery only). */
+  setPlace: (place: Place) => void;
   setPlanFiles: (files: PlanFileNote[]) => void;
   setReadStatus: (status: ReadStatus) => void;
+  setReaderSaw: (plan: "free" | "paid") => void;
   setReadError: (e: ReadErrorNote | null) => void;
   /** Home or business (business jobs are priced by hand). */
   setProjectType: (t: ProjectType) => void;
@@ -137,7 +154,7 @@ export interface FlowState {
   reset: () => void;
 }
 
-export const EMPTY_CONTACT: ContactDraft = { name: "", email: "", phone: "", address: "", role: "homeowner", timing: "", notes: "" };
+export const EMPTY_CONTACT: ContactDraft = { name: "", email: "", phone: "", address: "", place: "city", zip: "", role: "", timing: "", notes: "" };
 
 function emptySpec(): ProjectSpec {
   return { version: 1, areas: [], materials: { ...DEFAULT_MATERIALS } };
@@ -208,6 +225,8 @@ const fresh = () => ({
   readError: null as ReadErrorNote | null,
   readInfo: null,
   sent: null,
+  cityInstall: true,
+  readerSaw: "" as FlowState["readerSaw"],
 });
 
 export const usePlanFlow = create<FlowState>()(
@@ -271,12 +290,27 @@ export const usePlanFlow = create<FlowState>()(
         })),
       setActiveArea: (activeAreaId) => set({ activeAreaId }),
       setContact: (patch) => set((s) => ({ contact: { ...s.contact, ...patch } })),
+      setPlace: (place) =>
+        set((s) => {
+          if (place === s.contact.place) return {};
+          // Back in the city: installation as it was picked before.
+          return place === "away"
+            ? { contact: { ...s.contact, place }, cityInstall: s.spec.install !== false, spec: { ...s.spec, install: false } }
+            : { contact: { ...s.contact, place }, spec: { ...s.spec, install: s.cityInstall } };
+        }),
       setPlanFiles: (planFiles) => set((s) => ({ planFiles, startedAt: s.startedAt ?? (planFiles.length ? Date.now() : null) })),
       setReadStatus: (readStatus) => set({ readStatus }),
       setReadError: (readError) => set({ readError }),
+      // Once on the free plan stays "free": Google may still have those pages.
+      setReaderSaw: (plan) => set((s) => ({ readerSaw: s.readerSaw === "free" ? "free" : plan })),
       setProjectType: (projectType) => set((s) => ({ spec: { ...s.spec, projectType } as FlowSpec })),
-      setInstall: (install) => set((s) => ({ spec: { ...s.spec, install } })),
-      clearContact: () => set((s) => ({ contact: { ...EMPTY_CONTACT, role: s.contact.role } })),
+      // "We install it" can only be in the city.
+      setInstall: (install) =>
+        set((s) => {
+          const away = s.contact.place === "away" && !install;
+          return { spec: { ...s.spec, install }, cityInstall: away ? s.cityInstall : install, contact: away ? s.contact : { ...s.contact, place: "city" } };
+        }),
+      clearContact: () => set((s) => ({ contact: { ...EMPTY_CONTACT, role: s.contact.role, place: s.contact.place } })),
       setPlanSource: (read, extra = {}) =>
         set((s) => ({
           spec: {
@@ -329,6 +363,8 @@ export const usePlanFlow = create<FlowState>()(
         spec: s.spec,
         activeAreaId: s.activeAreaId,
         contact: s.contact,
+        cityInstall: s.cityInstall,
+        readerSaw: s.readerSaw,
         readNotes: s.readNotes,
         readModel: s.readModel,
         planFiles: s.planFiles,
@@ -336,7 +372,7 @@ export const usePlanFlow = create<FlowState>()(
         readError: s.readError,
         readInfo: s.readInfo,
         // The private link, its key and the email address never stay on the device.
-        sent: s.sent ? { id: s.sent.id, firstName: s.sent.firstName, at: s.sent.at, areas: s.sent.areas, rendersAsked: s.sent.rendersAsked, handOnly: s.sent.handOnly } : null,
+        sent: s.sent ? { id: s.sent.id, firstName: s.sent.firstName, at: s.sent.at, areas: s.sent.areas, rendersAsked: s.sent.rendersAsked, handOnly: s.sent.handOnly, away: s.sent.away } : null,
         // The time of the last change: after KEEP_SAVED_MS everything is forgotten.
         savedAt: Date.now(),
       }),

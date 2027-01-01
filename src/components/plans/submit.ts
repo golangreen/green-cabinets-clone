@@ -1,14 +1,18 @@
 // Price my plans: send the design. Pictures of every room, drawings, the
 // marked plan pages and the original plans go up with the design itself.
 import type { Area, ProjectSpec } from "@plans/types.ts";
+import { needsDeliveryCheck } from "@plans/area.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
-import { safeStorage, usePlanFiles, type ContactDraft } from "@/lib/plans/store";
+import type { OwnSizes } from "@/lib/plans/areas";
+import { isHandOnly, safeStorage, usePlanFiles, type ContactDraft } from "@/lib/plans/store";
 import { TIMING_WORDS } from "@/lib/plans/timing";
 import { createQuote, finalizeQuote, render3dName, uploadFile, type CreateResult, type FileKind, type UploadRequest } from "@/lib/plans/api";
 import { elevationSvg, markPage, planSvg, svgToPng } from "@/lib/plans/drawings";
 import { roomShots } from "./captures";
+import { outsideArea } from "./contact";
 import { areaTags } from "./describe";
+import { sampleLeads, sampleSizes } from "./ownSizes";
 import { canvasToBlob, pageBitmap, useReading } from "./reading";
 
 export type SendStage = "views" | "drawings" | "pages" | "upload" | "finish";
@@ -39,6 +43,49 @@ export function splitAddress(text: string): { address?: string; zip?: string } {
   if (/^\d{5}(-\d{4})?$/.test(t)) return { zip: t.slice(0, 10) };
   const m = t.match(/\b(\d{5})(?:-\d{4})?\s*$/);
   return { address: t.slice(0, 240), zip: m ? m[1] : undefined };
+}
+
+/** Where it goes, as the server keeps it: a ZIP alone outside the city, else the address. */
+export function placeFields(c: ContactDraft): { address?: string; zip?: string } {
+  return c.place === "away" ? { zip: c.zip.trim() } : splitAddress(c.address);
+}
+
+/** Delivery only, outside our four boroughs: the shop checks the distance before any delivery price. */
+export const isAway = (spec: ProjectSpec, c: ContactDraft): boolean => c.place === "away" && needsDeliveryCheck(spec, c.zip);
+
+/**
+ * The notes the shop reads, first in the lead email and on the review page. What the
+ * shop must know comes first, in our words, so the length limit can only ever cut the
+ * end of the customer's own note.
+ */
+export function leadNotes(spec: ProjectSpec, c: ContactDraft, skippedFiles: string[] = []): string {
+  const lines: string[] = [];
+  const { zip } = placeFields(c);
+  if (isAway(spec, c)) lines.push(`OUTSIDE NEW YORK CITY, ZIP ${zip}: delivery only. Check the distance and tell them the delivery price before they pay anything.`);
+  else if (c.place === "away") lines.push(`Delivery only, as they asked. The ZIP ${zip} is in our area.`);
+  else if (outsideArea(c.address)) lines.push(`OUTSIDE OUR 4 BOROUGHS: the address is not in Brooklyn, Manhattan, Queens or Staten Island${spec.install === false ? " (delivery only)" : ", and they asked us to install"}. Check if we can.`);
+  if (isHandOnly({ spec })) lines.push("They only sent plans. Rooms and sizes: not given. Materials: not chosen.");
+  lines.push(...sampleLeads(spec.areas));
+  if (!c.role) lines.push("They did not say if they are a homeowner, a designer or a contractor.");
+  if (skippedFiles.length) lines.push(`Plan files too big to attach: ${skippedFiles.join(", ")}`);
+  const own = c.notes.trim();
+  if (!lines.length) return own.slice(0, 2000);
+  return [lines.join("\n"), own && `Their note: ${own}`].filter(Boolean).join("\n\n").slice(0, 2000);
+}
+
+/**
+ * The design as it is sent: a room that still has our sample sizes says so (the shop
+ * sees it under "Please check", the customer on their design page).
+ */
+export function leadSpec(spec: ProjectSpec): ProjectSpec {
+  return {
+    ...spec,
+    areas: spec.areas.map((a) => {
+      const { given: _given, ...area } = a as Area & OwnSizes;
+      const ours = sampleSizes(a);
+      return ours && !area.check ? { ...area, check: `Our sample sizes, not changed yet: ${ours}.`.slice(0, 400) } : area;
+    }),
+  };
 }
 
 async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
@@ -356,10 +403,7 @@ export async function sendDesign(
     return "image/png";
   };
 
-  const addr = splitAddress(contact.address);
-  const noteParts = [contact.notes.trim()];
-  if (skippedFiles.length) noteParts.push(`(Plan files too big to attach: ${skippedFiles.join(", ")})`);
-  const notes = noteParts.filter(Boolean).join("\n\n").slice(0, 2000);
+  const notes = leadNotes(spec, contact, skippedFiles);
 
   let read = useReading.getState().lastRead || undefined;
   if (read && JSON.stringify(read).length > 380_000) read = undefined;
@@ -368,7 +412,7 @@ export async function sendDesign(
   const key = JSON.stringify([spec, contact]);
   let resume = pendingSend && pendingSend.key === key && Date.now() - pendingSend.at < RESUME_MS && !fresh ? pendingSend : null;
   if (!resume) {
-    onProgress({ stage: "upload", fraction: 0.46, detail: "Saving your design" });
+    onProgress({ stage: "upload", fraction: 0.46, detail: isHandOnly({ spec }) ? "Saving your plans" : "Saving your design" });
     let created: CreateResult;
     try {
       created = await createQuote({
@@ -376,12 +420,13 @@ export async function sendDesign(
           name: contact.name.trim(),
           email: contact.email.trim(),
           phone: contact.phone.trim() || undefined,
-          ...addr,
+          ...placeFields(contact),
           timing: contact.timing ? TIMING_WORDS[contact.timing] : undefined,
           notes: notes || undefined,
         },
-        role: contact.role,
-        spec,
+        // The server needs one: the notes say when they did not.
+        role: contact.role || "homeowner",
+        spec: leadSpec(spec),
         read: read || null,
         guard,
         files: items.map((i) => ({ name: i.name, type: typeOf(i), size: i.blob.size, kind: i.kind })),

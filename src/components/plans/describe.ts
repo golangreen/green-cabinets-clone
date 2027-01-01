@@ -96,6 +96,16 @@ export function formatRange(r: { low: number; high: number }): string {
 /** Who sees the plans, in plain words (the plan reader is Google's AI). */
 export const PRIVACY_WORDS = "Your plans are private. Google's AI reads them to find the cabinets; only Green Cabinets sees your plans and details.";
 
+/**
+ * The same, while the plan reader runs on Google's free plan: Google may keep the pages, and people
+ * there may look at them. Never promise privacy then. Shown before the "Read my plans" tap.
+ */
+export const PRIVACY_WORDS_FREE = "Google's AI reads your plans to find the cabinets. Google may keep them, and people there may see them.";
+/** What a person can do about it, while nothing is sent yet. */
+export const PRIVACY_TIP_FREE = "Cover names and addresses first, or type your sizes and only we see your plans.";
+/** Once Google has the pages (Send): what still comes only to us. */
+export const PRIVACY_CONTACT_FREE = "Your name, email, phone and address come only to Green Cabinets.";
+
 /** The photo look of a room (when we make one) comes from Google's AI, from the 3D view. */
 export const PHOTO_AI_WORDS = "When we make a photo look of your room, Google's AI makes it from your 3D view.";
 
@@ -127,14 +137,21 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
  * The same lists for this job: delivery only moves installation to "not included", and a
  * countertop is listed where it belongs. Leave `counter` out for rooms that never have one.
  * `kinds` are the rooms of the job (a closet says nothing about sinks); left out, all lines show.
+ * `away`: it goes outside New York City, where the delivery price is told after we look at the distance.
  */
-export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[]): { included: string[]; notIncluded: string[] } {
+export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
   const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
   const rest = NOT_IN_PRICE.filter((t) => !kinds || !t.for || t.for.some((k) => kinds.includes(k))).map((t) => t.text);
   const notIncluded = counter === "none" ? ["Countertop", ...rest] : rest;
   if (install) return { included, notIncluded };
-  return { included: included.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...notIncluded] };
+  return {
+    included: included.filter((t) => t !== "Installation" && !(away && t === "Delivery")),
+    notIncluded: [...(away ? [AWAY_DELIVERY] : []), "Installation", ...notIncluded],
+  };
 }
+
+/** In the "not included" list of a job outside the city. */
+export const AWAY_DELIVERY = "Delivery outside New York City, we tell you its price first";
 
 /**
  * Natural and mineral slabs: each one has its own price, and the estimate uses one stone price.

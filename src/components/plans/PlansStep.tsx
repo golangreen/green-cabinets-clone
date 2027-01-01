@@ -7,7 +7,8 @@ import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
 import { AddRoomSheet } from "./AddRoomSheet";
 import { ACCEPT, MAX_FILE_MB, MAX_FILES, clearReadError, countPages, isPdf, isPlanFile, planPageTotal, startReading, useReading } from "./reading";
-import { PLANS_CARD_WORDS, PLANS_CARD_WORDS_AI, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "./describe";
+import { PLANS_CARD_WORDS, PLANS_CARD_WORDS_AI, PRIVACY_TIP_FREE, PRIVACY_WORDS, PRIVACY_WORDS_FREE, PRIVACY_WORDS_NO_AI } from "./describe";
+import { ReaderNote } from "./ReaderNote";
 import { withEmailLink } from "./words";
 import { StepHeading } from "./ui";
 
@@ -45,6 +46,8 @@ export function PlansStep({ focus }: { focus: boolean }) {
   const sendAsTheyAre = usePlanFlow((s) => s.sendPlansAsTheyAre);
   // Automatic reading is offered only once we know it is on.
   const reading = useReading((s) => s.readerOn && s.readerKnown);
+  // On Google's free plan the plans are not private once they are read: said at the button, before the tap.
+  const free = useReading((s) => s.free) && reading;
   const roomCount = usePlanFlow((s) => s.spec.areas.length);
   const hasRooms = roomCount > 0;
   const hasFiles = files.length > 0;
@@ -209,6 +212,7 @@ export function PlansStep({ focus }: { focus: boolean }) {
           </div>
 
           <div className="mt-5 book:mt-0">
+            {free && <ReaderNote className="mb-4" />}
             <button
               type="button"
               onClick={() => (reading ? void startReading() : sendPlans())}
@@ -276,11 +280,16 @@ export function PlansStep({ focus }: { focus: boolean }) {
         <li className="flex items-center gap-2">
           <Clock className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> Takes a few minutes
         </li>
-        <li className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> Your plans are private
-        </li>
+        {!free && (
+          <li className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> Your plans are private
+          </li>
+        )}
       </ul>
-      <p className="mt-3 font-display text-sm leading-relaxed text-stone">{reading ? PRIVACY_WORDS : PRIVACY_WORDS_NO_AI}</p>
+      {/* With plans added, the free words sit at the button instead. */}
+      {!(free && hasFiles) && (
+        <p className="mt-3 font-display text-sm leading-relaxed text-stone">{free ? `${PRIVACY_WORDS_FREE} ${PRIVACY_TIP_FREE}` : reading ? PRIVACY_WORDS : PRIVACY_WORDS_NO_AI}</p>
+      )}
 
       <AddRoomSheet open={roomsOpen} onOpenChange={setRoomsOpen} onPick={typeSizes} askProject />
     </div>

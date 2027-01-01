@@ -2,7 +2,8 @@
 //
 // Accepts what people actually type: 12' 6", 12'-6", 12 ft 6 in, 12 feet,
 // 12 6 (12 ft 6 in), 12.5 (feet by default), 150 in, 150", 6 1/2 in, 3.5 m,
-// 350 cm, 3500 mm.
+// 350 cm, 3500 mm. And the way people say it: about 10 feet, 10 feet or so,
+// ten feet, ten and a half, ten foot six.
 // A bare number uses the field's unit. On a feet field a bare number over 40
 // is read as inches (nobody has a 41 ft kitchen wall; 41 in is common).
 
@@ -47,6 +48,75 @@ const NUM = String.raw`(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\.\d+)`;
 const FT_WORD = String.raw`(?:'|ft\.?|feet|foot)`;
 const IN_WORD = String.raw`(?:"|in\.?|inch|inches)`;
 
+// ------------------------------------------------------------ said in words
+
+const ONES: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+/** "twenty one feet" -> "21 feet", "a hundred and twenty inches" -> "120 inches", "ten six" -> "10 6". */
+function numbersFromWords(s: string): string {
+  const words = s.split(" ");
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    let n: number | null = null;
+    const hundred = (at: number) => /^hundreds?$/.test(words[at] || "");
+    if (hundred(i)) n = 100;
+    else if ((words[i] === "a" || ONES[words[i]]) && hundred(i + 1)) {
+      n = (ONES[words[i]] || 1) * 100;
+      i++;
+    }
+    const big = n != null;
+    const next = big && words[i + 1] === "and" ? i + 2 : big ? i + 1 : i;
+    const w = words[next];
+    if (TENS[w]) {
+      n = (n || 0) + TENS[w];
+      i = next;
+      const one = ONES[words[i + 1]];
+      if (one && one < 10) {
+        n += one;
+        i++;
+      }
+    } else if (ONES[w]) {
+      n = (n || 0) + ONES[w];
+      i = next;
+    }
+    out.push(n == null ? words[i] : String(n));
+  }
+  return out.join(" ");
+}
+
+/** Words that do not change the size. */
+const FILLER =
+  /\b(?:about|around|approximately|approx|appr|roughly|maybe|probably|nearly|almost|circa|like|just|exactly|i think|i guess|i believe|it is|it's|its|is|or so|or about|give or take|more or less|in total|total|wide|width|long|length|high|tall|height|deep|depth|ish)\b\.?/g;
+
+/** A size said out loud, put the way the number rules below read it. */
+function fromSpeech(s: string): string {
+  let t = s
+    .replace(/(\d)\s*ish\b/g, "$1")
+    .replace(FILLER, " ")
+    .replace(/[~?!+]/g, " ")
+    .replace(/([a-z])-([a-z])/g, "$1 $2")
+    .replace(/(\d|[a-z])[.,;:](?=\s|$)/g, "$1")
+    .replace(/\b(?:feets|foots|fts|fet|f)\b/g, "feet")
+    .replace(/(\d)f\b/g, "$1 feet")
+    .replace(/\b(?:inchs|inchess|inche)\b/g, "inches")
+    .replace(/\s+/g, " ")
+    .trim();
+  t = numbersFromWords(t)
+    // "10 feet and a half" is 10 and a half feet, not 10 feet and half an inch.
+    .replace(/^(\d+) ?(?:ft|feet|foot|') (?:and )?(?:a )?half$/, "$1 1/2 feet")
+    .replace(/^(?:a )?foot and (?:a )?half$/, "1 1/2 feet")
+    .replace(/^half (?:a |of a )?(foot|inch)$/, "1/2 $1")
+    .replace(/ (?:and )(?:a )?half\b/g, " 1/2")
+    .replace(/ (?:and )(?:a |1 )?quarter\b/g, " 1/4")
+    .replace(/ (?:and )3 quarters?\b/g, " 3/4")
+    .replace(/^a (foot|inch)$/, "1 $1");
+  return t;
+}
+
 /**
  * Parse a length typed by a person. Returns inches (rounded to 1/16 in), or
  * null when it is not a length we understand or is not above zero.
@@ -55,6 +125,13 @@ export function parseLength(text: string, unit: LengthUnit = "ft"): number | nul
   if (text == null) return null;
   const s = normalize(String(text));
   if (!s) return null;
+  const plain = readLength(s, unit);
+  if (plain != null) return plain;
+  const said = fromSpeech(s);
+  return said && said !== s ? readLength(said, unit) : null;
+}
+
+function readLength(s: string, unit: LengthUnit): number | null {
   let inches: number | null = null;
 
   // Metric: 3.5 m, 350 cm, 3500 mm

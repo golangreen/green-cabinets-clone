@@ -1,6 +1,8 @@
 // The size editor in a bottom sheet (phones) or dialog (bigger screens).
 // Every change is saved as it is typed, so a phone call or a reload never
 // brings our sample sizes back; only Cancel returns to the sizes before.
+// A size we can not read is never priced in silence: the main button goes to
+// that box instead, and closing the sheet leaves a note on the room.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileSearch } from "lucide-react";
 import type { Area } from "@plans/types.ts";
@@ -8,12 +10,17 @@ import { layoutArea } from "@plans/layout.ts";
 import { isSampleArea } from "@/lib/plans/areas";
 import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { AreaEditor } from "./AreaEditor";
+import { SizesAsked } from "./fields";
 import { PlanPeek } from "./PlanPeek";
 import { loadSellTable, usePrice } from "./price";
 import { RoomOutline } from "./RoomOutline";
 import { ResponsiveSheet, useDrawer, useSheetPages } from "./ui";
 
-const SAMPLE_WORDS = "These are sample sizes. Change them to yours. Close is fine, we check every size.";
+export const ROUGH_WORDS = "A rough size is fine. We check every size.";
+const SAMPLE_WORDS = `These are sample sizes. Change them to yours. ${ROUGH_WORDS}`;
+
+/** The first size box that is empty or that we can not read. */
+const troubleIn = (el: HTMLElement | null) => el?.querySelector<HTMLInputElement>("input[data-size-trouble]") ?? null;
 
 export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; open: boolean; onClose: () => void; isNew?: boolean }) {
   const updateArea = usePlanFlow((s) => s.updateArea);
@@ -29,10 +36,14 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
   /** The room as it was when the sheet opened (for Cancel), and whether its sizes were ours. */
   const before = useRef<Area | null>(area);
   const cancelled = useRef(false);
+  const fields = useRef<HTMLDivElement>(null);
+  /** The main button was pressed with a size missing: every such box says so. */
+  const [asked, setAsked] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDraft(area);
+      setAsked(false);
       before.current = area;
       cancelled.current = false;
       setPeek(false);
@@ -54,7 +65,19 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
     if (!draft) return;
     // The person looked at it: the reader's doubt is answered.
     const { check: _check, ...rest } = named(draft);
-    updateArea(draft.id, { ...rest, confidence: 1 });
+    const box = troubleIn(fields.current);
+    const words = box?.value.trim().slice(0, 60);
+    const check = box && `Please check this size. ${words ? `We could not read "${words}"` : "It was left empty"}: ${box.dataset.sizeTrouble}`;
+    updateArea(draft.id, { ...rest, confidence: 1, ...(check ? { check } : {}) });
+  };
+
+  /** Show my price: goes on only when every size can be read. */
+  const done = () => {
+    const box = troubleIn(fields.current);
+    if (!box) return close(true);
+    setAsked(true);
+    box.focus({ preventScroll: true });
+    box.scrollIntoView?.({ block: "center" });
   };
 
   const close = (keep: boolean) => {
@@ -65,10 +88,17 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
   };
 
   if (!draft) return null;
-  const sample = before.current && isSampleArea(before.current) ? before.current : undefined;
+  // Gone with the first size they give.
+  const sample = isSampleArea(draft);
   const startPage = draft.sources?.[0]?.page;
-  const editor = <AreaEditor area={draft} onChange={change} sample={sample} drawing={!pages} />;
-  const picture = !pages ? undefined : hasPlans ? <PlanPeek startPage={startPage} className="h-full" /> : <Outline area={draft} note={sample && SAMPLE_WORDS} />;
+  const editor = (
+    <div ref={fields}>
+      <SizesAsked.Provider value={asked}>
+        <AreaEditor area={draft} onChange={change} sample drawing={!pages} />
+      </SizesAsked.Provider>
+    </div>
+  );
+  const picture = !pages ? undefined : hasPlans ? <PlanPeek startPage={startPage} className="h-full" /> : <Outline area={draft} note={sample ? SAMPLE_WORDS : ROUGH_WORDS} />;
   return (
     <ResponsiveSheet
       open={open}
@@ -76,7 +106,7 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
         if (!o && !cancelled.current) close(true);
       }}
       title={isNew ? `${draft.name} sizes` : `Edit ${draft.name.toLowerCase()}`}
-      description={sample ? SAMPLE_WORDS : "Type sizes the way you say them, like 12 ft 6 in."}
+      description={sample ? SAMPLE_WORDS : ROUGH_WORDS}
       wide={hasPlans}
       picture={picture}
       // Room for the outline that stays on top (only on screens tall enough for it).
@@ -88,10 +118,11 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
         el?.focus({ preventScroll: true });
       }}
       footer={
-        <div className="flex gap-3">
+        // Two rows when there is no room for both side by side (large text): the main one on top.
+        <div className="flex flex-wrap-reverse gap-3">
           <button
             type="button"
-            className="lux-btn-ghost !min-h-[52px] flex-1 !px-4"
+            className="lux-btn-ghost !min-h-[52px] flex-1 basis-[6rem] !px-4"
             onClick={() => {
               cancelled.current = true;
               close(false);
@@ -99,7 +130,7 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
           >
             Cancel
           </button>
-          <button type="button" className="lux-btn !min-h-[52px] flex-[2] !px-3" onClick={() => close(true)}>
+          <button type="button" className="lux-btn !min-h-[52px] flex-[2] basis-[10rem] !px-3" onClick={done}>
             {price?.handPriced ? "Save sizes" : "Show my price"}
           </button>
         </div>

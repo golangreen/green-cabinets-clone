@@ -153,6 +153,8 @@ export interface QuoteView {
   photos: Photo[];
   /** Paying for a second design (see @plans/paywall.ts). */
   payment?: PaymentView;
+  /** Delivery only, outside New York City: the delivery price is told after we look at the distance. */
+  away?: boolean;
 }
 
 /** What a page may show about paying for a design. */

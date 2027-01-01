@@ -28,6 +28,7 @@
 //   customer receipts: 3 per email address per day.
 // Customer responses carry prices only: whole-hundred mids, never costs.
 
+import { needsDeliveryCheck } from "../_shared/plans/area.ts";
 import { costReport, sellTable } from "../_shared/plans/engine.ts";
 import { paymentSchedule, type SellTable } from "../_shared/plans/sell.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../_shared/plans/types.ts";
@@ -467,6 +468,7 @@ async function sendSubmitEmails(row: QuoteRow): Promise<{ receipt: boolean; owne
           spec,
           price,
           pageUrl: customerPageUrl(row.id, row.view_token!),
+          away: needsDeliveryCheck(spec, String(customer.zip || "")),
         });
         const r = await sendEmail({ to: [email], ...mail });
         await putJson(row.id, "emails", "receipt", r.ok ? { sent: now(), id: r.id } : { failed: now(), error: r.error });
@@ -584,6 +586,8 @@ function customerView(row: QuoteRow, s: SignedFiles) {
     files: fileList(row, s),
     photos: photoList(row, s, false),
     payment: paymentView(row),
+    // delivery only, outside New York City: the page never promises a delivery price
+    away: needsDeliveryCheck(row.spec as unknown as ProjectSpec, String(row.customer?.zip || "")),
   };
 }
 

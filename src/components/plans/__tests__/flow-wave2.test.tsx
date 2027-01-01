@@ -128,12 +128,12 @@ describe("the 'please check' sentence", () => {
     expect(screen.queryByText(/Please check this size\. the/i)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Please check this size\.\s*Please check/i);
   });
-  it("never shows shop codes in the room drawing", () => {
+  it("the room drawing shows only the wall lengths, big enough to read", () => {
     const a = makeArea("kitchen");
     const { container } = render(<AreaCard area={a} tag="K1" pagesReady={false} onEdit={() => {}} onRemove={() => {}} onShowPage={() => {}} />);
-    const svg = container.querySelector(".plan-svg")?.innerHTML || "";
-    expect(svg).toContain("<svg");
-    expect(svg).not.toMatch(/>(SB|DB|B|W|REF|BBC|BC|LB|TP)\d/);
+    const words = [...container.querySelectorAll('svg[role="img"] text')];
+    expect(words.map((t) => t.textContent)).toEqual(["12 ft", "9 ft"]);
+    for (const t of words) expect(Number(t.getAttribute("font-size"))).toBeGreaterThanOrEqual(14);
   });
 });
 

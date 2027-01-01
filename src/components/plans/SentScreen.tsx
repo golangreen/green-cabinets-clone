@@ -2,7 +2,7 @@
 // A photo-like rendering shows only when one is really made; we never promise
 // one that may not come.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CalendarClock, Mail } from "lucide-react";
+import { ArrowRight, CalendarClock, FileText, Mail, Truck } from "lucide-react";
 import type { Area } from "@plans/types.ts";
 import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { resolveMaterials } from "@plans/catalog.ts";
@@ -10,10 +10,10 @@ import { renderPhoto } from "@/lib/plans/api";
 import { lookupFinish } from "@/lib/plans/finishLookup";
 import { useRoomShots } from "./captures";
 import { CLOSE_WORDS, EXACT_WORDS, exactColors } from "./describe";
-import { HAND_ONLY_TITLE, HAND_PRICED_TITLE } from "./PriceLine";
+import { HAND_PRICED_TITLE } from "./PriceLine";
 import { usePrice } from "./price";
 import { StepHeading } from "./ui";
-import { ORDERS_EMAIL, withEmailLink } from "./words";
+import { ORDERS_EMAIL, roomName, withEmailLink } from "./words";
 
 type Photo = { state: "waiting" | "done" | "failed"; url?: string };
 
@@ -73,7 +73,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
       <StepHeading
         className="plan-sent-head"
         focus={focus}
-        title={sent.firstName ? `Thank you, ${sent.firstName}. Your design is with us.` : "Thank you. Your design is with us."}
+        title={`Thank you${sent.firstName ? `, ${sent.firstName}` : ""}. ${sent.handOnly ? "We have your plans." : "Your design is with us."}`}
       />
 
       <div className="plan-sent-next rounded-3xl border border-white/10 bg-ink p-5 sm:p-8">
@@ -84,7 +84,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
             </span>
             {sent.receiptReason === "daily-cap" ? (
               <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
-                <span className="block text-ivory">We have your design.</span>
+                <span className="block text-ivory">{sent.handOnly ? "We have your plans." : "We have your design."}</span>
                 We will email you within 1 business day.
               </p>
             ) : sent.receiptLimited ? (
@@ -92,22 +92,18 @@ export function SentScreen({ focus }: { focus: boolean }) {
                 <span className="block text-ivory">Your price comes by email.</span>
                 {sent.email ? (
                   <>
-                    We will write to <span className="text-ivory [overflow-wrap:anywhere]">{sent.email}</span>. Keep the link below to see your design now.
+                    We will write to <span className="text-ivory [overflow-wrap:anywhere]">{sent.email}</span>. {sent.handOnly ? "" : "Keep the link below to see your design now."}
                   </>
-                ) : (
+                ) : sent.handOnly ? null : (
                   "Keep the link below to see your design now."
                 )}
               </p>
             ) : (
               <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
                 <span className="block text-ivory">Check your email.</span>
-                {sent.email ? (
-                  <>
-                    We sent a copy of your design to <span className="text-ivory [overflow-wrap:anywhere]">{sent.email}</span>.
-                  </>
-                ) : (
-                  "We sent a copy of your design to your email."
-                )}
+                {sent.handOnly ? "We wrote to" : "We sent a copy of your design to"}{" "}
+                {sent.email ? <span className="text-ivory [overflow-wrap:anywhere]">{sent.email}</span> : sent.handOnly ? "you" : "your email"}
+                {sent.handOnly ? ", so you know your plans are here." : "."}
               </p>
             )}
           </li>
@@ -118,8 +114,8 @@ export function SentScreen({ focus }: { focus: boolean }) {
             <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
               {sent.handOnly ? (
                 <>
-                  <span className="block text-ivory">{HAND_ONLY_TITLE}.</span>
-                  Your price comes within 1 business day.
+                  <span className="block text-ivory">We price them by hand within 1 business day.</span>
+                  A person looks at every page.
                 </>
               ) : hand ? (
                 <>
@@ -134,11 +130,39 @@ export function SentScreen({ focus }: { focus: boolean }) {
               )}
             </p>
           </li>
+          {sent.away && (
+            <li className="flex gap-4">
+              <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
+                <Truck className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <p className="font-display text-[1rem] leading-relaxed text-ivory/85">
+                <span className="block text-ivory">Delivery only, outside New York City.</span>
+                We look at the distance and tell you the delivery price before you pay anything.
+              </p>
+            </li>
+          )}
+          {sent.handOnly && Boolean(sent.files?.length) && (
+            <li className="flex gap-4">
+              <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
+                <FileText className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 font-display text-[1rem] leading-relaxed text-ivory/85">
+                <p className="text-ivory">What you sent</p>
+                <ul aria-label="Your files">
+                  {sent.files!.map((f) => (
+                    <li key={f} className="[overflow-wrap:anywhere]">
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          )}
         </ol>
         {sent.viewUrl ? (
           <>
             <a href={sent.viewUrl} className="lux-btn mt-8 !min-h-[52px] w-full sm:w-auto">
-              Open your design page
+              {sent.handOnly ? "Open your page" : "Open your design page"}
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </a>
             <p className="mt-3 font-display text-[0.85rem] text-stone">
@@ -146,7 +170,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
             </p>
           </>
         ) : (
-          <p className="mt-6 font-display text-[0.92rem] text-ivory/75">The link to your private design page comes with your price by email.</p>
+          <p className="mt-6 font-display text-[0.92rem] text-ivory/75">The link to your private {sent.handOnly ? "" : "design "}page comes with your price by email.</p>
         )}
         {sent.skippedFiles && sent.skippedFiles.length > 0 && (
           <p className="mt-5 rounded-2xl border border-white/10 px-4 py-3 font-display text-[0.9rem] leading-relaxed text-ivory/80">
@@ -213,7 +237,7 @@ function SentRoom({ area, photo }: { area: Area; photo?: Photo }) {
           {isPhoto ? "Photo look" : exactColors(materials, area.kind) ? EXACT_WORDS : CLOSE_WORDS}
         </span>
       </div>
-      <p className="px-4 py-3 font-display text-[0.95rem] text-ivory">{area.name}</p>
+      <p className="px-4 py-3 font-display text-[0.95rem] text-ivory">{roomName(area)}</p>
     </li>
   );
 }

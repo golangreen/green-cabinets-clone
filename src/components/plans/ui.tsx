@@ -1,11 +1,12 @@
 // Price my plans: small building blocks every step uses. Big targets (44 px
 // and up), labels on everything, keyboard friendly, calm.
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowLeft, Check, Minus, Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { formatLength, lengthFieldText, parseLength, type LengthUnit } from "@/lib/plans/units";
+import { FIELD, SizesAsked, fieldEdge } from "./fields";
 import { useBackCloses } from "./flowHistory";
 import "./plans.css";
 
@@ -318,9 +319,76 @@ export function RoundButton({
   );
 }
 
+/** What is wrong with a typed size, in words that say what to do. */
+function sizeTrouble(text: string, parsed: number | null, { min, max, unit, optional }: { min: number; max: number; unit: LengthUnit; optional: boolean }): string {
+  if (!text.trim()) return optional ? "" : "Tell us this size. A rough one is fine.";
+  if (parsed == null) return `We can not read that. A rough size is fine, like ${unit === "ft" ? "10 ft" : "36 in"}.`;
+  if (parsed > max) return `That looks too big. Try a size up to ${formatLength(max)}.`;
+  if (parsed < min) return `That looks too small. Try ${formatLength(min)} or more.`;
+  return "";
+}
+
 /**
- * A length people type the way they say it ("12 ft 6 in", 12' 6", 150 in,
- * 3.5 m). Shows back what we understood. Minus and plus nudge it.
+ * Tapping a box that already holds a size selects it, so the first key replaces
+ * it. Phones put the cursor where the finger was after the box has focus, so the
+ * selection is made again on the tap, and the first key replaces the size even
+ * if the cursor still ended up in the middle of it. A second tap (or an arrow
+ * key) is for fixing one number: from then on the cursor is the person's.
+ */
+function useTypeOver(ref: RefObject<HTMLInputElement>, replace: (text: string) => void) {
+  const fresh = useRef(false);
+  const put = useRef(replace);
+  put.current = replace;
+  const selectAll = () => {
+    const el = ref.current;
+    if (!el || !fresh.current || document.activeElement !== el || !el.value) return;
+    const { selectionStart: from, selectionEnd: to } = el;
+    // Dragged over part of it: that is what they want to change.
+    if (from !== to && !(from === 0 && to === el.value.length)) return;
+    try {
+      el.setSelectionRange(0, el.value.length);
+    } catch {
+      /* not every browser lets us */
+    }
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const before = (e: InputEvent) => {
+      const first = fresh.current;
+      fresh.current = false;
+      if (!first || !e.data || !e.cancelable || !/^insert(Text|ReplacementText|FromPaste)$/.test(e.inputType) || !el.value) return;
+      if (el.selectionStart !== el.selectionEnd) return; // the browser replaces what is selected
+      e.preventDefault();
+      put.current(e.data);
+    };
+    el.addEventListener("beforeinput", before);
+    return () => el.removeEventListener("beforeinput", before);
+  }, [ref]);
+  return {
+    onPointerDown: () => {
+      if (document.activeElement === ref.current) fresh.current = false;
+    },
+    onFocus: () => {
+      fresh.current = true;
+      selectAll();
+      requestAnimationFrame(selectAll);
+    },
+    onClick: () => {
+      selectAll();
+      window.setTimeout(selectAll, 60);
+    },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (/^(Arrow|Home|End)/.test(e.key)) fresh.current = false;
+    },
+  };
+}
+
+/**
+ * A length people type the way they say it ("12 ft 6 in", 12' 6", "about ten
+ * feet", 150 in, 3.5 m). Shows back what we understood. Minus and plus nudge it.
+ * What we can not read stays in the box with a red line under it: it is never
+ * swapped for another size.
  */
 export function LengthField({
   label,
@@ -331,7 +399,6 @@ export function LengthField({
   min = 1,
   max = 1200,
   hint,
-  flagged,
   onClear,
   start,
 }: {
@@ -348,39 +415,56 @@ export function LengthField({
   min?: number;
   max?: number;
   hint?: string;
-  /** Show the "please check" color. */
-  flagged?: boolean;
 }) {
   const id = useId();
+  const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(() => lengthFieldText(value, unit));
   const [focused, setFocused] = useState(false);
+  /** The person left the box with a problem in it: say so in red until it is fixed. */
+  const [left, setLeft] = useState(false);
+  const asked = useContext(SizesAsked);
   const parsed = parseLength(text, unit);
-  const bad = text.trim() !== "" && (parsed == null || parsed < min || parsed > max);
+  const trouble = sizeTrouble(text, parsed, { min, max, unit, optional: Boolean(onClear) });
+  const tooBig = parsed != null && parsed > max;
+  // Calm while the words are still being typed ("about t"); a size that is too big says so at once.
+  const red = Boolean(trouble) && (left || asked || tooBig);
   const nudge = step ?? (unit === "ft" ? 6 : 1);
 
-  // Follow outside changes (minus / plus, shape changes) when not typing.
+  // Follow the size only when it changes somewhere else (another shape, minus and plus), never
+  // because the box lost focus: that would swap unreadable words for the old size in silence.
+  const known = useRef(value);
   useEffect(() => {
-    if (!focused) setText(lengthFieldText(value, unit));
-  }, [value, unit, focused]);
+    if (known.current === value) return;
+    known.current = value;
+    setText(lengthFieldText(value, unit));
+    setLeft(false);
+  }, [value, unit]);
 
+  const give = (v: number) => {
+    known.current = v;
+    onChange(v);
+  };
   const commit = (t: string) => {
     setText(t);
-    if (!t.trim()) onClear?.();
     const v = parseLength(t, unit);
-    if (v != null && v >= min && v <= max) onChange(v);
+    if (!t.trim() && onClear) {
+      known.current = undefined;
+      onClear();
+    }
+    if (v == null || v < min || v > max) return;
+    setLeft(false);
+    give(v);
   };
   const bump = (dir: 1 | -1) => {
     const base = parsed ?? value ?? 0;
-    if (!base && start) {
-      setText(lengthFieldText(start, unit));
-      onChange(start);
-      return;
-    }
-    const next = Math.min(max, Math.max(min, Math.round((base + dir * nudge) / nudge) * nudge || base + dir * nudge));
+    const next = !base && start ? start : Math.min(max, Math.max(min, Math.round((base + dir * nudge) / nudge) * nudge || base + dir * nudge));
     setText(lengthFieldText(next, unit));
-    onChange(next);
+    setLeft(false);
+    give(next);
   };
+  const typeOver = useTypeOver(box, commit);
 
+  const line = red ? trouble : focused && !trouble && parsed != null ? `We read that as ${formatLength(parsed)}` : focused && trouble ? "A rough size is fine." : hint;
   return (
     <div>
       <label htmlFor={id} className="mb-2 block font-display text-[0.95rem] text-ivory">
@@ -391,6 +475,7 @@ export function LengthField({
           <Minus className="h-5 w-5" aria-hidden="true" />
         </RoundButton>
         <input
+          ref={box}
           id={id}
           type="text"
           inputMode="text"
@@ -400,34 +485,36 @@ export function LengthField({
           spellCheck={false}
           enterKeyHint="done"
           value={text}
-          aria-invalid={bad || undefined}
+          aria-invalid={red || undefined}
           aria-describedby={`${id}-echo`}
-          onFocus={() => setFocused(true)}
+          data-size-trouble={trouble ? label : undefined}
+          onPointerDown={typeOver.onPointerDown}
+          onClick={typeOver.onClick}
+          onFocus={() => {
+            setFocused(true);
+            typeOver.onFocus();
+          }}
           onBlur={() => {
             setFocused(false);
-            if (!bad && parsed != null) setText(lengthFieldText(parsed, unit));
+            if (trouble) setLeft(true);
+            else if (parsed != null) setText(lengthFieldText(parsed, unit));
           }}
           onChange={(e) => commit(e.target.value)}
-          // "Done" on the phone keyboard puts the keyboard away.
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => {
+            typeOver.onKeyDown(e);
+            // "Done" on the phone keyboard puts the keyboard away.
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
           placeholder={unit === "ft" ? "12 ft 6 in" : "36 in"}
-          className={cn(
-            "h-12 min-w-0 flex-1 rounded-xl border bg-white/[0.04] px-4 text-center font-display text-[1.05rem] text-ivory placeholder:text-ivory/30 focus:outline-none focus-visible:outline-2 focus-visible:outline-brass",
-            bad ? "border-[#E39B7B]" : flagged ? "border-brass/70" : "border-white/15",
-          )}
+          className={cn(FIELD, "min-w-0 flex-1 text-center text-[1.05rem]", fieldEdge(red))}
         />
         <RoundButton label={`Longer: ${label}`} onClick={() => bump(1)} disabled={(parsed ?? value ?? 0) >= max}>
           <Plus className="h-5 w-5" aria-hidden="true" />
         </RoundButton>
       </div>
-      <p id={`${id}-echo`} aria-live="polite" className={cn("mt-1.5 min-h-[1.25rem] text-center font-display text-sm leading-5", bad ? "text-[#E9AE93]" : "text-stone")}>
-        {bad
-          ? parsed != null && parsed > max
-            ? `That looks too big. Try a size up to ${formatLength(max)}.`
-            : `Try a size like ${unit === "ft" ? "12 ft 6 in" : "36 in"}`
-          : focused && parsed != null
-            ? `We read that as ${formatLength(parsed)}`
-            : hint || ""}
+      {/* Never empty: taking its words away as focus leaves makes the sheet's focus guard pull focus back to the top. */}
+      <p id={`${id}-echo`} aria-live="polite" className={cn("mt-1.5 min-h-[1.25rem] text-center font-display text-sm leading-5", red ? "text-[#E9AE93]" : "text-stone")}>
+        {line || "\u00a0"}
       </p>
     </div>
   );

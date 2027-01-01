@@ -1,5 +1,7 @@
 // The Send form's gentle checks: a mistyped email, an address we can not find,
 // a place outside our four boroughs. Suggestions, never walls.
+import type { AreaKind } from "@plans/types.ts";
+import { inOurBoroughs } from "@plans/area.ts";
 
 const EMAIL_DOMAINS = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "aol.com", "verizon.net", "optonline.net", "comcast.net", "protonmail.com"];
 /** Real domains that only look like a typo of a bigger one. */
@@ -47,7 +49,7 @@ export function emailSuggestion(email: string): string | null {
 }
 
 /** The ZIP at the end of an address ("123 Main St, Brooklyn, NY 11222"), or the ZIP alone. */
-function zipOf(text: string): string | null {
+export function zipOf(text: string): string | null {
   return /(?:^|[\s,])(\d{5})(?:-\d{4})?(?:,?\s*usa?)?$/i.exec(text.trim())?.[1] ?? null;
 }
 
@@ -59,12 +61,21 @@ export function addressProblem(text: string): string | null {
   return "Please add the street and borough, or the 5 number ZIP code.";
 }
 
-/** Manhattan, Staten Island, Queens and Brooklyn ZIPs (104 is not one of ours). */
-function inOurBoroughs(zip: string): boolean {
-  return /^(100|101|102|103|111|112|113|114|116)/.test(zip) || ["11001", "11004", "11005"].includes(zip);
+/** What is missing from a ZIP code, or null. */
+export function zipProblem(zip: string): string | null {
+  return /^\d{5}$/.test(zip.trim()) ? null : "Please add the 5 number ZIP code.";
 }
 
-export const OUTSIDE_WORDS = "We work in Brooklyn, Manhattan, Queens and Staten Island. Send it anyway and we will tell you if we can help.";
+/** A ZIP where we measure and install ourselves. */
+export const isOurZip = (zip: string): boolean => /^\d{5}$/.test(zip.trim()) && inOurBoroughs(zip.trim());
+
+/** Delivery outside the city: said before anything is paid, wherever that choice shows. */
+export function awayWords(kinds: AreaKind[]): string {
+  return `${!kinds.length || kinds.includes("kitchen") ? "Kitchens" : "Cabinets"} outside New York City need a check with Green Cabinets first. We look at the distance and tell you the delivery price before you pay anything.`;
+}
+
+/** "In New York City" is picked, and the place is not one we install in. */
+export const OUTSIDE_WORDS = "We measure and install in Brooklyn, Manhattan, Queens and Staten Island. We can still build your cabinets and deliver them to you.";
 
 /** True when the place is clearly outside the four boroughs we work in. Never stops a send. */
 export function outsideArea(text: string): boolean {

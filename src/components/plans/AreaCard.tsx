@@ -5,11 +5,11 @@ import { AlertCircle, Maximize2, Pencil, Trash2 } from "lucide-react";
 import type { Area } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { cn } from "@/lib/utils";
-import { isSampleArea } from "@/lib/plans/areas";
 import { cropArea, markPage } from "@/lib/plans/drawings";
-import { AreaDrawing } from "./AreaDrawing";
 import { areaSummary, checkWords, roomNotes } from "./describe";
+import { sampleNote } from "./ownSizes";
 import { canvasToUrl, pageBitmap } from "./reading";
+import { RoomOutline } from "./RoomOutline";
 import { KIND_ICONS } from "./AddRoomSheet";
 
 /** A highlighted crop of the plan where this room was found (object URL), or null. */
@@ -71,14 +71,17 @@ export function AreaCard({
   const crop = useAreaCrop(area, tag, pagesReady);
   const flag = needsCheck(area);
   const note = flag ? checkWords(area) || { lead: "Please check this size.", rest: "" } : null;
-  const notes = useMemo(() => {
-    const ours = isSampleArea(area) ? ["These are still our sample sizes. Change them to yours."] : [];
+  const layout = useMemo(() => {
     try {
-      return [...ours, ...roomNotes(area, layoutArea(area))];
+      return layoutArea(area);
     } catch {
-      return ours;
+      return null;
     }
   }, [area]);
+  const notes = useMemo(() => {
+    const ours = [sampleNote(area)].filter(Boolean);
+    return layout ? [...ours, ...roomNotes(area, layout)] : ours;
+  }, [area, layout]);
   const Icon = KIND_ICONS[area.kind];
   const page = area.sources?.[0]?.page;
   const titleId = `area-${area.id}`;
@@ -104,7 +107,8 @@ export function AreaCard({
           </button>
         ) : (
           <div className="flex items-center justify-center border-b border-white/10 bg-[#141311] p-4 sm:border-b-0 sm:border-r">
-            <AreaDrawing area={area} className="h-[190px] w-full max-w-[360px] sm:h-[180px]" />
+            {/* Only the wall lengths, big enough to check at a glance. */}
+            <RoomOutline area={area} layout={layout} className="h-[170px] max-w-[360px] sm:h-[190px]" />
           </div>
         )}
 

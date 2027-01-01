@@ -3,7 +3,7 @@ import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 
-const UPDATED = "November 27, 2026";
+const UPDATED = "January 1, 2027";
 
 const SECTIONS: { h: string; p: string[] }[] = [
   {
@@ -17,7 +17,9 @@ const SECTIONS: { h: string; p: string[] }[] = [
     p: [
       "Contact and quote requests: your name, email, phone number, address and the project details you type, when you send a form.",
       "Drawings and files: blueprints, elevations, cabinet lists or photos of them that you upload or take in the cost estimator.",
-      "Price my plans: the plans you upload, the rooms, sizes and materials you choose, and the contact details you send. To find the cabinets on your plans, the plan pages may be sent to Google's Gemini AI, which reads them for us; when we make a photo-style picture of your design, a 3D view of it and the finish photos are sent to Gemini too. Only Green Cabinets sees your plans and your details.",
+      "Price my plans: the plans you upload, the rooms, sizes and materials you choose, and the contact details you send. Your plan pages go to Google's Gemini AI only when you ask us to read them; it finds the cabinets on them for us. If you type your sizes or send your plans as they are, no plan page goes to Google.",
+      "When Google reads your plans: some of the time we use Google's free service. Then Google may keep the pages and use them to improve its products, and people at Google may look at them. Price my plans tells you so next to the button, before anything is sent, so you can cover names and addresses first. When we use Google's paid service, Google does not use the pages to improve its products. Apart from Google's reading, only Green Cabinets sees your plans, and your name, email, phone and address come only to us.",
+      "Photo looks: when we make a photo-style picture of your design, a 3D view of it and the finish photos are sent to Gemini too.",
       "Abuse limits: when you use Price my plans we keep your IP address and browser type for up to 30 days, only to stop too many requests from one place.",
       "Room scans (app): when you scan a room, Apple's RoomPlan builds an outline of the room on your iPhone: walls, doors, windows and fixed items such as cabinets, with their sizes. No photos or video of your home are saved or sent. The scan stays on your iPhone unless you tap Send to Green Cabinets; then we receive the room outline, a picture of the 3D room, and the name, email, phone and note you enter.",
       "Website analytics: on the website (not in the app) we use Google Analytics to understand which pages are useful. It uses cookies and collects device and usage information such as pages viewed.",
@@ -39,7 +41,7 @@ const SECTIONS: { h: string; p: string[] }[] = [
   {
     h: "Who we share it with",
     p: [
-      "Only the service providers that run our website and email, and only to provide those services: our hosting and database provider (Supabase), our email provider (Resend), Google (Gemini), which reads the plans you upload to Price my plans so we can find the cabinets on them and can make photo-style pictures of your design, and Google Analytics on the website. We may also share information if the law requires it.",
+      "Only the service providers that run our website and email, and only to provide those services: our hosting and database provider (Supabase), our email provider (Resend), Google (Gemini), which reads your plans when you ask for it in Price my plans, so we can find the cabinets on them, and can make photo-style pictures of your design, and Google Analytics on the website. We may also share information if the law requires it.",
     ],
   },
   {
