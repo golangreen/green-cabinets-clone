@@ -33,7 +33,7 @@
 .plan-progress > div { transition: width 400ms var(--ease-out); }
 
 /* Prices: numbers that line up and do not jump as they change (the display serif has old-style figures). */
-.plan-figures { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; }
+.plan-figures { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: "lnum" 1, "tnum" 1; overflow-wrap: normal; word-break: normal; }
 
 /* Inline drawings from the drawing module scale to their box. */
 .plan-svg > svg { display: block; width: 100%; height: 100%; }
@@ -51,12 +51,17 @@
 .plan-drop[data-over="true"] { border-color: #C6A15B; background-color: rgba(198, 161, 91, 0.07); }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Sheets and dialogs are there at once. */
+  :is(.plan-sheet, .plan-dialog, .plan-viewer, [data-vaul-overlay], .plan-live) { animation: none !important; transition: none !important; }
   .plan-shimmer { animation: none; background: rgba(242, 236, 226, 0.06); }
   .plan-step { animation: plan-fade 200ms ease both; }
   .plan-press:active:not(:disabled) { transform: none; }
   .plan-progress > div { transition: none; }
 }
 @keyframes plan-fade { from { opacity: 0; } }
+
+/* The page's words never show through the site bar. */
+body:has(.plan-wrap) header.fixed { background: #0E0D0C; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Each step starts at its top: the browser must not move the page while a step's pieces load. */
 :root:has(.plan-wrap) { overflow-anchor: none; }
@@ -79,6 +84,70 @@
   .plan-short { display: none; }
 }
 
+/* ------------------------------------------------------------------ the bar
+   Keyboard: what gets the focus never hides behind the bar (--plan-bar is its height). */
+:root:has(.plan-wrap) { scroll-padding-bottom: calc(var(--plan-bar, 0px) + 16px); }
+.plan-bar { container: plan-bar / inline-size; }
+/* Large text: a bar that would cover too much of the screen waits at the end of the page. */
+.plan-bar[data-tall] { position: static; }
+/* Little room for the words (a zoomed page, large text): the price has a line of its own. */
+@container plan-bar (max-width: 15.5rem) {
+  .plan-bar-in { flex-wrap: wrap; row-gap: 8px; }
+  .plan-bar-in > .plan-price { order: -1; flex: 1 0 100%; }
+  .plan-bar-in > span:empty { display: none; }
+  .plan-bar-in > .plan-next { flex: 1 1 auto; }
+}
+@container plan-bar (min-width: 600px) and (max-width: 24rem) {
+  .plan-bar-in { flex-wrap: wrap; row-gap: 8px; }
+  .plan-bar-in > .plan-price { order: -1; flex: 1 0 100%; }
+  .plan-bar-in > .plan-next { flex: 1 1 auto; }
+}
+
+/* The makers of our finishes: three across on a phone, two when the words are large. */
+.plan-makers { grid-template-columns: repeat(auto-fill, minmax(max(6.4rem, 30%), 1fr)); }
+
+/* ------------------------------------------------------------------ a full list beside the 3D
+   Phones: under the 3D when there is room (--live-top), else the whole screen. */
+.plan-live {
+  position: fixed;
+  z-index: 45;
+  inset: var(--live-top, 0px) 0 0 0;
+  display: flex;
+  flex-direction: column;
+  background: #161412;
+  color: #F2ECE2;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-width: 1px 0 0;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.45);
+  animation: plan-live-in 220ms var(--ease-out) both;
+}
+.plan-live[data-full] { z-index: 55; inset: 0; border-radius: 0; border-width: 0; padding-top: env(safe-area-inset-top, 0px); }
+@media (max-height: 900px) and (max-width: 559.98px) { .plan-live:not([data-full]) .plan-live-desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* The list has its own "Done": one brass button at a time. */
+body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
+.plan-live-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.plan-live-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.plan-live-done { flex: 0 1 auto; margin-left: auto; }
+@keyframes plan-live-in { from { opacity: 0; transform: translateY(12px); } }
+@media (min-width: 1024px) {
+  /* The right column of the step, from the header to the bottom of the screen; the price stays in the bar. */
+  .plan-live.plan-live {
+    --w: min(1152px, 100vw - 48px);
+    inset: 92px calc((100vw - var(--w)) / 2 - 24px) 16px auto;
+    width: calc((var(--w) - 40px) / 2.15 + 48px);
+    border-width: 1px;
+    border-radius: 24px;
+  }
+  .plan-live-price { display: none; }
+  .plan-live-done { flex: 1 1 auto; }
+}
+/* Large text on a small screen: the whole list scrolls. */
+@media (max-height: 420px) and (max-width: 559.98px) {
+  .plan-live { display: block; overflow-y: auto; }
+  .plan-live-body { overflow: visible; }
+}
+
 /* ------------------------------------------------------------------ sheets
    Drawers on phones and folding phones. The Close button, the title and the
    footer stay put; the middle scrolls. */
@@ -88,6 +157,9 @@
 /* Only the middle of a sheet scrolls: moving to a box further down never pushes the title or the buttons away. */
 .plan-sheet.plan-sheet { overflow: clip; }
 .plan-sheet.plan-sheet::after { display: none; }
+/* Large text: the title and the buttons scroll along, so the questions have room. */
+.plan-sheet-main[data-tight] { display: block; overflow-y: auto; overscroll-behavior: contain; }
+.plan-sheet-main[data-tight] .plan-sheet-body { overflow: visible; }
 /* Three words side by side on a phone: the brass edge alone shows the choice, so the check never covers a word. */
 @media (max-width: 439.98px) {
   .plan-tight > .flex-col > span[aria-hidden] { display: none; }
@@ -179,6 +251,17 @@
   .plan-sheet .plan-rooms button { min-height: 60px; }
   .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px max(16px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
 }
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) {
+  /* A full list takes the right page, the 3D stays on the left one. */
+  .plan-live.plan-live, .plan-live[data-full] {
+    z-index: 55;
+    inset: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) calc(50% + 8px);
+    padding-top: 0;
+    border-width: 1px;
+    border-radius: 24px;
+  }
+  .plan-live-foot { padding-bottom: 12px; }
+}
 @media (min-width: 768px) and (max-width: 1023.98px) and (orientation: landscape) {
   .plan-wrap.plan-wrap { --head: calc(5rem + env(safe-area-inset-top, 0px)); }
   .plan-wrap .plan-halves-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(var(--mid) * 2); }
@@ -260,6 +343,14 @@
   .plan-sheet[data-typing] .plan-sheet-foot { display: none; }
 }
 
+/* A full list on a phone held sideways: its title scrolls away, the price and Done stay. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) and (max-height: 430px) {
+  .plan-live.plan-live { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .plan-live-body { overflow: visible; }
+  .plan-live-foot { position: sticky; bottom: 0; z-index: 1; background: #161412; }
+  .plan-live-foot .plan-price-label { display: none; }
+}
+
 /* ------------------------------------------------------------------ one page above, one below
    A folding phone open upright: the picture on the top page, the choices under the fold. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
@@ -276,6 +367,12 @@
   .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px; overflow: hidden; }
   /* A small dialog keeps to the lower page. */
   .plan-dialog.plan-dialog { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)); --tw-translate-y: 0; max-height: calc(50svh - 32px); }
+}
+
+/* Large text or a zoomed page on a small screen: nothing but the buttons may stay in place. */
+@media (max-height: 420px) and (max-width: 559.98px) {
+  body:has(.plan-wrap) header.fixed { position: absolute; }
+  .plan-wrap .plan-stick.plan-stick { position: static; }
 }
 
 /* Short phones (a folding phone when closed): the first choice and its button show without scrolling. */
@@ -306,6 +403,7 @@
   }
   .plan-viewer.plan-viewer { grid-template-columns: env(viewport-segment-width 0 0) minmax(0, 1fr); column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)); }
   .plan-dialog.plan-dialog { left: calc(env(viewport-segment-left 1 0) + 12px); }
+  .plan-live.plan-live, .plan-live[data-full] { left: calc(env(viewport-segment-left 1 0) + 8px); }
 }
 @media (horizontal-viewport-segments: 2) and (min-height: 430.02px) {
   .plan-sheet.plan-sheet:not([data-pages]) { left: calc(env(viewport-segment-left 1 0) + 12px); }

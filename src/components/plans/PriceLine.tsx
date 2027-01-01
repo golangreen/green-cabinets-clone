@@ -32,7 +32,7 @@ export function PriceLine({
   return (
     <div data-hand={hand || undefined} className={cn("plan-price min-w-0", row && "flex flex-wrap items-baseline justify-between gap-x-3", className)}>
       {(hand || label) && <p className="plan-price-label font-display text-[0.75rem] uppercase tracking-[0.16em] text-stone">{hand ? "Your price" : label}</p>}
-      {/* Never cut: a long price wraps onto a second line. */}
+      {/* Never cut: a long price wraps onto a second line, never inside a number (plan-figures). */}
       <p
         aria-live="polite"
         aria-atomic="true"

@@ -65,12 +65,6 @@ export const DIALOG =
 /** The part of it that scrolls. */
 export const DIALOG_BODY = "plan-dialog-body min-h-0 overflow-y-auto overscroll-contain p-6 sm:p-8";
 
-/** Toast buttons big enough for every finger (44 px), in the site's colors. */
-export const TOAST_BUTTONS = {
-  actionButton: "!h-11 !min-h-[44px] !rounded-full !px-4 !font-display !text-[0.9rem] !bg-brass !text-ink",
-  cancelButton: "!h-11 !min-h-[44px] !rounded-full !px-4 !font-display !text-[0.9rem] !bg-white/10 !text-ivory",
-} as const;
-
 // ------------------------------------------------------------ headings
 
 /** A step's heading. Takes focus when the step opens, so screen readers and keyboards start at the top. */
@@ -549,6 +543,29 @@ export function useReturnFocus(open: boolean, onCloseAutoFocus?: (e: Event) => v
   };
 }
 
+/** Large text on a small screen: when the title and the buttons would leave no room between them, the whole sheet scrolls. */
+function useTight(open: boolean): { ref: RefObject<HTMLDivElement>; tight: boolean } {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  useIsoLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = ref.current;
+      if (!el) return;
+      const h = (sel: string) => el.querySelector<HTMLElement>(sel)?.offsetHeight ?? 0;
+      setTight(h(".plan-sheet-head") + h(".plan-sheet-foot") > window.innerHeight * 0.55);
+    };
+    measure();
+    const t = window.setTimeout(measure, 300);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, [open]);
+  return { ref, tight };
+}
+
 /**
  * A bottom sheet on phones (drag down or tap Close), a centered dialog on
  * bigger screens. The footer stays put while the body scrolls.
@@ -582,6 +599,7 @@ export function ResponsiveSheet({
   const mobile = useDrawer(open);
   const typing = useKeyboardUp();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const { ref: mainRef, tight } = useTight(open && mobile);
   // The phone's Back button closes the sheet before it leaves the step.
   useBackCloses(open, () => onOpenChange(false));
   const closeFocus = useReturnFocus(open, onCloseAutoFocus);
@@ -600,7 +618,7 @@ export function ResponsiveSheet({
           }}
         >
           {picture ? <div className="plan-sheet-picture">{picture}</div> : null}
-          <div className="plan-sheet-main relative flex min-h-0 flex-1 flex-col">
+          <div ref={mainRef} data-tight={tight || undefined} data-vaul-no-drag={tight || undefined} className="plan-sheet-main relative flex min-h-0 flex-1 flex-col">
             <DrawerClose
               aria-label="Close"
               className="plan-press plan-sheet-close absolute right-2 top-2 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full text-ivory/70 hover:text-ivory"
@@ -653,21 +671,123 @@ export function ResponsiveSheet({
 
 // ------------------------------------------------------------ action bar
 
+/** A bar taller than this part of the screen (large text) scrolls with the page instead of covering it. */
+const BAR_MOST = 0.36;
+/** The same with a note on top of it, which is there for a moment only. */
+const BAR_MOST_NOTE = 0.5;
+
+/**
+ * Keeps the page clear of the bar: tells the page how tall it is, lets go of the bottom of the
+ * screen when it would cover too much of it, and brings a focused control out from behind it
+ * (or from under the header and the 3D, which stay at the top on phones).
+ */
+function useBarRoom(ref: RefObject<HTMLDivElement>): boolean {
+  const [tall, setTall] = useState(false);
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const h = el.offsetHeight;
+      const note = (el.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+      const t = h - note > window.innerHeight * BAR_MOST || h > window.innerHeight * (note ? BAR_MOST_NOTE : BAR_MOST);
+      setTall(t);
+      root.style.setProperty("--plan-bar", t ? "0px" : `${h}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    window.addEventListener("resize", measure);
+    // Only for the keyboard: moving the page under a finger that is pressing would lose the tap.
+    let keys = false;
+    const onKey = () => (keys = true);
+    const onPointer = () => (keys = false);
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target;
+      if (!keys || !(t instanceof HTMLElement) || !t.closest(".plan-wrap") || el.contains(t)) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== t) return;
+        const r = t.getBoundingClientRect();
+        const floor = (window.getComputedStyle(el).position === "sticky" ? Math.min(el.getBoundingClientRect().top, window.innerHeight) : window.innerHeight) - 12;
+        let roof = 12;
+        for (const x of document.querySelectorAll<HTMLElement>("header.fixed, .plan-wrap .plan-stick")) {
+          const b = x.getBoundingClientRect();
+          const over = b.left < r.right && b.right > r.left && !x.contains(t);
+          if (over && /fixed|sticky/.test(window.getComputedStyle(x).position) && b.top < 120) roof = Math.max(roof, b.bottom + 12);
+        }
+        if (r.bottom > floor) window.scrollBy({ top: Math.min(r.bottom - floor, Math.max(0, r.top - roof)), behavior: "auto" });
+        else if (r.top < roof && r.bottom > 0) window.scrollBy({ top: r.top - roof, behavior: "auto" });
+      });
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      ro?.disconnect();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("resize", measure);
+      document.removeEventListener("focusin", onFocus);
+      root.style.removeProperty("--plan-bar");
+    };
+  }, [ref]);
+  return tall;
+}
+
 /**
  * The bar at the bottom of a step with its one main action. Sticks to the
  * bottom of the screen while the step scrolls, full width, content lined up
  * with the step (narrow for most steps, wide for materials and design).
  */
-export function ActionBar({ children, className, wide, top }: { children: ReactNode; className?: string; wide?: boolean; /** Phones only: a line above the buttons. */ top?: ReactNode }) {
+export function ActionBar({
+  children,
+  className,
+  wide,
+  top,
+  note,
+}: {
+  children: ReactNode;
+  className?: string;
+  wide?: boolean;
+  /** Phones only: a line above the buttons. */
+  top?: ReactNode;
+  /** What just changed, with a way back (BarNote): right above the buttons, near the thumb. */
+  note?: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const tall = useBarRoom(ref);
+  const width = wide ? "max-w-[1152px]" : "max-w-3xl";
   return (
     <div
+      ref={ref}
+      data-tall={tall || undefined}
       className={cn(
         "plan-bar sticky bottom-0 z-30 mx-[calc(50%-50vw)] mt-8 border-t border-white/10 bg-ink px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6",
         className,
       )}
     >
+      {/* Always here, so a screen reader hears the note when it comes. */}
+      <div role="status" className={cn("mx-auto", width)}>
+        {note}
+      </div>
       {top && <div className="plan-bar-top mb-3 sm:hidden">{top}</div>}
-      <div className={cn("plan-bar-in mx-auto flex items-center gap-3", wide ? "max-w-[1152px]" : "max-w-3xl")}>{children}</div>
+      <div className={cn("plan-bar-in mx-auto flex items-center gap-3", width)}>{children}</div>
+    </div>
+  );
+}
+
+/** Something just changed, with plain buttons to take it back. Stays until the next thing is done. */
+export function BarNote({ children, actions, bare }: { children: ReactNode; actions: Array<{ label: string; onClick: () => void }>; /** One plain line, where room is short. */ bare?: boolean }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-4", bare ? "-mt-2 mb-1" : "mb-3 rounded-2xl border border-white/20 bg-ink-2 px-4 py-0.5")}>
+      <p className={cn("min-w-0 flex-1 py-1 font-display text-[0.92rem] leading-snug text-ivory", bare ? "basis-[9rem]" : "basis-[13rem]")}>{children}</p>
+      <div className="flex flex-wrap gap-x-4">
+        {actions.map((a) => (
+          <button key={a.label} type="button" onClick={a.onClick} className="plan-press plan-link min-w-[44px] justify-center font-display text-[0.92rem] text-ivory">
+            {a.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
