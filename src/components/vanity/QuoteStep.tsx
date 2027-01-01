@@ -12,7 +12,7 @@ import photo1 from "@/assets/gallery/bathroom-floating-wood-vanity-marble-tub.jp
 import photo2 from "@/assets/gallery/contemporary-bathroom-wood-vanity-double-sink.webp";
 import photo3 from "@/assets/gallery/modern-bathroom-floating-wood-vanity.jpeg";
 import { BOROUGHS, WANTS, check, didYouMean, useContact, type Contact, type ContactErrors } from "./contact";
-import { Photo, StepTitle, useRadioKeys } from "./parts";
+import { Photo, StepTitle, toStepTop, useRadioKeys } from "./parts";
 import { sendQuote } from "./send";
 import type { StageHandle } from "./Stage";
 import { useVanity } from "./store";
@@ -47,7 +47,7 @@ const offline = () => navigator.onLine === false;
 
 type State = "idle" | "sending" | "slow" | "offline" | "failed";
 
-export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage: RefObject<StageHandle>; bodyRef: RefObject<HTMLDivElement>; onPrice: () => void; onChange: () => void }) {
+export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObject<StageHandle>; onPrice: () => void; onChange: () => void }) {
   const design = useVanity((s) => s.design);
   const sent = useVanity((s) => s.sent);
   const setSent = useVanity((s) => s.setSent);
@@ -61,6 +61,10 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
   const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
   const { getGuard, honeypotProps } = useSpamGuard({ fromPageLoad: true });
   const shot = useRef<Promise<Blob | null> | null>(null);
+  // The bar comes back a moment after the last field is left, never under the finger that left it.
+  const [typing, setTyping] = useState(false);
+  const back = useRef(0);
+  useEffect(() => () => window.clearTimeout(back.current), []);
   const busy = state === "sending" || state === "slow";
   const price = priceOf(design);
   const f = finishOf(design.finish);
@@ -118,10 +122,7 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
       setSent(true);
       setState("idle");
       setFails(0);
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: 0 });
-        bodyRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-      });
+      toStepTop();
     } catch (err) {
       setWords((err as Error).name === "Error" ? (err as Error).message : "");
       setState(offline() ? "offline" : "failed");
@@ -133,7 +134,7 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
 
   const borough = useRadioKeys([...BOROUGHS] as string[], contact.borough, (b) => edit({ borough: b }));
 
-  if (sent) return <Thanks contact={contact} copied={copied} picture={picture?.url} bodyRef={bodyRef} onChange={onChange} />;
+  if (sent) return <Thanks contact={contact} copied={copied} picture={picture?.url} onChange={onChange} />;
 
   const described = (k: keyof ContactErrors) => ({ "aria-invalid": errors[k] ? true : undefined, "aria-describedby": errors[k] ? `vd-${k}-error` : undefined });
   const typo = didYouMean(contact.email);
@@ -141,12 +142,21 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
     <form
       noValidate
       className="flex flex-1 flex-col"
+      onFocus={(e) => {
+        window.clearTimeout(back.current);
+        if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) setTyping(true);
+        else back.current = window.setTimeout(() => setTyping(false), 350);
+      }}
+      onBlur={() => {
+        window.clearTimeout(back.current);
+        back.current = window.setTimeout(() => setTyping(false), 350);
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         void send();
       }}
     >
-      <div ref={bodyRef} className="vd-body">
+      <div className="vd-body">
         <div className="plan-step mx-auto max-w-[720px] px-4 pb-8 pt-5 md:px-6 lg:px-8 lg:pt-8">
           <StepTitle title="Get your quote" hint="Free. Nothing to pay now. We reply within 1 business day." />
           <div className="flex gap-4 rounded-2xl border border-white/12 p-3">
@@ -255,7 +265,7 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
         </div>
       </div>
 
-      <div className="vd-bar border-t border-white/10 bg-[#161412]" data-form>
+      <div className="vd-bar border-t border-white/10 bg-[#161412]" data-typing={typing || undefined}>
         <div role="status">
           {(state === "offline" || state === "failed" || state === "slow") && (
             <p className="mx-auto max-w-[720px] px-4 pt-3 font-display text-[0.95rem] leading-snug text-ivory md:px-6 lg:px-8">
@@ -284,12 +294,12 @@ export default function QuoteStep({ stage, bodyRef, onPrice, onChange }: { stage
   );
 }
 
-function Thanks({ contact, copied, picture, bodyRef, onChange }: { contact: Contact; copied: boolean; picture?: string; bodyRef: RefObject<HTMLDivElement>; onChange: () => void }) {
+function Thanks({ contact, copied, picture, onChange }: { contact: Contact; copied: boolean; picture?: string; onChange: () => void }) {
   const setSent = useVanity((s) => s.setSent);
   const steps = [
     copied ? (
       <>
-        A copy is on its way to <span className="break-all font-medium text-ivory">{contact.email.trim()}</span>
+        A copy is on its way to <span className="font-medium text-ivory [overflow-wrap:anywhere]">{contact.email.trim()}</span>
       </>
     ) : (
       "We got your design, with the picture and the sizes."
@@ -298,7 +308,7 @@ function Thanks({ contact, copied, picture, bodyRef, onChange }: { contact: Cont
     "You hear from us within 1 business day.",
   ];
   return (
-    <div ref={bodyRef} className="vd-body">
+    <div className="vd-body">
       <div className="plan-step mx-auto max-w-[720px] px-4 pb-10 pt-6 md:px-6 lg:px-8 lg:pt-10">
         <StepTitle title={`Thank you, ${contact.name.trim().split(/\s+/)[0]}.`} hint="We have your design." />
         {picture && <img src={picture} alt="Your vanity" className="aspect-[3/2] w-full rounded-2xl object-cover" />}

@@ -1,5 +1,6 @@
-/* Vanity designer: the picture stays on top on phones and on the left on computers. The page itself scrolls. */
-.vd { --stage: clamp(208px, 38svh, 360px); --tabs: 52px; --top: env(safe-area-inset-top, 0px); position: relative; }
+/* Vanity designer: the picture stays on top on upright phones, and on the left on computers and phones held sideways.
+   The page itself scrolls. --head: the site bar's height where it is over the tool. */
+.vd { --stage: clamp(208px, 38svh, 360px); --tabs: 52px; --top: env(safe-area-inset-top, 0px); --head: 0; --side: env(safe-area-inset-right, 0px); position: relative; }
 @media (max-width: 359px) { .vd { --tabs: 48px; } }
 @media (min-width: 700px) { .vd { --stage: clamp(380px, 42svh, 520px); --tabs: 56px; } }
 .vd[data-plain] { --stage: 0px; }
@@ -8,14 +9,55 @@
 .vd-panel { display: flex; flex-direction: column; min-height: calc(100svh - var(--stage)); background: #0E0D0C; }
 .vd-body { flex: 1 1 auto; scroll-margin-top: calc(var(--top) + var(--stage) + var(--tabs)); }
 .vd-bar { position: sticky; bottom: 0; z-index: 20; }
+.vd-price { padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
+.vd-over { inset: max(0.75rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) auto max(0.75rem, env(safe-area-inset-left, 0px)); }
+.vd-real { bottom: 0.75rem; left: max(0.75rem, env(safe-area-inset-left, 0px)); }
+.vd button, .vd summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Typing on a phone: the bar steps out of the way, so the keyboard never hides the field. */
-@media (max-width: 1023px) { .vd:has(input:focus, textarea:focus) .vd-bar[data-form] { position: static; } }
+@media (max-width: 1023.98px) { .vd-bar[data-typing] { position: static; } }
 .vd input, .vd textarea { scroll-margin: calc(var(--stage) + var(--tabs) + 24px) 0 110px; }
+
+/* An open iPhone Duo held upright: the picture and the step names on the page above the fold, the choices on the page below it. */
+@media (min-width: 600px) and (max-width: 699.98px) and (orientation: portrait) { .vd:not([data-plain]) { --stage: 41.5svh; } }
+@media (min-width: 600px) and (max-width: 1023.98px) and (orientation: portrait) { .vd .vd-tile { aspect-ratio: 2 / 1; } }
+@media (vertical-viewport-segments: 2) { .vd:not([data-plain]) { --stage: calc(env(viewport-segment-height 0 0) - var(--top) - var(--tabs)); } }
+
+/* Two pages: an open iPhone Duo held sideways, and any phone on its side.
+   The picture fills the left page. Every control is on the right page, and the split is on the fold. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) {
+  :root { --vd-right: max(50vw, calc(330px + env(safe-area-inset-right, 0px))); }
+  .vd-head { left: calc(100% - var(--vd-right)) !important; }
+  .vd-head > nav { height: 4rem; padding-inline: 1rem max(0.75rem, env(safe-area-inset-right, 0px)); }
+  .vd, .vd[data-plain] { --stage: 100svh; --tabs: 52px; --top: 0px; --head: 64; --panel: var(--vd-right); display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); align-items: start; }
+  .vd-tabs { top: 0; padding-right: env(safe-area-inset-right, 0px); }
+  .vd-panel { min-height: 100svh; padding-top: 4rem; }
+  .vd-body { scroll-margin-top: var(--tabs); padding-right: env(safe-area-inset-right, 0px); }
+  .vd-bar { padding-right: env(safe-area-inset-right, 0px); }
+  .vd input, .vd textarea { scroll-margin: 76px 0 96px; }
+}
+@media (horizontal-viewport-segments: 2) { :root { --vd-right: env(viewport-segment-width 1 0) !important; } }
+/* A phone on its side is short: the bar and the titles give their room to the choices. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) and (max-height: 480px) {
+  .vd, .vd[data-plain] { --tabs: 46px; }
+  .vd-price { padding-block: 0.375rem calc(0.375rem + env(safe-area-inset-bottom, 0px)); }
+  .vd-price .lux-btn { padding-inline: 1.15rem !important; }
+  .vd-hint { display: none; }
+  .vd .vd-body > div { padding-top: 14px; }
+}
+/* A tall picture: "Bigger" stays in the top corner, the drawers button goes down to the right, clear of the mirror. */
+@media (min-width: 1024px), (min-width: 560px) and (orientation: landscape) and (min-height: 481px) {
+  .vd .vd-low { top: 0.75rem; bottom: 0.75rem; flex-direction: column-reverse; align-items: flex-end; }
+}
+
 @media (min-width: 1024px) {
-  .vd, .vd[data-plain] { --stage: calc(100svh - 80px); --tabs: 64px; --top: 80px; --panel: clamp(420px, 36vw, 520px); display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); align-items: start; }
+  .vd, .vd[data-plain] { --stage: calc(100svh - 80px); --tabs: 64px; --top: 80px; --head: -80; --panel: clamp(420px, 36vw, 520px); display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); align-items: start; }
   .vd-tabs { top: var(--top); }
   .vd-panel { min-height: var(--stage); }
   .vd-body { scroll-margin-top: calc(var(--top) + var(--tabs)); }
+  .vd-price { padding-block: 1.25rem; }
+  .vd-over { inset: 1.5rem 1.5rem auto; }
+  .vd .vd-low { bottom: 1.5rem; }
+  .vd-real { bottom: 1.5rem; left: 1.5rem; }
   .vd input, .vd textarea { scroll-margin: 160px 0 120px; }
 }
 

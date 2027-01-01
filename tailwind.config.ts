@@ -114,6 +114,16 @@ export default {
       },
     },
   },
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  plugins: [
+    require("tailwindcss-animate"),
+    require("@tailwindcss/typography"),
+    // Two pages side by side: computers, and any phone held sideways. On an open iPhone Duo the split sits on the fold.
+    ({ addVariant }) => {
+      addVariant("two", "@media (min-width: 1024px), (min-width: 560px) and (orientation: landscape)");
+      addVariant("one", "@media (max-width: 559.98px), (max-width: 1023.98px) and (orientation: portrait)");
+      addVariant("book", "@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape)");
+    },
+  ],
+  /* eslint-enable @typescript-eslint/no-require-imports */
 } satisfies Config;

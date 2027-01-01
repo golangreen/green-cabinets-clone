@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { CHIPS, FAVORITES, FINISHES, findFinishes, finishOf, type Chip, type Finish } from "@/lib/vanity/catalog";
 import { dollars, priceOf, rateFor } from "@/lib/vanity/price";
 import type { VanityDesign } from "@/lib/vanity/types";
-import { ColorTiles, GroupTitle, StepTitle } from "./parts";
+import { ColorTiles, GroupTitle, StepTitle, toStepTop } from "./parts";
 import { useVanity } from "./store";
 
 const LOWEST = Math.min(...FINISHES.map((f) => rateFor(f.id)));
@@ -25,9 +25,13 @@ export function ColorStep() {
   const [all, setAll] = useState(false);
   const extra = (f: Finish) => moreFor(design, f.id);
   const pick = (finish: string) => set({ finish });
+  const show = (a: boolean) => {
+    setAll(a);
+    toStepTop();
+  };
   const mine = finishOf(design.finish);
 
-  if (all) return <AllColors value={design.finish} onPick={pick} extra={extra} onBack={() => setAll(false)} />;
+  if (all) return <AllColors value={design.finish} onPick={pick} extra={extra} onBack={() => show(false)} />;
   return (
     <div>
       <StepTitle title="Pick your wood" hint="Tap a color to see it on the vanity." />
@@ -49,7 +53,7 @@ export function ColorStep() {
           </div>
         ))}
       </div>
-      <button type="button" onClick={() => setAll(true)} className="lux-btn-ghost mt-6 w-full">
+      <button type="button" onClick={() => show(true)} className="lux-btn-ghost mt-6 w-full">
         See all {FINISHES.length} colors
       </button>
       <p className="mt-4 font-display text-[0.92rem] leading-snug text-ivory/70">Screens can change a color a little. We bring real samples to you.</p>
@@ -66,7 +70,7 @@ function AllColors({ value, onPick, extra, onBack }: { value: string; onPick: (i
       <button type="button" onClick={onBack} className="plan-press -ml-2 mb-1 inline-flex min-h-[44px] items-center gap-2 px-2 font-display text-[0.95rem] text-ivory/80 hover:text-ivory">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Favorites
       </button>
-      <StepTitle title="All colors" focusKey="all" />
+      <StepTitle title="All colors" />
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ivory/60" aria-hidden="true" />
         <input

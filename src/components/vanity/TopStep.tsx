@@ -27,7 +27,7 @@ function Stones({ all }: { all: boolean }) {
         const on = s.id === counter;
         return (
           <button key={s.id} type="button" {...radio(i)} aria-label={`${s.name}, ${s.hint}`} className={cn("plan-press relative flex min-w-0 flex-col justify-start rounded-2xl border-2 p-1.5 text-left", on ? "border-brass bg-[#1F1C19]" : "border-transparent hover:bg-white/[0.04]")}>
-            <Photo src={stoneTile(s)} hex={s.hex} className="aspect-[5/4] w-full rounded-[0.65rem] ring-1 ring-inset ring-white/10" />
+            <Photo src={stoneTile(s)} hex={s.hex} className="vd-tile aspect-[5/4] w-full rounded-[0.65rem] ring-1 ring-inset ring-white/10" />
             {on && <Tick />}
             <span className="mt-1.5 block break-words px-0.5 font-display text-[0.88rem] font-medium leading-tight text-ivory">{s.name}</span>
             <span className="mt-0.5 block px-0.5 pb-0.5 font-display text-[0.8rem] leading-tight text-ivory/70">{s.hint}</span>

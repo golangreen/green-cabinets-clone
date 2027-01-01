@@ -11,6 +11,7 @@ import { SizeStep } from "./SizeStep";
 import { Stage, type StageHandle } from "./Stage";
 import { StyleStep } from "./StyleStep";
 import { TopStep } from "./TopStep";
+import { toStepTop } from "./parts";
 import { TABS, designLink, useVanity, type Tab } from "./store";
 import { say } from "./words";
 
@@ -52,8 +53,6 @@ async function share() {
 
 export default function VanityDesigner() {
   const { design, tab, notice, sent, go, load, clearNote, replace, startOver } = useVanity();
-  const root = useRef<HTMLElement>(null);
-  const body = useRef<HTMLDivElement>(null);
   const stage = useRef<StageHandle>(null);
   const [sheet, setSheet] = useState<"look" | "price" | null>(null);
   const [spoken, setSpoken] = useState("");
@@ -64,15 +63,7 @@ export default function VanityDesigner() {
   const open = useCallback(
     (t: Tab) => {
       go(t);
-      // a new step starts at its top, and the picture stays where it is
-      requestAnimationFrame(() => {
-        const el = root.current;
-        if (!el) return;
-        const wide = window.matchMedia("(min-width: 1024px)").matches;
-        const top = el.getBoundingClientRect().top + window.scrollY - (wide ? 80 : 0);
-        if (window.scrollY > top) window.scrollTo({ top, behavior: "auto" });
-        body.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-      });
+      toStepTop();
     },
     [go],
   );
@@ -93,12 +84,10 @@ export default function VanityDesigner() {
   const welcome = notice?.text.startsWith("Welcome back");
 
   return (
-    <section ref={root} className="vd" data-plain={quoting || undefined} aria-label="Vanity designer">
-      <h1 className="vd-h1 pointer-events-none absolute -top-16 left-[4.6rem] z-[60] flex h-16 items-center font-lux text-[1.4rem] leading-none text-ivory sm:left-[5.6rem] md:-top-20 md:h-20 md:text-2xl lg:left-[calc(100%-var(--panel)+2rem)] lg:top-[6.1rem] lg:z-10 lg:h-auto">Design your vanity</h1>
+    <section className="vd" data-plain={quoting || undefined} aria-label="Vanity designer">
+      <h1 className="vd-h1 pointer-events-none absolute -top-16 left-[4.6rem] z-50 flex h-16 items-center font-lux text-[1.4rem] leading-none text-ivory sm:left-[5.6rem] md:-top-20 md:h-20 md:text-2xl book:!left-[calc(100%-var(--panel)+4.9rem)] book:!top-0 book:!h-16 book:!text-[1.4rem] lg:left-[calc(100%-var(--panel)+2rem)] lg:top-[6.1rem] lg:z-10 lg:h-auto">Design your vanity</h1>
 
-      <div className="vd-stage">
-        <Stage ref={stage} className="absolute inset-0" hidden={quoting} onLook={() => setSheet("look")} />
-      </div>
+      <Stage ref={stage} hidden={quoting} onLook={() => setSheet("look")} />
 
       <div className="vd-panel">
         <nav aria-label="Steps" className="vd-tabs border-b border-white/10 bg-ink">
@@ -123,11 +112,11 @@ export default function VanityDesigner() {
 
         {quoting ? (
           <Suspense fallback={<div className="vd-body min-h-[60svh]" />}>
-            <QuoteStep stage={stage} bodyRef={body} onPrice={() => setSheet("price")} onChange={() => open("color")} />
+            <QuoteStep stage={stage} onPrice={() => setSheet("price")} onChange={() => open("color")} />
           </Suspense>
         ) : (
           <>
-            <div ref={body} className="vd-body">
+            <div className="vd-body">
               <div key={tab} className="plan-step mx-auto max-w-[720px] px-4 pb-6 pt-5 md:px-6 lg:px-8 lg:pt-8">
                 {tab === "color" && <ColorStep />}
                 {tab === "size" && <SizeStep />}
@@ -191,10 +180,10 @@ export default function VanityDesigner() {
 
 export function PriceBar({ total, onPrice, children }: { total: string; onPrice: () => void; children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex max-w-[720px] items-center justify-between gap-3 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:px-6 lg:px-8 lg:py-5">
-      <button type="button" onClick={onPrice} aria-label={`${total}, cabinet only. See why`} className="plan-press min-h-[56px] min-w-0 text-left font-display">
+    <div className="vd-price mx-auto flex max-w-[720px] items-center justify-between gap-3 px-4 md:px-6 lg:px-8">
+      <button type="button" onClick={onPrice} className="plan-press min-h-[48px] min-w-0 text-left font-display">
         <span className="plan-figures block text-[1.6rem] font-semibold leading-tight text-ivory">{total}</span>
-        <span className="block text-[0.86rem] leading-tight text-ivory/75">
+        <span className="block whitespace-nowrap text-[0.86rem] leading-tight text-ivory/75">
           Cabinet only. <span className="underline underline-offset-4">See why</span>
         </span>
       </button>

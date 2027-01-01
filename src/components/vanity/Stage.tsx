@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { finishOf, tileOf } from "@/lib/vanity/catalog";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
 import { toQuery } from "@/lib/vanity/link";
+import { TWO_PAGES } from "@/lib/twoPages";
 import type { VanityScene } from "@/lib/vanity/scene";
 import type { VanityDesign } from "@/lib/vanity/types";
 import { say } from "./words";
@@ -24,7 +25,7 @@ const noGL = () => {
   }
 };
 
-export const Stage = forwardRef<StageHandle, { className?: string; hidden?: boolean; onLook: () => void }>(function Stage({ className, hidden, onLook }, out) {
+export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => void }>(function Stage({ hidden, onLook }, out) {
   const design = useVanity((s) => s.design);
   const open = useVanity((s) => s.open);
   const setOpen = useVanity((s) => s.setOpen);
@@ -81,8 +82,14 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
     show();
   }, [design, show]);
   useEffect(() => scene.current?.setOpen(open), [open, live]);
-  // on the quote step a phone hides the picture; a computer still shows it
-  useEffect(() => scene.current?.setActive(!hidden || window.matchMedia("(min-width: 1024px)").matches), [hidden, live]);
+  // on the quote step an upright phone hides the picture; side by side it stays, also when the phone unfolds
+  useEffect(() => {
+    const two = window.matchMedia(TWO_PAGES);
+    const set = () => scene.current?.setActive(!hidden || two.matches);
+    set();
+    two.addEventListener("change", set);
+    return () => two.removeEventListener("change", set);
+  }, [hidden, live]);
 
   useImperativeHandle(out, () => ({
     async picture(width, height) {
@@ -131,8 +138,9 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
   const first = toQuery(design) === "" || toQuery(DEFAULT_DESIGN) === toQuery(design);
 
   return (
+    <div className={cn("vd-stage", big && "!z-[80]")}>
     <div
-      className={cn(big ? "fixed inset-0 z-[70]" : className, "overflow-hidden bg-[#CFC8BC]", hidden && !big && "max-lg:hidden")}
+      className={cn(big ? "fixed inset-0" : "absolute inset-0", "overflow-hidden bg-[#CFC8BC]", hidden && !big && "one:hidden")}
       role={big ? "dialog" : undefined}
       aria-modal={big || undefined}
       aria-label={big ? "Your vanity, full screen" : undefined}
@@ -140,11 +148,13 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
       {/* the picture that ships with the page, until the 3D has drawn the real wood */}
       <picture aria-hidden="true" className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", live ? "opacity-0" : first || broken ? "opacity-100" : "opacity-40")}>
         <source media="(min-width: 1024px)" srcSet="/finishes/vanity/first-wide.webp" />
-        <img src="/finishes/vanity/first-phone.webp" alt="" width={780} height={642} className="h-full w-full object-cover" {...({ fetchpriority: "high" } as object)} />
+        <source media="(min-width: 560px) and (min-height: 481px) and (orientation: landscape)" srcSet="/finishes/vanity/first-book.webp" />
+        <source media="(min-width: 560px) and (max-width: 640px) and (orientation: landscape)" srcSet="/finishes/vanity/first-slim.webp" />
+        <img src="/finishes/vanity/first-phone.webp" alt="" width={1188} height={642} className="h-full w-full object-cover" {...({ fetchpriority: "high" } as object)} />
       </picture>
       <div ref={box} tabIndex={broken ? -1 : 0} onKeyDown={onKey} role="img" aria-label={`${label} Use the left and right arrow keys to turn it.`} className={cn("absolute inset-0 transition-opacity duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brass", live ? "opacity-100" : "opacity-0")} />
 
-      <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2 lg:inset-x-6 lg:top-auto lg:bottom-6 lg:flex-row-reverse lg:items-end [&>*]:pointer-events-auto">
+      <div className={cn("vd-over pointer-events-none absolute flex items-start justify-between gap-2 [&>*]:pointer-events-auto", !big && "vd-low")}>
         {!broken && design.piece !== "cabinet" ? (
           <button type="button" className={chip} onClick={() => setOpen(!open)} aria-pressed={open}>
             {design.style === "doors" ? (open ? "Close doors" : "Open doors") : open ? "Close drawers" : "Open drawers"}
@@ -158,24 +168,22 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
           </button>
         ) : (
           !broken && (
-            <button ref={bigger} type="button" className={cn(chip, "lg:hidden")} onClick={() => setBig(true)}>
+            <button ref={bigger} type="button" className={chip} onClick={() => setBig(true)}>
               Bigger
             </button>
           )
         )}
       </div>
-      {!broken && !big && (
-        <button type="button" className={cn(chip, "absolute right-6 top-6 hidden lg:inline-flex")} onClick={() => setBig(true)}>
-          Bigger
-        </button>
-      )}
 
       {f && (
         <button
           type="button"
-          onClick={onLook}
-          aria-label={`Look closer at the real ${f.name} ${f.photo ? "photo" : "color"}`}
-          className="plan-press absolute bottom-3 left-3 w-16 overflow-hidden rounded-xl border-2 border-white bg-ink text-center shadow-lg max-[359px]:w-[52px] md:w-[104px] lg:bottom-6 lg:left-6 lg:w-32"
+          onClick={() => {
+            setBig(false);
+            onLook();
+          }}
+          aria-label={`Real ${f.photo ? "photo" : "color"}. Look closer at ${f.name}`}
+          className="vd-real plan-press absolute w-16 overflow-hidden rounded-xl border-2 border-white bg-ink text-center shadow-lg max-[359px]:w-[52px] md:w-[104px] lg:w-32"
         >
           <Photo src={tileOf(f)} hex={f.hex} className="aspect-[5/4] w-full" />
           <span className="block py-0.5 font-display text-[0.7rem] leading-tight text-ivory md:py-1 md:text-[0.85rem]">
@@ -187,6 +195,7 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
       {broken && (
         <p className="absolute inset-x-3 top-3 rounded-xl bg-ink/90 px-4 py-3 font-display text-[0.92rem] leading-snug text-ivory">The 3D view cannot open on this device. You can still choose and send your design.</p>
       )}
+    </div>
     </div>
   );
 });

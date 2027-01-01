@@ -5,6 +5,7 @@
 //   s.setOpen(true);
 //   const jpg = await s.capture({ width: 1600, height: 1200 });
 import * as THREE from "three";
+import { softShadowsWork } from "@/lib/softShadows";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { disposeGeometries, projectUVs } from "@/lib/plans/render3d/geom";
@@ -76,7 +77,8 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // the average of many pictures softens plain shadows too, so the resting picture is the same either way
+  renderer.shadowMap.type = softShadowsWork(renderer) ? THREE.PCFShadowMap : THREE.BasicShadowMap;
   renderer.info.autoReset = false;
 
   const progressive = new Progressive(renderer, low ? 2 : 4);
@@ -104,6 +106,9 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
 
   const stats = { samples: 0, finish: "", counter: "", calls: 0, triangles: 0, frameMs: 0 };
 
+  // While a picture is made for the email, the customer keeps seeing the one they had.
+  let held: { el: HTMLCanvasElement; until: number } | null = null;
+
   // ---- camera
   let w = 1;
   let h = 1;
@@ -111,7 +116,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   function fit(v: VanityView, aspect: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
     const b = (v === "close" ? closeBox : frameBox).clone();
     // a short picture (a phone) shows the cabinet big and lets the mirror run off the top
-    if (v !== "close" && compactTop && (busy ? tight : h < 440)) b.max.y = Math.min(b.max.y, compactTop);
+    if (v !== "close" && compactTop && (busy ? tight : h < 440 || (h < 560 && aspect > 1.4))) b.max.y = Math.min(b.max.y, compactTop);
     const c = b.getCenter(new THREE.Vector3());
     const [az0, el] = DIRS[v];
     // never look through a side wall
@@ -163,6 +168,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     controls.minPolarAngle = 0.75;
     controls.maxPolarAngle = Math.PI / 2 + 0.02;
     controls.addEventListener("start", () => {
+      if (held && held.until !== Infinity) held.until = 0;
       touched = true;
       anim = null;
     });
@@ -263,6 +269,10 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
         camera.clearViewOffset();
       }
     }
+    if (held && held.until !== Infinity && (stats.samples > 10 || now > held.until)) {
+      held.el.remove();
+      held = null;
+    }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     stats.frameMs = stats.frameMs * 0.8 + (performance.now() - t0) * 0.2;
@@ -272,9 +282,13 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   // ---- size
   function resize() {
     if (disposed || busy) return;
-    const nw = Math.max(1, container.clientWidth);
-    const nh = Math.max(1, container.clientHeight);
+    const nw = container.clientWidth;
+    const nh = container.clientHeight;
+    if (held && held.until !== Infinity) held.until = 0;
+    // put away for a moment (the quote step on a phone): keep the picture and the customer's angle
+    if (!nw || !nh) return;
     const was = camera.aspect;
+    const from = touched ? fit(view, was) : null;
     w = nw;
     h = nh;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -282,7 +296,14 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     progressive.setSize(renderer.domElement.width, renderer.domElement.height);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (!touched || Math.abs(was - camera.aspect) > 0.25) place(fit(view, camera.aspect));
+    const to = fit(view, camera.aspect);
+    if (!from) place(to);
+    else if (Math.abs(was - camera.aspect) > 0.05) {
+      // the phone folded, unfolded or turned: the customer's own angle stays, only the distance follows the new shape
+      const k = to.pos.distanceTo(to.target) / from.pos.distanceTo(from.target);
+      const at = to.target.clone().add(target).sub(from.target);
+      place({ pos: at.clone().add(camera.position.clone().sub(target).multiplyScalar(k)), target: at });
+    }
     move();
   }
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
@@ -450,7 +471,26 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     move();
   }
 
-  async function capture(o: Parameters<VanityScene["capture"]>[0]): Promise<Blob> {
+  function holdPicture() {
+    if (held || !container.clientWidth || !progressive.count) return;
+    const el = document.createElement("canvas");
+    el.width = canvas.width;
+    el.height = canvas.height;
+    el.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;";
+    progressive.present();
+    el.getContext("2d")?.drawImage(canvas, 0, 0);
+    container.appendChild(el);
+    held = { el, until: Infinity };
+  }
+
+  // one picture at a time: two at once would change each other's size
+  let line: Promise<unknown> = Promise.resolve();
+  function capture(o: Parameters<VanityScene["capture"]>[0]): Promise<Blob> {
+    const p = line.then(() => shoot(o));
+    line = p.catch(() => undefined);
+    return p;
+  }
+  async function shoot(o: Parameters<VanityScene["capture"]>[0]): Promise<Blob> {
     if (!content || disposed) throw new Error("nothing to capture");
     busy = true;
     // the cabinet big, the mirror running off the top: not when a mirror cabinet is part of the order
@@ -458,6 +498,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     const keep = { pos: camera.position.clone(), target: target.clone(), aspect: camera.aspect };
+    holdPicture();
     try {
       renderer.setPixelRatio(1);
       renderer.setSize(o.width, o.height, false);
@@ -481,6 +522,8 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
       camera.updateProjectionMatrix();
       place(keep);
       resize();
+      stats.samples = 0;
+      if (held) held.until = performance.now() + 700;
     }
   }
 

@@ -129,7 +129,7 @@ export function SizeStep() {
     <div>
       <StepTitle title={`How wide is your ${what}?`} hint="Not sure? A guess is fine. We measure before we build." />
       <BigNumber label={`Width of the ${what}`} value={width} range={range} onChange={change} />
-      <Pills label="Common sizes" hideLabel className="mt-1 [&_button]:min-w-[calc(33.333%-0.34rem)] [&_button]:justify-center min-[480px]:[&_button]:min-w-0" value={width} options={(mirror ? MIRROR_SIZES : SIZES).map((v) => ({ value: v, name: `${v} in` }))} onPick={change} />
+      <Pills label="Common sizes" hideLabel className="mt-1 [&_button]:min-w-[calc(33.333%-0.34rem)] [&_button]:justify-center one:min-[480px]:[&_button]:min-w-0" value={width} options={(mirror ? MIRROR_SIZES : SIZES).map((v) => ({ value: v, name: `${v} in` }))} onPick={change} />
       <button type="button" className="lux-btn-ghost mt-6 w-full" onClick={() => setHelp(true)}>
         Help me measure
       </button>

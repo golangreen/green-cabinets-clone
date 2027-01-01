@@ -87,7 +87,7 @@ const Header = () => {
 
   return (
     <header
-      className={`${designer ? "absolute lg:fixed" : "fixed"} inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-300 ${
+      className={`${designer ? "vd-head absolute lg:fixed" : "fixed"} inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-300 ${
         clear ? "bg-transparent border-b border-transparent" : "lux-material border-b border-white/10"
       }`}
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
@@ -124,7 +124,7 @@ const Header = () => {
           <button
             type="button"
             onClick={openQuote}
-            className={`${pricingPlans || designer ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
+            className={`${pricingPlans || designer ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} ${designer ? "book:!hidden" : ""} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
           >
             <span className="sm:hidden">Quote</span>
             <span className="hidden sm:inline">Request a quote</span>

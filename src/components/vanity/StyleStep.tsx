@@ -100,7 +100,6 @@ export function StyleStep() {
                 <button
                   key={s.id}
                   type="button"
-                  aria-label={`${s.name}. ${s.hint}. ${why}. Make it ${near(s)} in.`}
                   onClick={() => {
                     replace(d);
                     note(`Now ${inches(d.width)} in wide, so ${s.name.toLowerCase()} fit${s.name.endsWith("s") ? "" : "s"}.`, design);

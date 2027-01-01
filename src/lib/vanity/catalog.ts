@@ -37,7 +37,10 @@ export interface Stone {
 }
 
 // Only colors whose photo or color card was checked against the maker (January 2027).
-export const FINISHES = data.finishes as Finish[];
+const ORDER: ColorGroup[] = ["light", "medium", "dark", "white", "color", "stone"];
+const bright = (hex: string) => [1, 3, 5].reduce((s, i, k) => s + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0);
+/** Light woods to dark woods, then white, colors and stone looks. */
+export const FINISHES = (data.finishes as Finish[]).slice().sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || bright(b.hex) - bright(a.hex));
 export const STONES = data.stones as Stone[];
 const byId = new Map(FINISHES.map((f) => [f.id, f]));
 export const finishOf = (id: string): Finish | undefined => byId.get(id);

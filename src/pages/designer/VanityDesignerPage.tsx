@@ -49,7 +49,8 @@ export default function VanityDesignerPage() {
         <meta property="og:url" content="https://greencabinetsny.com/designer" />
         <meta property="og:type" content="website" />
         <meta name="robots" content="index,follow" />
-        <link rel="preload" as="image" href="/finishes/vanity/first-phone.webp" media="(max-width: 1023px)" />
+        <link rel="preload" as="image" href="/finishes/vanity/first-phone.webp" media="(max-width: 559.98px), (max-width: 1023.98px) and (orientation: portrait), (max-width: 1023.98px) and (max-height: 480.98px)" />
+        <link rel="preload" as="image" href="/finishes/vanity/first-book.webp" media="(min-width: 560px) and (max-width: 1023.98px) and (min-height: 481px) and (orientation: landscape)" />
         <link rel="preload" as="image" href="/finishes/vanity/first-wide.webp" media="(min-width: 1024px)" />
         <script type="application/ld+json">
           {JSON.stringify({
@@ -62,7 +63,7 @@ export default function VanityDesignerPage() {
 
       <div className="min-h-screen bg-ink">
         <Header />
-        <main id="main" tabIndex={-1} className="pt-16 outline-none md:pt-20">
+        <main id="main" tabIndex={-1} className="pt-16 outline-none md:pt-20 book:!pt-0">
           <VanityDesigner />
 
           <section className="border-t border-white/10 bg-ink-2 px-4 py-16 md:px-6 md:py-24">
