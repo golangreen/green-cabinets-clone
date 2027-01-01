@@ -35,7 +35,7 @@ export interface ReadingState {
   readerKnown: boolean;
   /**
    * The reader runs on Google's free plan: Google may keep the plans and people there may see them.
-   * True unless the reader itself says it is not (never promise privacy we are not sure of).
+   * The reader says so itself; no clear answer counts as free (never promise privacy we are not sure of).
    */
   free: boolean;
 }
@@ -85,7 +85,7 @@ export function checkReader(fetchImpl?: typeof fetch): Promise<boolean> {
       const res = await (fetchImpl || fetch)(url, { method: "POST", headers, body: JSON.stringify({ action: "status" }), signal: ctrl?.signal });
       const data = (await res.json().catch(() => null)) as { reading?: unknown; free?: unknown } | null;
       const on = !(data && data.reading === false);
-      useReading.setState({ readerOn: on, readerKnown: true, free: data?.free !== false });
+      useReading.setState({ readerOn: on, readerKnown: true, free: data?.reading !== true || data.free === true });
       return on;
     } catch {
       useReading.setState({ readerOn: true, readerKnown: true, free: true });

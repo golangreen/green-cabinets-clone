@@ -90,7 +90,7 @@ describe("the words by the button", () => {
   });
 
   it("paid: the plans are private", async () => {
-    serve({ reading: true, free: false });
+    serve({ reading: true });
     const { container } = flow();
     await settle();
     await addFile(container);
@@ -108,12 +108,12 @@ describe("the words by the button", () => {
     expect(container.textContent).not.toMatch(/Google/);
   });
 
-  it("no answer, or an answer that does not say which plan: never promises privacy", async () => {
+  it("no answer, or one we do not understand: never promises privacy", async () => {
     serve(null);
     await checkReader();
     expect(useReading.getState()).toMatchObject({ readerOn: true, free: true });
     forgetReaderCheck();
-    serve({ reading: true });
+    serve({ error: "unknown action" });
     await checkReader();
     expect(useReading.getState().free).toBe(true);
   });
