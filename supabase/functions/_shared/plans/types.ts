@@ -75,6 +75,19 @@ export interface KitchenSpec {
     fridgeWidth?: number;
     hood: boolean;
   };
+  /**
+   * A window above the counter: no wall cabinets there, and the sink centers on it when it can.
+   * wall is the index in `walls`. Missing means we never asked or there is none.
+   */
+  window?: { wall: number; width: number };
+  /**
+   * The room depth the customer measured, wall to wall, straight across from the main cabinet wall.
+   * Galley: between the two cabinet walls. Island: from the cabinet wall to the wall across.
+   * Missing means we never asked, so we make no claim about walkways.
+   */
+  across?: number;
+  /** Does a wall stop the cabinets at that end? Missing means we never asked. */
+  stops?: { left: boolean; right: boolean };
   /** Explicit cabinet list read from a plan with cabinet codes. When present, pricing uses it instead of the auto layout's lengths. */
   cabinets?: CabinetCode[];
 }
