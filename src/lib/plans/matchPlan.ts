@@ -2,7 +2,7 @@
 // (KitchenSpec.drawn, see _shared/plans/drawn.ts). Every change keeps each wall full: the plain
 // cabinets beside it grow or shrink, so nobody has to add up inches. Pure, no screens in here.
 import type { DrawnFloor, DrawnFloorKind, DrawnKitchen, KitchenSpec } from "@plans/types.ts";
-import { DRAWN_FLOOR, DRAWN_ISLAND, DRAWN_PENINSULA, withDrawn } from "@plans/drawn.ts";
+import { DRAWN_FLOOR, DRAWN_ISLAND, DRAWN_PENINSULA, joints, withDrawn } from "@plans/drawn.ts";
 
 /** Index in KitchenSpec.walls, DRAWN_ISLAND or DRAWN_PENINSULA. */
 export type Place = number;
@@ -185,6 +185,46 @@ export function moveTo(k: KitchenSpec, from: Spot, to: Place): Change {
   list.splice(g, 0, now);
   const out = fill(list, room, now, g + 1);
   return { kitchen: withLists(gone, [[to, out]]), spot: { at: to, i: out.indexOf(now) } };
+}
+
+/** What stands in a corner: shelves that turn, a deep cabinet on this wall or on the other one, or nothing under the counter. */
+export type Corner = "turn" | "deep" | "other" | "empty";
+/** Inches of this wall and of the other wall. */
+const CORNERS: Record<Corner, [number, number]> = { turn: [36, 36], deep: [42, 24], other: [24, 42], empty: [24, 24] };
+
+/** The corner piece of the other wall, when two walls meet here. */
+function across(k: KitchenSpec, { at, i }: Spot): Spot | undefined {
+  if (at < 0) return undefined;
+  const last = listOf(k.drawn!, at).length - 1;
+  for (const [a, b] of joints(k)) {
+    if (a === at && i === last) return { at: b, i: 0 };
+    if (b === at && i === 0) return { at: a, i: listOf(k.drawn!, a).length - 1 };
+  }
+  return undefined;
+}
+
+/** What is in the corner this piece fills, or undefined when it is not a corner of two walls. */
+export function cornerAt(k: KitchenSpec, spot: Spot): Corner | undefined {
+  const here = listOf(k.drawn!, spot.at)[spot.i];
+  const there = across(k, spot);
+  const other = there && listOf(k.drawn!, there.at)[there.i];
+  if (here?.kind !== "corner" || other?.kind !== "corner") return undefined;
+  const [a, b] = [here.width > 27, other.width > 27];
+  return a && b ? "turn" : a ? "deep" : b ? "other" : "empty";
+}
+
+/** Another cabinet in the corner. Both walls stay full. */
+export function setCorner(k: KitchenSpec, spot: Spot, to: Corner): Change {
+  const there = across(k, spot);
+  if (!there || cornerAt(k, spot) === undefined) return { kitchen: k, spot };
+  const put = ({ at, i }: Spot, width: number): [Place, DrawnFloor[], DrawnFloor] => {
+    const now: DrawnFloor = { kind: "corner", width };
+    const list = listOf(k.drawn!, at).map((p, j) => (j === i ? now : p));
+    return [at, fill(list, lengthAt(k, at), now, i === 0 ? 1 : i), now];
+  };
+  const here = put(spot, CORNERS[to][0]);
+  const other = put(there, CORNERS[to][1]);
+  return { kitchen: withLists(k, [[here[0], here[1]], [other[0], other[1]]]), spot: { at: spot.at, i: here[1].indexOf(here[2]) } };
 }
 
 /** Wall cabinets above this wall: on (they follow the base cabinets) or none. */

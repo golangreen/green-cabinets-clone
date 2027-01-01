@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DrawnFloor, DrawnFloorKind, KitchenSpec } from "@plans/types.ts";
 import { DRAWN_ISLAND } from "@plans/drawn.ts";
-import { add, canMove, change, fill, hasUppers, listOf, move, moveTo, places, setUppers, takeOut } from "../matchPlan";
+import { add, canMove, change, cornerAt, fill, hasUppers, listOf, move, moveTo, places, setCorner, setUppers, takeOut } from "../matchPlan";
 
 const list = (s: string): DrawnFloor[] => s.split(" ").map((w) => { const [kind, width] = w.split(":"); return { kind: kind as DrawnFloorKind, width: Number(width) }; });
 const say = (l: DrawnFloor[]) => l.map((p) => `${p.kind}:${p.width}`).join(" ");
@@ -57,6 +57,17 @@ describe("match my plan", () => {
     const fridge = moveTo(L, { at: 1, i: 0 }, 0);
     expect(listOf(fridge.kitchen.drawn!, 0).map((p) => p.kind).at(-1)).toBe("fridge");
     expect(listOf(fridge.kitchen.drawn!, 1).at(-1)!.kind).toBe("corner");
+  });
+  it("puts another cabinet in the corner, on both walls at once", () => {
+    const here = { at: 0, i: 0 };
+    expect(cornerAt(L, here)).toBe("turn");
+    expect(cornerAt(L, { at: 0, i: 1 })).toBeUndefined();
+    const deep = setCorner(L, here, "deep");
+    expect([at(deep.kitchen, 0), at(deep.kitchen, 1)]).toEqual(["corner:42 dishwasher:24 sink:36 drawers:12 range:30", "fridge:36 base:36 base:12 corner:24"]);
+    expect([cornerAt(deep.kitchen, deep.spot), cornerAt(deep.kitchen, { at: 1, i: 3 })]).toEqual(["deep", "other"]);
+    const none = setCorner(deep.kitchen, { at: 1, i: 3 }, "empty");
+    expect([0, 1].map((w) => total(listOf(none.kitchen.drawn!, w)))).toEqual([144, 108]);
+    expect(cornerAt(none.kitchen, { at: 0, i: 0 })).toBe("empty");
   });
   it("forgets the old cabinet codes, and lets listed wall cabinets follow after a move", () => {
     const r = move(L, { at: 1, i: 0 }, 1).kitchen;

@@ -6,13 +6,21 @@ import { ArrowLeft, ArrowRight, CookingPot, Droplet, Minus, Plus, Refrigerator, 
 import type { Area, AreaLayout, DrawnFloor, DrawnFloorKind, KitchenSpec } from "@plans/types.ts";
 import { DRAWN_FLOOR, DRAWN_ISLAND, DRAWN_PENINSULA, drawnCheck, drawnFromLayout } from "@plans/drawn.ts";
 import { layoutArea } from "@plans/layout.ts";
-import { add, canMove, change, hasUppers, isSmall, listOf, move, moveTo, places, setUppers, takeOut, type Change, type Place, type Spot } from "@/lib/plans/matchPlan";
+import { add, canMove, change, cornerAt, hasUppers, isSmall, listOf, move, moveTo, places, setCorner, setUppers, takeOut, type Change, type Corner, type Place, type Spot } from "@/lib/plans/matchPlan";
 import { cn } from "@/lib/utils";
 import { ChoiceGroup, Note, RoundButton, YesNo } from "./ui";
 
 /** What a person can put on a wall. Corner cabinets and fillers come by themselves. */
 const KINDS: DrawnFloorKind[] = ["sink", "range", "fridge", "dishwasher", "drawers", "base", "tall", "oven", "open"];
 const SHORT: Record<DrawnFloorKind, string> = { base: "Doors", drawers: "Drawers", sink: "Sink", corner: "Corner", dishwasher: "Dishwasher", range: "Stove", fridge: "Fridge", tall: "Tall pantry", oven: "Wall oven", open: "Open space", filler: "Filler" };
+
+/** What can stand in a corner. */
+const CORNER_WORDS: Record<Corner, [title: string, hint: string]> = {
+  turn: ["Shelves that turn", "36 in on both walls"],
+  deep: ["Deep cabinet on this wall", "42 in here, 24 in on the other wall"],
+  other: ["Deep cabinet on the other wall", "24 in here, 42 in on the other wall"],
+  empty: ["No cabinet, just the counter", "24 in on both walls"],
+};
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** 27.5 -> "27 1/2" */
@@ -81,6 +89,7 @@ function Pieces({ titleId, area, k, set, names, onReset }: { titleId: string; ar
   const thinner = piece && [...info!.widths].reverse().find((w) => w < piece.width - 0.01);
   const fixed = piece?.kind === "corner";
   const others = piece && !fixed ? all.filter((p) => p !== at) : [];
+  const corner = fixed ? cornerAt(k, here) : undefined;
   const kinds = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (picking) kinds.current?.scrollIntoView?.({ block: "nearest" });
@@ -135,7 +144,6 @@ function Pieces({ titleId, area, k, set, names, onReset }: { titleId: string; ar
             {piece ? (
               <>
                 <span className="font-medium">{info!.name}</span> <span className="plan-figures whitespace-nowrap text-ivory/75">{num(piece.width)} in</span>
-                {fixed && <span className="mt-0.5 block text-[0.9rem] text-ivory/75">It fills the corner, so it stays there.</span>}
               </>
             ) : (
               "Tap a piece to move it or change it."
@@ -168,6 +176,15 @@ function Pieces({ titleId, area, k, set, names, onReset }: { titleId: string; ar
             </RoundButton>
           </span>
         </div>
+      )}
+      {corner && (
+        <ChoiceGroup
+          label="What is in the corner?"
+          value={corner}
+          onChange={(v) => apply(setCorner(k, here, v))}
+          className="mb-3 !gap-2"
+          options={(Object.keys(CORNER_WORDS) as Corner[]).map((v) => ({ value: v, title: CORNER_WORDS[v][0], hint: CORNER_WORDS[v][1] }))}
+        />
       )}
       <div className="grid grid-cols-2 gap-2">
         {piece && !fixed && (

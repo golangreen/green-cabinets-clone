@@ -253,7 +253,7 @@ function squareCorners(walls: DrawnWall[], k: KitchenSpec) {
 }
 
 /** Wall pairs that meet: the right end of the first is the left end of the second. */
-function joints(k: KitchenSpec): Array<[number, number]> {
+export function joints(k: KitchenSpec): Array<[number, number]> {
   if (k.shape === "L") return leftPeninsula(k) ? [[0, 1]] : [[1, 0]];
   if (k.shape === "U") return [[0, 1], [1, 2]];
   return [];
