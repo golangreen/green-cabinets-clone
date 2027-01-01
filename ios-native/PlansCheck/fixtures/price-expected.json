@@ -5,23 +5,45 @@
       "name": "Kitchen",
       "low": 11250,
       "high": 13500,
-      "mid": 12074
+      "mid": 12011
     },
     {
       "areaId": "v1",
       "name": "Bathroom vanity",
       "low": 1200,
       "high": 1500,
-      "mid": 1301
+      "mid": 1302
     }
   ],
   "total": {
     "low": 12500,
     "high": 15000,
-    "mid": 13375
+    "mid": 13313
   },
+  "groups": [
+    {
+      "id": "cabinets",
+      "low": 9500,
+      "high": 11400
+    },
+    {
+      "id": "handles",
+      "low": 1000,
+      "high": 1200
+    },
+    {
+      "id": "install",
+      "low": 800,
+      "high": 1000
+    },
+    {
+      "id": "delivery",
+      "low": 1200,
+      "high": 1400
+    }
+  ],
   "install": {
     "included": true,
-    "amount": 879
+    "amount": 878
   }
 }

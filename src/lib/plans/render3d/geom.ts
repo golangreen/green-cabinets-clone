@@ -73,6 +73,28 @@ export function projectUVs(geo: THREE.BufferGeometry, opts: UVOpts = {}, origin:
   return geo;
 }
 
+let corner: { side: Float32Array; normal: Float32Array } | null = null;
+/**
+ * three's RoundedBoxGeometry with one segment, without its UVs (ours replace them). A kitchen has
+ * hundreds of these: the shape is worked out once and only stretched, which is many times faster.
+ */
+export function roundedBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  if (!corner) {
+    const g = new RoundedBoxGeometry(2, 2, 2, 1, 0.5);
+    const normal = g.getAttribute("normal").array as Float32Array;
+    // position = side x (half size - r) + normal x r
+    corner = { normal, side: (g.getAttribute("position").array as Float32Array).map((p, i) => Math.sign(p - normal[i] * 0.5)) };
+  }
+  const { side, normal } = corner;
+  const half = [w / 2 - r, h / 2 - r, d / 2 - r];
+  const pos = new Float32Array(side.length);
+  for (let i = 0; i < pos.length; i++) pos[i] = side[i] * half[i % 3] + normal[i] * r;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(normal.slice(), 3));
+  return g;
+}
+
 export interface BoxOpts extends UVOpts {
   /** Edge radius in inches (eased edges catch the light). 0 = sharp box. */
   r?: number;
@@ -86,7 +108,7 @@ export function boxMesh(mat: THREE.Material, x0: number, y0: number, z0: number,
   const h = Math.max(0.01, Math.abs(y1 - y0));
   const d = Math.max(0.01, Math.abs(z1 - z0));
   const r = Math.min(opts.r ?? 0, w / 2.2, h / 2.2, d / 2.2);
-  const geo = r > 0.005 ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d);
+  const geo = r > 0.005 ? roundedBox(w, h, d, r) : new THREE.BoxGeometry(w, h, d);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const cz = (z0 + z1) / 2;
@@ -183,7 +205,7 @@ export function mergeByMaterial(group: THREE.Object3D): THREE.Group {
       return;
     }
     const mat = mesh.material as THREE.Material;
-    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : new THREE.BufferGeometry().copy(mesh.geometry);
     // vertex colors only where the material reads them (every merged piece then needs them)
     const colors = !!(mat as THREE.MeshStandardMaterial).vertexColors;
     for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal" && name !== "uv" && !(colors && name === "color")) g.deleteAttribute(name);

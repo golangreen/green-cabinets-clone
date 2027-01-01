@@ -11,7 +11,7 @@ import { PriceLine, HAND_PRICED_TITLE, HAND_ONLY_TITLE } from "../PriceLine";
 import { customerChecks, stoneWords } from "../describe";
 import { resetFlowHistory, useFlowHistory } from "../flowHistory";
 import { checkReader, forgetReaderCheck, isBusyError, isReaderOff, readErrorWords, useReading } from "../reading";
-import { READER_OFF_WORDS } from "../describe";
+import { PLANS_CARD_WORDS, PLANS_CARD_WORDS_AI } from "../describe";
 import { sendErrorWords } from "../SendStep";
 
 const S = () => usePlanFlow.getState();
@@ -255,8 +255,8 @@ describe("AI reading switched off", () => {
   it("off: add plans, then rooms; no reading screen and no promise of reading", async () => {
     vi.stubGlobal("fetch", statusFetch(false));
     const { container } = render(page());
-    expect(await screen.findByText(READER_OFF_WORDS)).toBeInTheDocument();
-    expect(container.querySelector("header p.lux-body")?.textContent).not.toMatch(/we find every cabinet/i);
+    expect(await screen.findByText(PLANS_CARD_WORDS)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/we find every cabinet/i);
     const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -265,9 +265,9 @@ describe("AI reading switched off", () => {
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(await screen.findByRole("button", { name: "Next: add your rooms" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Get an instant range" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Read my plans" })).not.toBeInTheDocument();
-    act(() => screen.getByRole("button", { name: "Next: add your rooms" }).click());
+    act(() => screen.getByRole("button", { name: "Get an instant range" }).click());
     act(() => screen.getByRole("button", { name: /^Kitchen/ }).click());
     expect(S().step).toBe("check");
     expect(S().spec.source).toMatchObject({ read: "typed", pages: 1, files: 1 });
@@ -279,8 +279,8 @@ describe("AI reading switched off", () => {
     await act(async () => {
       await checkReader();
     });
-    expect(container.querySelector("header p.lux-body")?.textContent).toMatch(/we find every cabinet/i);
-    expect(screen.queryByText(READER_OFF_WORDS)).not.toBeInTheDocument();
+    expect(screen.getByText(PLANS_CARD_WORDS_AI)).toBeInTheDocument();
+    expect(screen.queryByText(PLANS_CARD_WORDS)).not.toBeInTheDocument();
     const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
     Object.defineProperty(input, "files", { value: [new File(["x"], "plan.png", { type: "image/png" })], configurable: true });
     await act(async () => {
@@ -301,6 +301,9 @@ describe("installation choice", () => {
     expect(yes).toHaveTextContent("Adds about $1,200");
     fireEvent.click(screen.getByRole("radio", { name: /Delivery only/ }));
     expect(changes).toEqual([false]);
+    // A small job at the smallest price: installing changes nothing, so no "$0".
+    render(<InstallPicker value={true} onChange={() => {}} adds={12} />);
+    expect(document.body).not.toHaveTextContent("$0");
 
     expect(S().spec.install).toBeUndefined();
     act(() => S().setInstall(false));

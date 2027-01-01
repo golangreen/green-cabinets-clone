@@ -1,12 +1,14 @@
 // One room on the Check step: where we found it on the plan (highlighted),
 // what is in it in plain words, and Edit sizes / Remove.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Maximize2, Pencil, Trash2 } from "lucide-react";
 import type { Area } from "@plans/types.ts";
+import { layoutArea } from "@plans/layout.ts";
 import { cn } from "@/lib/utils";
+import { isSampleArea } from "@/lib/plans/areas";
 import { cropArea, markPage } from "@/lib/plans/drawings";
 import { AreaDrawing } from "./AreaDrawing";
-import { areaSummary, checkWords } from "./describe";
+import { areaSummary, checkWords, roomNotes } from "./describe";
 import { canvasToUrl, pageBitmap } from "./reading";
 import { KIND_ICONS } from "./AddRoomSheet";
 
@@ -69,13 +71,21 @@ export function AreaCard({
   const crop = useAreaCrop(area, tag, pagesReady);
   const flag = needsCheck(area);
   const note = flag ? checkWords(area) || { lead: "Please check this size.", rest: "" } : null;
+  const notes = useMemo(() => {
+    const ours = isSampleArea(area) ? ["These are still our sample sizes. Change them to yours."] : [];
+    try {
+      return [...ours, ...roomNotes(area, layoutArea(area))];
+    } catch {
+      return ours;
+    }
+  }, [area]);
   const Icon = KIND_ICONS[area.kind];
   const page = area.sources?.[0]?.page;
   const titleId = `area-${area.id}`;
 
   return (
     <article aria-labelledby={titleId} className={cn("overflow-hidden rounded-3xl border bg-ink", flag ? "border-brass/50" : "border-white/10")}>
-      <div className="grid sm:grid-cols-[minmax(0,18rem)_1fr]">
+      <div className="plan-split plan-card-split grid sm:grid-cols-[minmax(0,18rem)_1fr]">
         {crop ? (
           <button
             type="button"
@@ -124,6 +134,13 @@ export function AreaCard({
               </span>
             </p>
           )}
+
+          {notes.map((t) => (
+            <p key={t} className="mt-3 flex items-start gap-2 rounded-xl bg-brass/[0.08] px-3 py-2.5 font-display text-[0.92rem] text-ivory">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brass" aria-hidden="true" />
+              {t}
+            </p>
+          ))}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <button type="button" data-area-edit={area.id} onClick={onEdit} className={cn("lux-btn-ghost !min-h-[48px] !px-5", flag && "!border-brass/80")}>

@@ -174,6 +174,7 @@ function publicPrice(cp: CustomerPrice | Record<string, unknown> | null | undefi
     total: priceRange(c.total),
   };
   if (c.handPriced) out.handPriced = { reason: String(c.handPriced.reason || "").slice(0, 300) };
+  if (Array.isArray(c.groups)) out.groups = c.groups.map((g) => ({ id: g.id, low: Number(g.low) || 0, high: Number(g.high) || 0 }));
   if (c.install) out.install = { included: c.install.included !== false, amount: hundred(c.install.amount) };
   return out;
 }

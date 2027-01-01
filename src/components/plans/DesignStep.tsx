@@ -1,8 +1,8 @@
 // Step 4: your design. Every room in 3D, its drawings, its materials and
 // price; the total, what is included, how payment works.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowLeft, Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
-import type { Area, AreaLayout, CustomerPrice, Materials } from "@plans/types.ts";
+import { Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
+import type { Area, AreaLayout, CustomerPrice, LeftOut, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
@@ -12,14 +12,29 @@ import { paymentSchedule } from "@plans/sell.ts";
 import { elevationSvg, planSvg, runTitle, type ElevationOptions, type PlanOptions } from "@/lib/plans/drawings";
 import { CUSTOMER_LABELS } from "./AreaDrawing";
 import { useRoomShots } from "./captures";
-import { DOOR_WORDS, HARDWARE_WORDS, INCLUDED, NOT_INCLUDED, customerChecks, formatMoney, formatRange, includedFor } from "./describe";
+import {
+  CABINETS_ONLY_WORDS,
+  CLOSE_WORDS,
+  DOOR_WORDS,
+  EXACT_WORDS,
+  GROUP_WORDS,
+  HARDWARE_WORDS,
+  INCLUDED,
+  NOT_INCLUDED,
+  customerChecks,
+  exactColors,
+  formatMoney,
+  formatRange,
+  includedFor,
+  leftOutOf,
+} from "./describe";
 import { DrawingViewer } from "./DrawingViewer";
 import { DoorDrawing, HandleDrawing, SwatchImage } from "./MaterialPickers";
 import { HARDWARE_STYLES } from "@plans/catalog.ts";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
 import { usePrice } from "./price";
-import { ActionBar, ResponsiveSheet, StepHeading } from "./ui";
+import { ActionBar, BackButton, ResponsiveSheet, StepHeading } from "./ui";
 
 export { INCLUDED, NOT_INCLUDED };
 
@@ -33,32 +48,34 @@ export function DesignStep({ focus }: { focus: boolean }) {
   const { price, failed, retry } = usePrice(spec);
   const [turn, setTurn] = useState<Area | null>(null);
   const hand = Boolean(price?.handPriced);
+  // Is a countertop part of this job? Rooms that never have one do not count.
+  const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
+  const counter = !counters.length ? undefined : counters.some((c) => c !== "none" && c !== "own") ? "picked" : "none";
 
   return (
-    <div>
+    <div className="plan-pages">
       <StepHeading
         focus={focus}
+        className="plan-left-head plan-head-tight"
         title="Your design"
         lede="Here is everything we will price. Look it over, then send it to us for your final price."
       />
 
-      <div className="space-y-6">
+      <div className="plan-wide space-y-6">
         {spec.areas.map((a) => (
           <RoomSection key={a.id} area={a} materials={resolveMaterials(spec, a)} price={price} hand={hand} onTurn={() => setTurn(a)} />
         ))}
       </div>
 
-      <TotalBlock price={price} failed={failed} retry={retry} role={role} />
+      <div className="plan-wide">
+        <TotalBlock price={price} failed={failed} retry={retry} role={role} counter={counter} />
+      </div>
 
-      <ActionBar wide>
-        <button type="button" onClick={() => goTo("materials")} className="lux-btn-ghost !min-h-[52px] !px-5">
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          Back
-        </button>
-        <PriceLine price={price} failed={failed} retry={retry} className="hidden flex-1 px-1 sm:block" />
-        <span className="flex-1 sm:hidden" />
-        <button type="button" onClick={() => goTo("send")} className="lux-btn !min-h-[52px] !px-5 sm:min-w-[260px]">
-          Send to Green Cabinets
+      <ActionBar wide className="plan-bar-wide" top={<PriceLine price={price} failed={failed} retry={retry} row />}>
+        <BackButton onClick={() => goTo("materials")} to="to materials" />
+        <PriceLine price={price} failed={failed} retry={retry} className="plan-bar-price hidden flex-1 px-1 sm:block" />
+        <button type="button" onClick={() => goTo("send")} className="plan-next lux-btn !min-h-[52px] flex-1 !px-5 sm:flex-none sm:min-w-[260px]">
+          Get my final price
         </button>
       </ActionBar>
 
@@ -86,14 +103,14 @@ function RoomSection({ area, materials, price, hand, onTurn }: { area: Area; mat
         {!hand && <p className="plan-figures font-display text-[0.98rem] text-ivory/85">{range ? formatRange(range) : <span className="text-stone">Pricing</span>}</p>}
       </div>
 
-      <div className="mt-4 grid gap-4 px-5 sm:px-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="plan-split mt-4 grid gap-4 px-5 sm:px-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Shots area={area} materials={materials} onTurn={onTurn} />
         <MaterialList area={area} materials={materials} />
       </div>
 
       <Drawings layout={layout} materials={materials} area={area} />
 
-      {area.kind === "kitchen" && layout.checks.length > 0 && <Guidance checks={layout.checks} />}
+      {area.kind === "kitchen" && layout.checks.length > 0 && <Guidance checks={layout.checks} leftOut={leftOutOf(area, layout)} />}
       <div className="h-5 sm:h-7" />
     </section>
   );
@@ -107,13 +124,21 @@ function Shots({ area, materials, onTurn }: { area: Area; materials: Materials; 
     <div>
       <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-white/10 bg-[#141210]">
         {url ? (
-          <img src={url} alt={`3D view of the ${area.name.toLowerCase()} in the materials you picked, ${view === "angle" ? "from an angle" : "from the front"}`} className="h-full w-full object-cover" />
+          <img
+            src={url}
+            alt={`3D view of the ${area.name.toLowerCase()} in the materials you picked, ${view === "angle" ? "from an angle" : "from the front"}`}
+            className="h-full w-full object-cover"
+          />
         ) : failed ? (
-          <p className="absolute inset-0 flex items-center justify-center p-6 text-center font-display text-sm text-ivory/60">The 3D picture could not be made on this device. We make one for you.</p>
+          <p className="absolute inset-0 flex items-center justify-center p-6 text-center font-display text-sm text-ivory/60">
+            The 3D picture could not be made on this device. We make one for you.
+          </p>
         ) : (
           <div className="plan-shimmer absolute inset-0 !rounded-none" aria-hidden="true" />
         )}
-        <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-3 py-1 font-display text-[0.74rem] text-ivory/85">Exact materials, 3D</span>
+        <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-3 py-1 font-display text-sm text-ivory">
+          {exactColors(materials, area.kind) ? EXACT_WORDS : CLOSE_WORDS}
+        </span>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {(["angle", "front"] as const).map((v) => (
@@ -130,7 +155,11 @@ function Shots({ area, materials, onTurn }: { area: Area; materials: Materials; 
             {v === "angle" ? "Angle" : "Front"}
           </button>
         ))}
-        <button type="button" onClick={onTurn} className="plan-press ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 font-display text-[0.88rem] text-ivory/85 hover:text-ivory">
+        <button
+          type="button"
+          onClick={onTurn}
+          className="plan-press ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 font-display text-[0.88rem] text-ivory/85 hover:text-ivory"
+        >
           <Rotate3d className="h-4 w-4 text-brass" aria-hidden="true" />
           Turn it around
         </button>
@@ -178,14 +207,14 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
   );
 }
 
-/** Width of an element, following resizes (0 before it is laid out). */
-function useWidth<T extends HTMLElement>(): [RefObject<T>, number] {
+/** Width of one column of a grid, following resizes and folds (0 before it is laid out). */
+function useColumnWidth<T extends HTMLElement>(): [RefObject<T>, number] {
   const ref = useRef<T>(null);
   const [w, setW] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setW(Math.round(el.getBoundingClientRect().width));
+    const read = () => setW(Math.round(parseFloat(window.getComputedStyle(el).gridTemplateColumns) || el.getBoundingClientRect().width));
     read();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(read);
@@ -198,19 +227,22 @@ function useWidth<T extends HTMLElement>(): [RefObject<T>, number] {
 type DrawingItem = { key: string; label: string; make: (width: number) => string };
 
 function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: Materials; area: Area }) {
-  const [listRef, listW] = useWidth<HTMLUListElement>();
+  const [listRef, listW] = useColumnWidth<HTMLUListElement>();
   const [big, setBig] = useState<{ label: string; svg: string } | null>(null);
   const items = useMemo(() => {
     const out: DrawingItem[] = [{ key: "plan", label: "From above", make: (width) => planSvg(layout, { theme: "dark", width, area, title: false, ...PLAIN } as PlanOptions) }];
     layout.runs.forEach((r, i) =>
-      out.push({ key: r.id, label: runTitle(layout, i), make: (width) => elevationSvg(layout, i, { theme: "dark", materials, width, area, title: false, ...PLAIN } as ElevationOptions) }),
+      out.push({
+        key: r.id,
+        label: runTitle(layout, i),
+        make: (width) => elevationSvg(layout, i, { theme: "dark", materials, width, area, title: false, ...PLAIN } as ElevationOptions),
+      }),
     );
     return out;
   }, [layout, materials, area]);
 
   // Drawn at the size they are shown, so their words keep a readable size: full width on phones.
-  const cols = listW >= 900 ? 3 : listW >= 560 ? 2 : 1;
-  const itemW = listW ? Math.max(260, Math.round(((listW - (cols - 1) * 12) / cols - 24) / 10) * 10) : 0;
+  const itemW = listW ? Math.max(260, Math.round((listW - 24) / 10) * 10) : 0;
   const svgs = useMemo(() => {
     if (!itemW) return [];
     return items
@@ -232,7 +264,11 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
         {/* a drawing that shortens "Dishwasher" to "DW" carries its own key */}
         Tap a drawing to see it bigger.
       </p>
-      <ul ref={listRef} className="mt-3 grid grid-cols-1 items-start gap-3 px-5 sm:grid-cols-2 sm:px-7 lg:grid-cols-3" aria-label={`Drawings of the ${name.toLowerCase()}`}>
+      <ul
+        ref={listRef}
+        className="plan-halves mt-3 grid grid-cols-1 items-start gap-3 px-5 sm:grid-cols-2 sm:px-7 lg:grid-cols-3"
+        aria-label={`Drawings of the ${name.toLowerCase()}`}
+      >
         {svgs.map((d) => (
           <li key={d.key}>
             <button
@@ -267,8 +303,8 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
 }
 
 /** Kitchen planning in plain words: what works, and what we will suggest. */
-function Guidance({ checks }: { checks: Array<{ id: string; ok: boolean; text: string; why?: string }> }) {
-  const { good, fixes } = customerChecks(checks);
+function Guidance({ checks, leftOut }: { checks: AreaLayout["checks"]; leftOut: LeftOut[] }) {
+  const { good, fixes } = customerChecks(checks, leftOut);
   const id = useId();
   return (
     <section aria-labelledby={id} className="mx-5 mt-5 rounded-2xl border border-white/10 px-4 py-4 sm:mx-7 sm:px-5">
@@ -301,74 +337,108 @@ function Guidance({ checks }: { checks: Array<{ id: string; ok: boolean; text: s
 
 // ------------------------------------------------------------ total
 
-function TotalBlock({ price, failed, retry, role }: { price: CustomerPrice | null; failed: boolean; retry: () => void; role: "homeowner" | "designer" | "contractor" }) {
+function TotalBlock({
+  price,
+  failed,
+  retry,
+  role,
+  counter,
+}: {
+  price: CustomerPrice | null;
+  failed: boolean;
+  retry: () => void;
+  role: "homeowner" | "designer" | "contractor";
+  counter?: "picked" | "none";
+}) {
   const hand = price?.handPriced;
   const install = price?.install?.included !== false;
   const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, install) : []), [price, role, install]);
-  const lists = includedFor(install);
+  const lists = includedFor(install, counter);
+  const groups = price?.groups || [];
   return (
-    <section aria-labelledby="design-total" className="mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
-      <h3 id="design-total" className="lux-eyebrow">
-        {hand ? "Your price" : "Your estimate"}
-      </h3>
-      {hand ? (
-        <>
-          <p className="mt-3 font-lux text-[1.9rem] leading-tight text-ivory sm:text-[2.4rem]">{HAND_PRICED_TITLE}</p>
-          <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">
-            {hand.reason} We check every size by hand and send your price within 1 business day.
-          </p>
-        </>
-      ) : (
-        <>
-          <div className="mt-3">
-            <PriceLine price={price} failed={failed} retry={retry} label="All rooms" className="[&>p:last-child]:text-[2.2rem] sm:[&>p:last-child]:text-[2.8rem]" />
-          </div>
-          <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">
-            This is a range from our real prices. We check every size by hand and send your final price within 1 business day.
-          </p>
-        </>
-      )}
-
-      <div className="mt-7 grid gap-6 sm:grid-cols-2">
-        <div>
-          <h4 className="font-display text-[0.95rem] font-medium text-ivory">Included</h4>
-          <ul className="mt-3 space-y-2">
-            {lists.included.map((t) => (
-              <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/85">
-                <Check className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h4 className="font-display text-[0.95rem] font-medium text-ivory">Not included</h4>
-          <ul className="mt-3 space-y-2">
-            {lists.notIncluded.map((t) => (
-              <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/70">
-                <Minus className="h-4 w-4 shrink-0 text-stone" aria-hidden="true" /> {t}
-              </li>
-            ))}
-          </ul>
-        </div>
+    <section aria-labelledby="design-total" className="plan-halves-in mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
+      <div>
+        <h3 id="design-total" className="lux-eyebrow">
+          {hand ? "Your price" : "Your estimate"}
+        </h3>
+        {hand ? (
+          <>
+            <p className="mt-3 font-lux text-[1.9rem] leading-tight text-ivory sm:text-[2.4rem]">{HAND_PRICED_TITLE}</p>
+            <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">{hand.reason} We check every size by hand and send your price within 1 business day.</p>
+          </>
+        ) : (
+          <>
+            <div className="mt-3">
+              <PriceLine
+                price={price}
+                failed={failed}
+                retry={retry}
+                label={(price?.areas.length ?? 0) > 1 ? "All rooms" : ""}
+                className="[&>p:last-child]:text-[2.2rem] sm:[&>p:last-child]:text-[2.8rem]"
+              />
+            </div>
+            <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">
+              This is a range from our real prices. We check every size by hand and send your final price within 1 business day.
+            </p>
+            {groups.length > 1 && (
+              <dl className="mt-5 divide-y divide-white/10 rounded-2xl border border-white/10">
+                {groups.map((g) => (
+                  <div key={g.id} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3 font-display text-[0.95rem]">
+                    <dt className="text-ivory/85">{GROUP_WORDS[g.id]}</dt>
+                    <dd className="plan-figures text-ivory">{formatRange(g)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="mt-3 font-display text-sm text-stone">{CABINETS_ONLY_WORDS}</p>
+          </>
+        )}
       </div>
 
-      {schedule.length > 0 && (
-        <div className="mt-8">
-          <h4 className="font-display text-[0.95rem] font-medium text-ivory">How you pay</h4>
-          <ol className="mt-3 divide-y divide-white/10 rounded-2xl border border-white/10">
-            {schedule.map((p) => (
-              <li key={p.label} className="flex items-center gap-4 px-4 py-3">
-                <span className="plan-figures w-12 shrink-0 font-lux text-[1.4rem] text-brass">{p.pct}%</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-display text-[0.95rem] text-ivory">{p.label}</span>
-                  {p.when && <span className="block font-display text-[0.82rem] text-stone">{p.when}</span>}
-                </span>
-                {!hand && <span className="plan-figures shrink-0 font-display text-[0.92rem] text-ivory/80">about {formatMoney(Math.round(p.amount / 100) * 100)}</span>}
-              </li>
-            ))}
-          </ol>
+      <div className="plan-half mt-7">
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <h4 className="font-display text-[0.95rem] font-medium text-ivory">Included</h4>
+            <ul className="mt-3 space-y-2">
+              {lists.included.map((t) => (
+                <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/85">
+                  <Check className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" /> {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4 className="font-display text-[0.95rem] font-medium text-ivory">Not included</h4>
+            <ul className="mt-3 space-y-2">
+              {lists.notIncluded.map((t) => (
+                <li key={t} className="flex items-center gap-3 font-display text-[0.95rem] text-ivory/70">
+                  <Minus className="h-4 w-4 shrink-0 text-stone" aria-hidden="true" /> {t}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      )}
+
+        {schedule.length > 0 && (
+          <div className="mt-8">
+            <h4 className="font-display text-[0.95rem] font-medium text-ivory">How you pay</h4>
+            <ol className="mt-3 divide-y divide-white/10 rounded-2xl border border-white/10">
+              {schedule.map((p) => (
+                <li key={p.label} className="flex items-center gap-x-4 px-4 py-3 max-[359px]:flex-wrap">
+                  <span className="plan-figures w-12 shrink-0 font-lux text-[1.4rem] text-brass">{p.pct}%</span>
+                  <span className="min-w-0 flex-1 max-[359px]:basis-[60%]">
+                    <span className="block font-display text-[0.95rem] text-ivory">{p.label}</span>
+                    {p.when && <span className="block font-display text-[0.82rem] text-stone">{p.when}</span>}
+                  </span>
+                  {!hand && (
+                    <span className="plan-figures shrink-0 font-display text-[0.92rem] text-ivory/80 max-[359px]:ml-16">about {formatMoney(Math.round(p.amount / 100) * 100)}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

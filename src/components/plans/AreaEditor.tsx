@@ -4,16 +4,19 @@
 //   <AreaEditor area={area} onChange={setArea} />
 //
 // Every change calls onChange with the whole updated Area. Lengths are typed
-// the way people say them (see LengthField). A small live drawing on top shows
+// the way people say them (see LengthField). A small live outline on top shows
 // the shape change as you type (turn it off with drawing={false}).
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import type { Area, AreaKind, BarSpec, BuiltinSpec, ClosetSpec, KitchenShape, KitchenSpec, PanelingSpec, VanitySpec } from "@plans/types.ts";
+import type { Area, AreaKind, AreaLayout, BarSpec, BuiltinSpec, ClosetSpec, KitchenShape, KitchenSpec, PanelingSpec, VanitySpec } from "@plans/types.ts";
+import { islandAdvice, layoutArea } from "@plans/layout.ts";
+import { withBuiltinType } from "@/lib/plans/areas";
 import { completeArea, type CountedArea } from "@/lib/plans/store";
+import { formatLength } from "@/lib/plans/units";
 import { cn } from "@/lib/utils";
-import { AreaDrawing } from "./AreaDrawing";
-import { BUILTIN_WORDS, checkWords } from "./describe";
-import { ChoiceGroup, LengthField, Stepper, YesNo } from "./ui";
+import { BUILTIN_WORDS, DEPTH_WORDS, HEIGHT_CHOICES, PENINSULA_WORDS, checkWords, islandWords, leftOutOf, tightWords } from "./describe";
+import { RoomOutline } from "./RoomOutline";
+import { ChoiceGroup, LengthField, Note, Stepper, YesNo } from "./ui";
 
 export interface AreaEditorProps {
   area: Area;
@@ -22,7 +25,15 @@ export interface AreaEditorProps {
   drawing?: boolean;
   /** Show the room name field (default true). */
   nameField?: boolean;
+  /** The sizes we started the room with: a size that is still ours says "Sample size". */
+  sample?: Area;
   className?: string;
+}
+
+const SAMPLE = "Sample size.";
+/** "Sample size. Measure from the corner." while the size is still the one we filled in. */
+function sizeHint(value: number, ours: number | undefined, hint = ""): string | undefined {
+  return [value === ours ? SAMPLE : "", hint].filter(Boolean).join(" ") || undefined;
 }
 
 /** A field the phone keyboard opens for. */
@@ -32,8 +43,15 @@ function isTyping(el: Element | null): boolean {
   return el instanceof HTMLInputElement && !["button", "checkbox", "radio", "range", "submit"].includes(el.type);
 }
 
-export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, className }: AreaEditorProps) {
-  const area = completeArea(input);
+export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, sample, className }: AreaEditorProps) {
+  const area = useMemo(() => completeArea(input), [input]);
+  const layout = useMemo(() => {
+    try {
+      return layoutArea(area);
+    } catch {
+      return null;
+    }
+  }, [area]);
   const root = useRef<HTMLDivElement>(null);
   // While a size is being typed, the drawing folds away so the field and
   // "We read that as..." stay in view above the keyboard.
@@ -45,21 +63,22 @@ export function AreaEditor({ area: input, onChange, drawing = true, nameField = 
     }, 0);
   };
   return (
-    <div ref={root} className={cn("space-y-7", className)} data-typing={typing || undefined} onFocusCapture={check} onBlurCapture={check}>
+    <div ref={root} className={cn("space-y-6", className)} data-typing={typing || undefined} onFocusCapture={check} onBlurCapture={check}>
       {drawing && (
-        <div className={cn("sticky top-0 z-10 -mx-1 bg-ink-2 px-1 pb-3 pt-1", typing && "hidden")}>
-          <div className="rounded-2xl border border-white/10 bg-[#141311] p-3">
-            <AreaDrawing area={area} className="mx-auto h-[150px] w-full max-w-[420px] sm:h-[190px]" />
+        // Stays in view only where the screen is tall enough to leave room for the questions.
+        <div className={cn("plan-outline z-10 -mx-1 bg-ink-2 px-1 pb-2 pt-1 [@media(min-height:700px)]:sticky [@media(min-height:700px)]:top-0", typing && "hidden")}>
+          <div className="rounded-2xl border border-white/10 bg-[#141311]">
+            <RoomOutline area={area} layout={layout} className="mx-auto h-[132px] max-w-[420px] sm:h-[180px]" />
           </div>
         </div>
       )}
       {area.check && checkNote(area)}
-      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen) => onChange({ ...area, kitchen })} />}
-      {area.kind === "vanity" && <VanityFields v={area.vanity!} set={(vanity) => onChange({ ...area, vanity })} />}
-      {area.kind === "closet" && <ClosetFields c={area.closet!} set={(closet) => onChange({ ...area, closet })} />}
-      {area.kind === "paneling" && <PanelingFields p={area.paneling!} set={(paneling) => onChange({ ...area, paneling })} />}
-      {area.kind === "builtin" && <BuiltinFields b={area.builtin!} set={(builtin) => onChange({ ...area, builtin })} />}
-      {area.kind === "bar" && <BarFields b={area.bar!} set={(bar) => onChange({ ...area, bar })} />}
+      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen) => onChange({ ...area, kitchen })} area={area} layout={layout} sample={sample?.kitchen} />}
+      {area.kind === "vanity" && <VanityFields v={area.vanity!} set={(vanity) => onChange({ ...area, vanity })} sample={sample?.vanity} />}
+      {area.kind === "closet" && <ClosetFields c={area.closet!} set={(closet) => onChange({ ...area, closet })} sample={sample?.closet} />}
+      {area.kind === "paneling" && <PanelingFields p={area.paneling!} set={(paneling) => onChange({ ...area, paneling })} sample={sample?.paneling} />}
+      {area.kind === "builtin" && <BuiltinFields b={area.builtin!} set={(builtin) => onChange({ ...area, builtin })} sample={sample?.builtin} />}
+      {area.kind === "bar" && <BarFields b={area.bar!} set={(bar) => onChange({ ...area, bar })} sample={sample?.bar} />}
       {COUNTED.includes(area.kind) && <CountField area={area} onChange={onChange} />}
       {nameField && <NameField value={area.name} onChange={(name) => onChange({ ...area, name })} />}
     </div>
@@ -112,7 +131,7 @@ function CountField({ area, onChange }: { area: CountedArea; onChange: (a: Area)
             setMany(v === "many");
             set(v === "many" ? Math.max(2, count) : 1);
           }}
-          className="grid-cols-2"
+          className="plan-pair grid-cols-2"
           options={[
             { value: "one", title: "Just one" },
             { value: "many", title: "More than one", hint: "The same sizes, more than once" },
@@ -183,11 +202,48 @@ function ShapeIcon({ shape }: { shape: KitchenShape }) {
 }
 
 const WALL_NAMES: Record<KitchenShape, string[]> = {
-  "one-wall": ["Cabinet wall"],
-  L: ["Long wall", "Side wall"],
-  U: ["Left wall", "Back wall", "Right wall"],
-  galley: ["First wall", "Facing wall"],
+  "one-wall": ["wall"],
+  L: ["long wall", "side wall"],
+  U: ["left wall", "back wall", "right wall"],
+  galley: ["first wall", "facing wall"],
 };
+/** How to measure a wall of cabinets, in a few words. */
+const WALL_HINTS: Record<KitchenShape, string> = {
+  "one-wall": "",
+  L: "Measure from the corner.",
+  U: "Measure from the corner.",
+  galley: "",
+};
+
+/** The wall the sink and its window are on most of the time (the back wall of a U). */
+const mainWall = (shape: KitchenShape) => (shape === "U" ? 1 : 0);
+
+/** One small button inside a note. */
+function NoteButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="lux-btn-ghost !min-h-[44px] !px-4 !text-[0.9rem]">
+      {children}
+    </button>
+  );
+}
+
+/** A row of things to tap on or off. */
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "plan-press inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 font-display text-[0.95rem]",
+        on ? "border-brass bg-brass/[0.1] text-ivory" : "border-white/15 text-ivory/70 hover:border-white/35",
+      )}
+    >
+      <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", on ? "bg-brass" : "bg-white/25")} />
+      {children}
+    </button>
+  );
+}
 
 function wallsFor(shape: KitchenShape, walls: number[]): number[] {
   const n = shape === "one-wall" ? 1 : shape === "U" ? 3 : 2;
@@ -208,12 +264,61 @@ function topDepth(seats: boolean): number {
   return seats ? 40 : 30;
 }
 
-function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => void }) {
+function KitchenFields({
+  k,
+  set,
+  area,
+  layout,
+  sample,
+}: {
+  k: KitchenSpec;
+  set: (k: KitchenSpec) => void;
+  area: Area;
+  layout: AreaLayout | null;
+  sample?: KitchenSpec;
+}) {
   const shapeId = useId();
   const upperId = useId();
+  const stopsId = useId();
   const names = WALL_NAMES[k.shape];
   const walls = wallsFor(k.shape, k.walls || []);
   const app = k.appliances;
+  const main = mainWall(k.shape);
+  const advice = useMemo(() => (k.island ? islandAdvice(k) : undefined), [k]);
+  const noPeninsula = Boolean(k.peninsula && layout?.checks.some((c) => c.id === "peninsula" && !c.ok));
+  const tight = layout ? tightWords(leftOutOf(area, layout)) : "";
+  const setShape = (shape: KitchenShape) => {
+    const next = wallsFor(shape, k.walls || []);
+    set({
+      ...k,
+      shape,
+      walls: next,
+      // A peninsula only fits one-wall and L kitchens, and nobody is asked about an island between two facing walls.
+      peninsula: shape === "one-wall" || shape === "L" ? k.peninsula : undefined,
+      island: shape === "galley" ? undefined : k.island,
+      window: k.window ? { ...k.window, wall: mainWall(shape) } : undefined,
+    });
+  };
+  const tooDeep = Boolean(layout?.checks.some((c) => c.id === "depth" && !c.ok));
+  const across = (
+    <div>
+      <LengthField
+        label="How far is it to the wall across?"
+        hint={k.shape === "galley" ? "From wall to wall, behind the cabinets." : "From the wall behind the cabinets to the wall across the room."}
+        value={k.across}
+        min={60}
+        max={600}
+        start={k.shape === "galley" ? 96 : 144}
+        onChange={(v) => set({ ...k, across: v })}
+        onClear={() => set({ ...k, across: undefined })}
+      />
+      {tooDeep && (
+        <Note role="status" className="mt-3">
+          {DEPTH_WORDS}
+        </Note>
+      )}
+    </div>
+  );
   return (
     <>
       <div>
@@ -223,27 +328,25 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
         <ChoiceGroup
           labelledBy={shapeId}
           value={k.shape}
-          onChange={(shape) =>
-            // A peninsula only fits one-wall and L kitchens.
-            set({ ...k, shape, walls: wallsFor(shape, k.walls || []), peninsula: shape === "one-wall" || shape === "L" ? k.peninsula : undefined })
-          }
+          onChange={setShape}
           layout="tile"
-          className="grid-cols-2 sm:grid-cols-4"
-          cardClassName="!items-center text-center !pt-4"
+          className="!gap-2 grid-cols-4"
+          cardClassName="plan-shape !items-center !gap-2 text-center !px-1 !pb-2.5 !pt-3"
           options={[
             { value: "one-wall", title: "One wall", visual: <ShapeIcon shape="one-wall" /> },
             { value: "L", title: "L shape", visual: <ShapeIcon shape="L" /> },
             { value: "U", title: "U shape", visual: <ShapeIcon shape="U" /> },
-            { value: "galley", title: "Two walls facing", visual: <ShapeIcon shape="galley" /> },
+            { value: "galley", title: "Two walls", visual: <ShapeIcon shape="galley" /> },
           ]}
         />
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         {walls.map((w, i) => (
           <LengthField
             key={`${k.shape}-${i}`}
-            label={`${names[i]}, cabinet length`}
+            label={`How long is the ${names[i]} of cabinets?`}
+            hint={sizeHint(w, sample?.shape === k.shape ? sample.walls[i] : wallsFor(k.shape, sample?.walls || [])[i], WALL_HINTS[k.shape])}
             value={w}
             min={12}
             max={600}
@@ -254,21 +357,34 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
             }}
           />
         ))}
+        {k.shape === "galley" && across}
       </div>
 
-      <div className="space-y-5">
-        <YesNo
-          label="Is there an island?"
-          value={Boolean(k.island)}
-          onChange={(on) => set({ ...k, island: on ? k.island || { length: 96, depth: topDepth(true), seats: true } : undefined })}
-        />
-        {k.island && (
-          <>
-            <LengthField label="Island length" value={k.island.length} min={24} max={240} onChange={(length) => set({ ...k, island: { ...k.island!, length } })} />
-            <YesNo label="Seats at the island?" value={k.island.seats} onChange={(seats) => set({ ...k, island: { ...k.island!, seats, depth: topDepth(seats) } })} />
-          </>
-        )}
-      </div>
+      {(k.shape !== "galley" || k.island) && (
+        <div className="space-y-5">
+          <YesNo
+            label="Is there an island?"
+            value={Boolean(k.island)}
+            onChange={(on) => set({ ...k, island: on ? k.island || { length: 96, depth: topDepth(true), seats: true } : undefined, across: on || k.shape === "galley" ? k.across : undefined })}
+          />
+          {k.island && advice && !advice.ok && (
+            <Note role="status">
+              <p>{islandWords(advice)}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {advice.fits && <NoteButton onClick={() => set({ ...k, island: advice.fits })}>Make it smaller: {formatLength(advice.fits.length)}</NoteButton>}
+                <NoteButton onClick={() => set({ ...k, island: undefined })}>No island</NoteButton>
+              </div>
+            </Note>
+          )}
+          {k.island && (
+            <>
+              <LengthField label="Island length" value={k.island.length} min={24} max={240} onChange={(length) => set({ ...k, island: { ...k.island!, length } })} />
+              <YesNo label="Seats at the island?" value={k.island.seats} onChange={(seats) => set({ ...k, island: { ...k.island!, seats, depth: topDepth(seats) } })} />
+              {k.shape !== "galley" && across}
+            </>
+          )}
+        </div>
+      )}
 
       {(k.shape === "one-wall" || k.shape === "L") && (
         <div className="space-y-5">
@@ -278,6 +394,14 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
             value={Boolean(k.peninsula)}
             onChange={(on) => set({ ...k, peninsula: on ? k.peninsula || { length: 72, depth: topDepth(true), seats: true } : undefined })}
           />
+          {noPeninsula && (
+            <Note role="status">
+              <p>{PENINSULA_WORDS}</p>
+              <div className="mt-3">
+                <NoteButton onClick={() => set({ ...k, peninsula: undefined })}>No peninsula</NoteButton>
+              </div>
+            </Note>
+          )}
           {k.peninsula && (
             <>
               <LengthField
@@ -301,22 +425,52 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
       <div className="space-y-5">
         <YesNo label="Cabinets on the wall above the counter?" value={k.uppers} onChange={(uppers) => set({ ...k, uppers })} />
         {k.uppers && (
-          <div>
-            <p id={upperId} className="mb-2 font-display text-[0.95rem] text-ivory">
-              How tall?
-            </p>
-            <ChoiceGroup
-              labelledBy={upperId}
-              value={String(k.upperHeight || 36) as "30" | "36" | "42"}
-              onChange={(v) => set({ ...k, upperHeight: Number(v) })}
-              className="grid-cols-1 sm:grid-cols-3"
-              options={[
-                { value: "30", title: "Shorter", hint: "30 in" },
-                { value: "36", title: "Standard", hint: "36 in" },
-                { value: "42", title: "Up to the ceiling", hint: "42 in" },
-              ]}
+          <>
+            <div>
+              <p id={upperId} className="mb-2 font-display text-[0.95rem] text-ivory">
+                How tall are those cabinets?
+              </p>
+              <ChoiceGroup
+                labelledBy={upperId}
+                value={String(k.upperHeight || 36) as "30" | "36" | "42"}
+                onChange={(v) => set({ ...k, upperHeight: Number(v) })}
+                layout="tile"
+                className="plan-tight !gap-2 grid-cols-3"
+                cardClassName="!items-center text-center !px-1"
+                options={[...HEIGHT_CHOICES]}
+              />
+            </div>
+            <CeilingField k={k} set={set} />
+          </>
+        )}
+        <YesNo
+          label="Is there a window above the counter?"
+          value={Boolean(k.window)}
+          onChange={(on) => set({ ...k, window: on ? k.window || { wall: main, width: 36 } : undefined })}
+        />
+        {k.window && (
+          <>
+            {walls.length > 1 && (
+              <ChoiceGroup
+                label="Which wall is the window on?"
+                value={String(k.window.wall)}
+                onChange={(v) => set({ ...k, window: { ...k.window!, wall: Number(v) } })}
+                layout="tile"
+                className={cn("plan-tight !gap-2", walls.length === 3 ? "grid-cols-3" : "grid-cols-2")}
+                cardClassName="!items-center text-center !px-1"
+                options={names.map((n, i) => ({ value: String(i), title: `${n.charAt(0).toUpperCase()}${n.slice(1)}` }))}
+              />
+            )}
+            <LengthField
+              label="How wide is the window?"
+              hint="With its frame. We put no cabinets there."
+              unit="in"
+              value={k.window.width}
+              min={12}
+              max={Math.max(12, Math.min(144, walls[k.window.wall] || 144))}
+              onChange={(width) => set({ ...k, window: { ...k.window!, width } })}
             />
-          </div>
+          </>
         )}
       </div>
 
@@ -340,26 +494,18 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
               ["fridge", "Fridge"],
               ["hood", "Hood"],
             ] as const
-          ).map(([key, label]) => {
-            const on = Boolean(app[key]);
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set({ ...k, appliances: { ...app, [key]: !on } })}
-                className={cn(
-                  "plan-press inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 font-display text-[0.95rem]",
-                  on ? "border-brass bg-brass/[0.1] text-ivory" : "border-white/15 text-ivory/60 hover:border-white/35",
-                )}
-              >
-                <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", on ? "bg-brass" : "bg-white/25")} />
-                {label}
-              </button>
-            );
-          })}
+          ).map(([key, label]) => (
+            <Toggle key={key} on={Boolean(app[key])} onClick={() => set({ ...k, appliances: { ...app, [key]: !app[key] } })}>
+              {label}
+            </Toggle>
+          ))}
         </div>
         <p className="mt-2 font-display text-sm text-stone">Tap to add or take away. We leave the right space for each one.</p>
+        {tight && (
+          <Note role="status" className="mt-3">
+            {tight}
+          </Note>
+        )}
       </div>
 
       <More>
@@ -369,9 +515,51 @@ function KitchenFields({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => vo
         {app.fridge && (
           <WidthChoice label="Fridge width" value={app.fridgeWidth || 36} onChange={(fridgeWidth) => set({ ...k, appliances: { ...app, fridgeWidth } })} />
         )}
-        <LengthField label="Ceiling height" value={k.ceiling || 96} min={84} max={180} onChange={(ceiling) => set({ ...k, ceiling })} />
+        {!k.uppers && <CeilingField k={k} set={set} />}
+        <div>
+          <p id={stopsId} className="mb-3 font-display text-[0.95rem] text-ivory">
+            Does a wall stop the cabinets? <span className="text-stone">(optional)</span>
+          </p>
+          <div role="group" aria-labelledby={stopsId} className="flex flex-wrap gap-2">
+            {(
+              [
+                ["left", "On the left"],
+                ["right", "On the right"],
+              ] as const
+            ).map(([side, label]) => (
+              <Toggle
+                key={side}
+                on={Boolean(k.stops?.[side])}
+                onClick={() => {
+                  const next = { left: Boolean(k.stops?.left), right: Boolean(k.stops?.right), [side]: !k.stops?.[side] };
+                  set({ ...k, stops: next.left || next.right ? next : undefined });
+                }}
+              >
+                {label}
+              </Toggle>
+            ))}
+          </div>
+          <p className="mt-2 font-display text-sm text-stone">Left and right as you face the cabinets.</p>
+        </div>
       </More>
     </>
+  );
+}
+
+/** Cabinets can go higher than we draw them: above 8 ft 6 in we say so. */
+const HIGH_CEILING_IN = 102;
+
+function CeilingField({ k, set }: { k: KitchenSpec; set: (k: KitchenSpec) => void }) {
+  const ceiling = k.ceiling || 96;
+  return (
+    <LengthField
+      label="How high is the ceiling?"
+      hint={ceiling > HIGH_CEILING_IN ? "We will show you options up to the ceiling." : undefined}
+      value={ceiling}
+      min={84}
+      max={180}
+      onChange={(v) => set({ ...k, ceiling: v })}
+    />
   );
 }
 
@@ -384,24 +572,39 @@ function WidthChoice({ label, value, onChange }: { label: string; value: number;
       </p>
       <ChoiceGroup
         labelledBy={id}
-        value={String(value) as "30" | "36"}
+        value={String(value)}
         onChange={(v) => onChange(Number(v))}
-        className="grid-cols-2"
+        layout="tile"
+        className="plan-tight !gap-2 grid-cols-3"
+        cardClassName="!items-center text-center !px-1"
         options={[
+          { value: "24", title: "24 in", hint: "Small" },
           { value: "30", title: "30 in", hint: "Standard" },
-          { value: "36", title: "36 in", hint: "Wide" },
+          // A plan can show a wider one: it stays as it was read.
+          value > 36 ? { value: String(value), title: `${value} in`, hint: "Extra wide" } : { value: "36", title: "36 in", hint: "Wide" },
         ]}
       />
     </div>
   );
 }
 
-function VanityFields({ v, set }: { v: VanitySpec; set: (v: VanitySpec) => void }) {
+/** Two sinks need this much width, side by side. */
+const TWO_SINKS_IN = 60;
+
+function VanityFields({ v, set, sample }: { v: VanitySpec; set: (v: VanitySpec) => void; sample?: VanitySpec }) {
   const mountId = useId();
   const sinkId = useId();
   return (
     <>
-      <LengthField label="Width" unit="in" value={v.width} min={12} max={144} onChange={(width) => set({ ...v, width, sinks: width < 48 ? 1 : v.sinks })} />
+      <LengthField
+        label="How wide is the vanity?"
+        unit="in"
+        hint={sizeHint(v.width, sample?.width)}
+        value={v.width}
+        min={12}
+        max={144}
+        onChange={(width) => set({ ...v, width, sinks: width < TWO_SINKS_IN ? 1 : v.sinks })}
+      />
       <div>
         <p id={sinkId} className="mb-2 font-display text-[0.95rem] text-ivory">
           Sinks
@@ -410,10 +613,10 @@ function VanityFields({ v, set }: { v: VanitySpec; set: (v: VanitySpec) => void 
           labelledBy={sinkId}
           value={String(v.sinks) as "1" | "2"}
           onChange={(s) => set({ ...v, sinks: s === "2" ? 2 : 1 })}
-          className="grid-cols-2"
+          className="plan-tight grid-cols-2"
           options={[
             { value: "1", title: "One sink" },
-            { value: "2", title: "Two sinks", hint: v.width < 48 ? "Needs 4 ft or more" : undefined, disabled: v.width < 48 },
+            { value: "2", title: "Two sinks", hint: v.width < TWO_SINKS_IN ? "Needs 5 ft or more" : undefined, disabled: v.width < TWO_SINKS_IN },
           ]}
         />
       </div>
@@ -439,7 +642,7 @@ function VanityFields({ v, set }: { v: VanitySpec; set: (v: VanitySpec) => void 
   );
 }
 
-function ClosetFields({ c, set }: { c: ClosetSpec; set: (c: ClosetSpec) => void }) {
+function ClosetFields({ c, set, sample }: { c: ClosetSpec; set: (c: ClosetSpec) => void; sample?: ClosetSpec }) {
   const typeId = useId();
   const walls = c.type === "reach-in" ? [c.walls[0] || 72] : c.walls.length ? c.walls : [72];
   return (
@@ -476,7 +679,8 @@ function ClosetFields({ c, set }: { c: ClosetSpec; set: (c: ClosetSpec) => void 
         {walls.map((w, i) => (
           <LengthField
             key={`${c.type}-${i}`}
-            label={walls.length > 1 ? `Wall ${i + 1}, width` : "Width"}
+            label={walls.length > 1 ? `How wide is wall ${i + 1}?` : "How wide is the closet?"}
+            hint={sizeHint(w, sample && (sample.walls[i] ?? 60))}
             value={w}
             min={18}
             max={360}
@@ -488,18 +692,18 @@ function ClosetFields({ c, set }: { c: ClosetSpec; set: (c: ClosetSpec) => void 
           />
         ))}
       </div>
-      <LengthField label="Height" value={c.height} min={36} max={144} onChange={(height) => set({ ...c, height })} />
+      <LengthField label="How tall?" hint={sizeHint(c.height, sample?.height)} value={c.height} min={36} max={144} onChange={(height) => set({ ...c, height })} />
       <YesNo label="Doors on the closet?" value={c.doors} yes="With doors" no="Open shelves" onChange={(doors) => set({ ...c, doors })} />
     </>
   );
 }
 
-function PanelingFields({ p, set }: { p: PanelingSpec; set: (p: PanelingSpec) => void }) {
+function PanelingFields({ p, set, sample }: { p: PanelingSpec; set: (p: PanelingSpec) => void; sample?: PanelingSpec }) {
   const id = useId();
   return (
     <>
-      <LengthField label="Wall length" value={p.length} min={12} max={720} onChange={(length) => set({ ...p, length })} />
-      <LengthField label="Height" value={p.height} min={12} max={180} onChange={(height) => set({ ...p, height })} />
+      <LengthField label="How long is the wall?" hint={sizeHint(p.length, sample?.length)} value={p.length} min={12} max={720} onChange={(length) => set({ ...p, length })} />
+      <LengthField label="How tall are the panels?" hint={sizeHint(p.height, sample?.height)} value={p.height} min={12} max={180} onChange={(height) => set({ ...p, height })} />
       <div>
         <p id={id} className="mb-2 font-display text-[0.95rem] text-ivory">
           Panel look
@@ -520,7 +724,7 @@ function PanelingFields({ p, set }: { p: PanelingSpec; set: (p: PanelingSpec) =>
   );
 }
 
-function BuiltinFields({ b, set }: { b: BuiltinSpec; set: (b: BuiltinSpec) => void }) {
+function BuiltinFields({ b, set, sample }: { b: BuiltinSpec; set: (b: BuiltinSpec) => void; sample?: BuiltinSpec }) {
   const id = useId();
   const types = Object.keys(BUILTIN_WORDS) as Array<BuiltinSpec["type"]>;
   return (
@@ -532,13 +736,24 @@ function BuiltinFields({ b, set }: { b: BuiltinSpec; set: (b: BuiltinSpec) => vo
         <ChoiceGroup
           labelledBy={id}
           value={b.type}
-          onChange={(type) => set({ ...b, type, depth: type === "bench" ? 18 : type === "desk" ? 24 : type === "pantry" ? 16 : b.depth })}
-          className="grid-cols-2 sm:grid-cols-3"
+          onChange={(type) => set(withBuiltinType(b, type))}
+          className="plan-tight grid-cols-2 sm:grid-cols-3"
           options={types.map((t) => ({ value: t, title: BUILTIN_WORDS[t] }))}
         />
       </div>
-      <LengthField label="Length" value={b.length} min={12} max={480} onChange={(length) => set({ ...b, length })} />
-      <LengthField label="Height" value={b.height} min={12} max={144} onChange={(height) => set({ ...b, height })} />
+      <LengthField label="How long?" hint={sizeHint(b.length, sample?.length)} value={b.length} min={12} max={480} onChange={(length) => set({ ...b, length })} />
+      {/* Every desk is desk height, so nobody has to know it. */}
+      {b.type !== "desk" && (
+        <LengthField
+          label="How tall?"
+          hint={sizeHint(b.height, sample && withBuiltinType(sample, b.type).height)}
+          unit={b.type === "bench" ? "in" : "ft"}
+          value={b.height}
+          min={12}
+          max={b.type === "bench" ? 36 : 144}
+          onChange={(height) => set({ ...b, height })}
+        />
+      )}
       <More>
         <LengthField label="Depth" unit="in" value={b.depth} min={8} max={36} onChange={(depth) => set({ ...b, depth })} />
       </More>
@@ -546,10 +761,10 @@ function BuiltinFields({ b, set }: { b: BuiltinSpec; set: (b: BuiltinSpec) => vo
   );
 }
 
-function BarFields({ b, set }: { b: BarSpec; set: (b: BarSpec) => void }) {
+function BarFields({ b, set, sample }: { b: BarSpec; set: (b: BarSpec) => void; sample?: BarSpec }) {
   return (
     <>
-      <LengthField label="Bar length" value={b.length} min={36} max={480} onChange={(length) => set({ ...b, length })} />
+      <LengthField label="How long is the bar?" hint={sizeHint(b.length, sample?.length)} value={b.length} min={36} max={480} onChange={(length) => set({ ...b, length })} />
       <YesNo label="Seats at the bar?" value={b.seats} onChange={(seats) => set({ ...b, seats })} />
       <YesNo label="Cabinets on the wall behind the bar?" value={b.backBar} onChange={(backBar) => set({ ...b, backBar })} />
     </>

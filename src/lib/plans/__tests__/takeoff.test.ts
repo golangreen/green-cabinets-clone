@@ -155,7 +155,7 @@ describe("other areas", () => {
     expect(qty(lines, "counter-sf")).toBeCloseTo(MIN_TOP_SF, 2);
     expect(lines.find((l) => l.key === "counter-sf")!.label).toBe("Vanity top, 7 sq ft, priced as a small piece");
     expect(qty(lines, "sink-cutout-ea")).toBe(1);
-    expect(qty(lines, "hardware-ea")).toBe(4); // two bays of two drawers
+    expect(qty(lines, "hardware-ea")).toBe(6); // the sink's bay and a drawer bay on each side, two drawers each
     const standing = takeoff(spec([{ id: "v", kind: "vanity", name: "Vanity", vanity: { width: 48, depth: 21, sinks: 1, mount: "standing" } }]));
     expect(qty(standing, "vanity-float-ea")).toBe(0);
   });

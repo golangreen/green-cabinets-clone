@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { lazyWithReload as lazy } from "@/lib/lazyWithReload";
 import { purgeOldFiles } from "@/lib/plans/fileStore";
 import { FLOW_STEPS, canReach, usePlanFlow, type FlowStep } from "@/lib/plans/store";
+import { cn } from "@/lib/utils";
 import { disposeCaptureScene } from "./captures";
 import { CheckStep } from "./CheckStep";
 import { useFlowHistory } from "./flowHistory";
@@ -12,6 +13,7 @@ import { PlansStep } from "./PlansStep";
 import { checkReader, restorePlanFiles } from "./reading";
 import { StepBar } from "./StepBar";
 import { Shimmer } from "./ui";
+import { CallLine } from "./words";
 import "./plans.css";
 
 const MaterialsStep = lazy(() => import("./MaterialsStep"));
@@ -67,7 +69,9 @@ export function PlanFlow() {
     prev.current = step;
     setMoved(true);
     const el = top.current;
-    if (!el || typeof window === "undefined") return;
+    // Held sideways the flow has no box of its own (its pieces sit on the page's two halves): measure the page.
+    const first = el && !el.getClientRects().length ? el.closest(".plan-wrap") || el : el;
+    if (!el || !first || typeof window === "undefined") return;
     // The step's top lands just under the fixed header (its scroll-margin-top), the page title
     // fully above it: never half under the header.
     let margin = 80;
@@ -76,7 +80,7 @@ export function PlanFlow() {
     } catch {
       /* keep 80 */
     }
-    const at = el.getBoundingClientRect().top;
+    const at = first.getBoundingClientRect().top;
     // The page title partly under the header (or the step's top above it): land with the step's
     // top at its margin, which puts the title wholly above the header line.
     const headerBottom = margin - 16;
@@ -86,10 +90,10 @@ export function PlanFlow() {
   }, [step]);
 
   return (
-    <div ref={top} data-plan-flow className="scroll-mt-20 md:scroll-mt-24">
+    <div ref={top} data-plan-flow className="plan-flow scroll-mt-20 md:scroll-mt-24">
       {step !== "sent" && <StepBar step={step} onGo={go} />}
-      <Suspense fallback={<Shimmer className="h-[60vh] w-full" />}>
-        <div key={step} className={moved ? "plan-step" : undefined}>
+      <Suspense fallback={<Shimmer className="h-[60svh] w-full" />}>
+        <div key={step} className={cn("plan-flow", moved && "plan-step")}>
           {step === "plans" && <PlansStep focus={moved} />}
           {step === "check" && <CheckStep focus={moved} />}
           {step === "materials" && <MaterialsStep focus={moved} />}
@@ -98,6 +102,7 @@ export function PlanFlow() {
           {step === "sent" && <SentScreen focus={moved} />}
         </div>
       </Suspense>
+      <CallLine />
       {/* A second design waiting for payment, and the way back from Stripe */}
       <PaySheet />
     </div>

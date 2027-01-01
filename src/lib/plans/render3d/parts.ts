@@ -96,8 +96,7 @@ export function addPull(g: THREE.Object3D, ctx: Ctx, p: PullSpec | null, fx: num
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p.length, 18), mat);
   if (p.along === "h") bar.rotation.z = Math.PI / 2;
   bar.position.set(cx, cy, zFace + out);
-  // pulls cast no shadow map shadows: at this size they only alias (ambient occlusion grounds them)
-  bar.castShadow = false;
+  bar.castShadow = true;
   g.add(bar);
   const inset = Math.min(0.6, p.length * 0.12);
   for (const s of [-1, 1]) {
@@ -105,7 +104,7 @@ export function addPull(g: THREE.Object3D, ctx: Ctx, p: PullSpec | null, fx: num
     post.rotation.x = Math.PI / 2;
     const d = (p.length / 2 - inset) * s;
     post.position.set(cx + (p.along === "h" ? d : 0), cy + (p.along === "v" ? d : 0), zFace + out / 2);
-    post.castShadow = false;
+    post.castShadow = true;
     g.add(post);
   }
   // rounded bar ends

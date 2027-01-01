@@ -49,6 +49,41 @@ describe("server spec validator", () => {
     expect(out.extras?.[0].price).toBe(400);
   });
 
+  const kitchen = spec.areas[0].kitchen!;
+  const withKitchen = (over: Record<string, unknown>) => ({ ...spec, areas: [{ ...spec.areas[0], kitchen: { ...kitchen, ...over } }] });
+
+  it("keeps the window, the wall across and the side walls", () => {
+    const asked = { window: { wall: 1, width: 36 }, across: 144, stops: { left: true, right: false } };
+    for (const schema of [customerSpecSchema, ownerSpecSchema]) {
+      const out = schema.parse(withKitchen(asked)) as unknown as ProjectSpec;
+      expect(out.areas[0].kitchen).toMatchObject(asked);
+    }
+  });
+
+  it("an older design without those fields is still fine, and gets none added", () => {
+    const k = (customerSpecSchema.parse(spec) as unknown as ProjectSpec).areas[0].kitchen!;
+    expect("window" in k || "across" in k || "stops" in k).toBe(false);
+  });
+
+  it("refuses nonsense in those fields", () => {
+    const bad: Array<Record<string, unknown>> = [
+      { window: { wall: 2, width: 36 } }, // an L has walls 0 and 1
+      { window: { wall: -1, width: 36 } },
+      { window: { wall: 0.5, width: 36 } },
+      { window: { wall: 0, width: 0 } },
+      { window: { wall: 0, width: 9999 } },
+      { window: { wall: 0 } },
+      { window: "yes" },
+      { across: 3 },
+      { across: 99999 },
+      { across: "12 ft" },
+      { stops: { left: "yes", right: false } },
+      { stops: { left: true } },
+      { stops: true },
+    ];
+    for (const over of bad) expect(customerSpecSchema.safeParse(withKitchen(over)).success, JSON.stringify(over)).toBe(false);
+  });
+
   it("refuses a wrong installation value and silly copies", () => {
     expect(customerSpecSchema.safeParse({ ...spec, install: "yes" }).success).toBe(false);
     expect(customerSpecSchema.safeParse({ ...spec, areas: [{ ...spec.areas[0], count: 0 }] }).success).toBe(false);

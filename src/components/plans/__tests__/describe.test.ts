@@ -18,5 +18,6 @@ describe("areaSummary", () => {
   });
   it("formats a price range", () => {
     expect(formatRange({ low: 18500, high: 22000 })).toBe("$18,500 to $22,000");
+    expect(formatRange({ low: 100, high: 100 })).toBe("About $100");
   });
 });

@@ -117,8 +117,8 @@ export function DrawingViewer({
     <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/90" />
-        <DialogPrimitive.Content className="fixed inset-0 z-50 flex flex-col bg-[#0f0e0d] text-ivory outline-none" aria-describedby={undefined} onCloseAutoFocus={closeFocus}>
-          <div className="flex items-center gap-2 border-b border-white/10 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] sm:px-5">
+        <DialogPrimitive.Content className="plan-viewer fixed inset-0 z-50 flex flex-col bg-[#0f0e0d] text-ivory outline-none" aria-describedby={undefined} onCloseAutoFocus={closeFocus}>
+          <div className="plan-viewer-head flex items-center gap-2 border-b border-white/10 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] sm:px-5">
             <DialogPrimitive.Title className="min-w-0 flex-1 truncate font-lux text-[1.35rem] text-ivory sm:text-[1.6rem]">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close
               aria-label="Close"
@@ -129,7 +129,7 @@ export function DrawingViewer({
           </div>
           <div
             ref={stage}
-            className="relative min-h-0 flex-1 touch-none select-none overflow-hidden"
+            className="plan-viewer-stage relative min-h-0 flex-1 touch-none select-none overflow-hidden"
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
@@ -147,7 +147,7 @@ export function DrawingViewer({
               />
             </div>
           </div>
-          <div className="flex items-center justify-center gap-3 border-t border-white/10 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
+          <div className="plan-viewer-foot flex items-center justify-center gap-3 border-t border-white/10 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
             <button
               type="button"
               aria-label="Zoom out"

@@ -6,7 +6,7 @@
 // the price on screen is exactly the price the server computes. Nothing in
 // here knows hours, labor rates, overhead or profit.
 
-import type { AreaLayout, CustomerPrice, Line, LineKey, ProjectSpec } from "./types.ts";
+import type { AreaLayout, CustomerPrice, Line, LineKey, PriceGroupId, ProjectSpec } from "./types.ts";
 import { areaCount, takeoffDetail } from "./takeoff.ts";
 import { layoutArea } from "./layout.ts";
 
@@ -91,6 +91,23 @@ export function spreadCents(total: number, weights: number[]): number[] {
   return out;
 }
 
+/** Split a rounded customer price over its parts in round steps, adding up exactly. */
+function spreadPrice(total: number, weights: number[]): number[] {
+  const step = [100, 50].find((s) => total % s === 0) || 1;
+  return spreadCents(Math.round(total / step), weights).map((v) => v * step);
+}
+
+/** Which plain group each line belongs to; every line not named here is cabinets. */
+const GROUP_OF: Partial<Record<LineKey, PriceGroupId>> = {
+  "counter-sf": "counter",
+  "sink-cutout-ea": "counter",
+  "hardware-ea": "handles",
+  "install-lf": "install",
+  "delivery-ea": "delivery",
+  "design-hr": "delivery",
+};
+const GROUP_IDS: PriceGroupId[] = ["cabinets", "counter", "handles", "install", "delivery"];
+
 /** The pieces of a customer price in whole cents (shared with the server's cost report). */
 export function priceCents(spec: ProjectSpec, table: SellTable) {
   // one takeoff with installation, so the price can say what installation adds either way
@@ -103,8 +120,10 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
   const index = new Map(areas.map((a, i) => [a.id, i]));
   let projectCents = 0;
   let installCents = 0;
+  const groupCents = GROUP_IDS.map(() => 0);
   for (const l of lines) {
     const c = lineSellCents(l, table);
+    groupCents[GROUP_IDS.indexOf(GROUP_OF[l.key] || "cabinets")] += c;
     if (l.key === "install-lf") installCents += c;
     const i = index.get(l.areaId);
     if (i === undefined) projectCents += c;
@@ -117,6 +136,7 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
   // a short install is topped up to the smallest one (whole-project money, spread over the rooms)
   projectCents += installMinimumAdded;
   installCents += installMinimumAdded;
+  groupCents[GROUP_IDS.indexOf("install")] += installMinimumAdded;
   const extrasCents = (spec.extras || []).reduce((s, e) => s + toCents(Number(e.price) || 0), 0);
   const subtotal = areaCents.reduce((s, c) => s + c, 0) + projectCents + extrasCents;
   const minimumCents = toCents(table.minimum || 0);
@@ -133,6 +153,7 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
     layouts,
     areas,
     areaCents,
+    groupCents,
     projectCents,
     extrasCents,
     installCents,
@@ -184,6 +205,8 @@ export const HAND_REASONS = {
   island: "The island or peninsula you asked for does not fit as drawn. We will work it out with you and price it by hand.",
   banquette: "Long benches and banquettes are custom work, so we price them by hand.",
   manyRooms: "With this much built-in work, we price it by hand to get every detail right.",
+  tight: "This kitchen is tight. We will work out the best layout with you and price it by hand.",
+  twoSinks: "Two sinks are a tight fit here. We will work it out with you and price it by hand.",
 } as const;
 
 /** The number behind a walkway check: its value, or the smallest "N in" in its words ("The tightest walkway is 28 in; 42 in is comfortable"). */
@@ -197,7 +220,7 @@ function walkwayInches(c: AreaLayout["checks"][number]): number | undefined {
 export function impossibleLayout(layout: AreaLayout): boolean {
   return (layout.checks || []).some((c) => {
     if (c.ok) return false;
-    if (c.id === "fit") return true;
+    if (c.id === "fit" || c.id === "depth") return true;
     // an island or peninsula that was asked for but left out: never price the job without it
     if (c.id === "island" || c.id === "peninsula") return true;
     if (c.id === "walkway" || c.id === "aisle") {
@@ -228,6 +251,9 @@ export function handPricedReason(spec: ProjectSpec, lines: Line[], totalDollars:
   const lays = layouts && layouts.length === areas.length ? layouts : areas.map((a) => layoutArea(a));
   if (lays.some((l) => (l.checks || []).some((c) => !c.ok && (c.id === "island" || c.id === "peninsula")))) return HAND_REASONS.island;
   if (lays.some(impossibleLayout)) return HAND_REASONS.sizes;
+  // never price a room without the sink, stove or fridge that was asked for
+  const lost = lays.find((l) => l.leftOut?.some((x) => x === "sink" || x === "range" || x === "fridge"));
+  if (lost) return lost.kind === "vanity" ? HAND_REASONS.twoSinks : HAND_REASONS.tight;
   if (areas.some((a) => areaCount(a) > HAND_PRICE_COUNT)) return HAND_REASONS.copies;
   if (areas.reduce((s, a) => s + areaCount(a), 0) > HAND_PRICE_AREAS) return HAND_REASONS.areas;
   const bars = areas.filter((a) => a.kind === "bar");
@@ -256,20 +282,45 @@ export function customerPrice(spec: ProjectSpec, table: SellTable): CustomerPric
   const mids = spreadCents(p.total / 100, p.areaCents);
   const range = (mid: number) => ({ low: roundPrice(mid * table.rangeLow), high: roundPrice(mid * table.rangeHigh), mid });
   const total = p.total / 100;
+  const t = range(total);
+  // the total never shows a low end under the minimum job, and then the rooms add up to what it does show
+  const floor = total > 0 ? table.minimum || 0 : 0;
+  const shown = { ...t, low: Math.max(t.low, floor), high: Math.max(t.high, floor) };
+  const lows = shown.low > t.low ? spreadPrice(shown.low, mids) : undefined;
+  const highs = shown.high > t.high ? spreadPrice(shown.high, mids) : undefined;
   const out: CustomerPrice = {
-    areas: p.areas.map((a, i) => ({ areaId: a.id, name: a.name, ...range(mids[i]) })),
-    // the total never shows a low end under the minimum job
-    total: (() => {
-      const t = range(total);
-      return total > 0 ? { ...t, low: Math.max(t.low, table.minimum || 0), high: Math.max(t.high, table.minimum || 0) } : t;
-    })(),
+    areas: p.areas.map((a, i) => {
+      const r = range(mids[i]);
+      const low = lows ? lows[i] : r.low;
+      return { areaId: a.id, name: a.name, low, high: Math.max(low, highs ? highs[i] : r.high), mid: r.mid };
+    }),
+    total: shown,
   };
+  const groups = priceGroups(shown, p.groupCents);
+  if (groups.length) out.groups = groups;
   // what installation adds, so the customer can choose
   out.install = { included: spec.install !== false, amount: Math.max(0, Math.round(p.installAdds / 100)) };
   // still computed (the owner sees the numbers); screens show "we price this one by hand" instead
   const reason = handPricedReason(spec, p.lines, total, p.layouts);
   if (reason) out.handPriced = { reason };
   return out;
+}
+
+/** The total in plain groups: lows that add up to its low, highs that add up to its high. Groups that cost nothing are left out. */
+function priceGroups(total: { low: number; high: number }, cents: number[]): NonNullable<CustomerPrice["groups"]> {
+  const ids = GROUP_IDS.filter((_, i) => cents[i] > 0);
+  const weights = cents.filter((c) => c > 0);
+  const lows = spreadPrice(total.low, weights);
+  const more = spreadPrice(total.high - total.low, weights);
+  // a small group never reads $0: it takes one step from the biggest
+  const big = lows.indexOf(Math.max(...lows));
+  const step = total.low % 100 === 0 ? 100 : 50;
+  lows.forEach((v, i) => {
+    if (v > 0 || lows[big] <= step) return;
+    lows[i] += step;
+    lows[big] -= step;
+  });
+  return ids.map((id, i) => ({ id, low: lows[i], high: lows[i] + more[i] }));
 }
 
 export type PayerRole = "homeowner" | "designer" | "contractor";

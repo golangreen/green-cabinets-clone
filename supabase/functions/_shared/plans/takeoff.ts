@@ -6,7 +6,7 @@
 // the sell table) and the owner's cost report (via rates.ts on the server).
 
 import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials, Piece, ProjectSpec, Run } from "./types.ts";
-import { BASE_DEPTH, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
+import { BASE_DEPTH, builtinHeight, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
 import { hasCounter, resolveMaterials, tierOf } from "./catalog.ts";
 import { codeFronts, isCornerBase, isSinkBase } from "./codes.ts";
 
@@ -519,7 +519,7 @@ function builtinLines(c: Ctx, layout: AreaLayout) {
   const length = run.length;
   if (type === "bench") push(c, "bench-lf", length / 12, `Bench, ${feetWords(length)}`);
   else {
-    const height = b?.height || BUILTIN_REF;
+    const height = b ? builtinHeight({ type, height: b.height }) : BUILTIN_REF;
     push(c, "builtin-lf", ((length / 12) * height) / BUILTIN_REF, `${BUILTIN_WORDS[type] || "Built-in"}, ${feetWords(length)}`);
   }
   hardwareLine(c, run.pieces.reduce((s, p) => s + frontsOf(p), 0));

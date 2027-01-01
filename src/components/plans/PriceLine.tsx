@@ -1,6 +1,7 @@
 // "Your estimate: $18,500 to $22,000", updating as choices change. Jobs we
 // price by hand (very big ones, or plans sent as they are) say so instead.
 import type { CustomerPrice } from "@plans/types.ts";
+import { RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatRange } from "./describe";
 
@@ -15,6 +16,7 @@ export function PriceLine({
   label = "Your estimate",
   className,
   handOnly,
+  row,
 }: {
   price: CustomerPrice | null;
   failed: boolean;
@@ -23,23 +25,30 @@ export function PriceLine({
   className?: string;
   /** Plans sent as they are, with no rooms: priced by hand. */
   handOnly?: boolean;
+  /** One line: the label left, the price right. */
+  row?: boolean;
 }) {
   const hand = handOnly || Boolean(price?.handPriced);
   return (
-    <div className={cn("min-w-0", className)}>
-      <p className="font-display text-[0.72rem] uppercase tracking-[0.18em] text-stone">{hand ? "Your price" : label}</p>
+    <div data-hand={hand || undefined} className={cn("plan-price min-w-0", row && "flex flex-wrap items-baseline justify-between gap-x-3", className)}>
+      {(hand || label) && <p className="plan-price-label font-display text-[0.75rem] uppercase tracking-[0.16em] text-stone">{hand ? "Your price" : label}</p>}
+      {/* Never cut: a long price wraps onto a second line. */}
       <p
         aria-live="polite"
         aria-atomic="true"
-        className={cn("plan-figures font-lux leading-tight text-ivory", hand ? "text-[1.15rem] sm:text-[1.3rem]" : "truncate text-[1.45rem] sm:text-[1.7rem]")}
+        className={cn(
+          "plan-figures font-lux leading-tight text-ivory [text-wrap:balance]",
+          hand ? "text-[1.1rem] sm:text-[1.3rem]" : row ? "text-[1.3rem]" : "text-[1.2rem] min-[390px]:text-[1.35rem] sm:text-[1.7rem]",
+        )}
       >
         {hand ? (
           handOnly ? HAND_ONLY_TITLE : HAND_PRICED_TITLE
         ) : price ? (
           formatRange(price.total)
         ) : failed ? (
-          <button type="button" onClick={retry} className="font-display text-[0.92rem] text-ivory/80 underline underline-offset-4">
-            Price is taking a moment. Tap to try again
+          <button type="button" onClick={retry} className="inline-flex min-h-[44px] items-center gap-2 text-left font-display text-[0.95rem] leading-snug text-ivory">
+            <RotateCw className="h-4 w-4 shrink-0 text-brass" aria-hidden="true" />
+            <span className="underline underline-offset-4">Price did not load. Try again</span>
           </button>
         ) : (
           <span className="font-display text-[0.95rem] text-ivory/60">Working out your price</span>

@@ -5,9 +5,10 @@
 // Drawn in output px; text keeps a fixed size so it stays legible.
 
 import { AREA_WORDS } from "@plans/catalog.ts";
+import { deskLegs } from "@plans/layout.ts";
 import type { Area, AreaLayout, DoorStyle, Materials, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatIn, formatSize } from "./format";
-import { chainSegs, chainSizes, mergeSlivers, sizedPlainLabel, type Drawing } from "./plan";
+import { chainSegs, mergeSlivers, sinkOver, type Drawing } from "./plan";
 import {
   PALETTES,
   Sheet,
@@ -30,7 +31,7 @@ import {
   type TextSpec,
   type Theme,
 } from "./svg";
-import { APPLIANCE_WORDS, hardwareHex, materialNote, runLetter, runTitle, type LabelMode } from "./words";
+import { APPLIANCE_WORDS, hardwareHex, materialNote, plainLabel, runLetter, runTitle, type LabelMode } from "./words";
 import { counterSegments, type SinkCut } from "../render3d/counters";
 import { REVEAL, TOE_SET, doorColumns, hangOf, rodHeights, splitFronts } from "../render3d/fronts";
 
@@ -266,7 +267,8 @@ function drawElevation(
 
   const hatch = (x: number, z0: number, w: number, h: number) => box(x, z0, w, h, `fill="url(#${hatchId})" stroke="${pal.ink2}" stroke-width="0.8"`);
 
-  // ------------------------------------------------ backdrop: backsplash zone, ceiling
+  // ------------------------------------------------ backdrop: backsplash zone, window, ceiling
+  const win = layout.window?.run === runIndex ? layout.window : undefined;
   const uppers = upperPieces.filter((p) => p.kind !== "hood");
   const upperBottom = uppers.reduce((m, p) => Math.min(m, p.elevation), Infinity);
   if (run.counter && !run.island && ext.counterTop && (layout.kind === "kitchen" || layout.kind === "bar")) {
@@ -275,7 +277,7 @@ function drawElevation(
     let x = run.counter.from;
     const spans: Array<[number, number]> = [];
     for (const b of blocked) {
-      if (b.x > x + 0.1 && b.x <= run.counter.to) spans.push([x, Math.min(b.x, run.counter.to)]);
+      if (b.x > x + 0.1 && x < run.counter.to) spans.push([x, Math.min(b.x, run.counter.to)]);
       x = Math.max(x, b.x + b.width);
     }
     if (x < run.counter.to - 0.1) spans.push([x, run.counter.to]);
@@ -285,8 +287,9 @@ function drawElevation(
       const r = floorPieces.find((p) => p.kind === "range");
       if (r) box(r.x, ext.counterTop, r.width, hood.elevation - ext.counterTop, `fill="${pal.splash}" stroke="none"`);
     }
-    // a quiet word in the widest clear stretch
-    const widest = spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
+    // a quiet word in the widest clear stretch, beside the window
+    const clear = win ? spans.flatMap(([a, b]): Array<[number, number]> => [[a, Math.min(b, win.from)], [Math.max(a, win.to), b]]) : spans;
+    const widest = clear.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
     if (widest && Number.isFinite(upperBottom)) {
       const faucetXs = ext.sinks;
       let cx = (widest[0] + widest[1]) / 2;
@@ -295,6 +298,16 @@ function drawElevation(
       const b = textBox(t);
       if (b.x0 > X(widest[0]) && b.x1 < X(widest[1]) && (zTop - ext.counterTop) * sc > F.word * 1.6) sh.text(t);
     }
+  }
+  // the window over the counter (no wall cabinets there)
+  if (win) {
+    const w = win.to - win.from;
+    const h = win.head - win.sill;
+    box(win.from, win.sill, w, h, `fill="${pal.bg}" stroke="${pal.ink}" stroke-width="${n(lw * 1.2)}"`);
+    box(win.from + 2, win.sill + 2, w - 4, h - 4, `fill="none" stroke="${pal.ink2}" stroke-width="0.8"`);
+    sh.push(line(X(win.from + 2), Y(win.sill + h / 2), X(win.to - 2), Y(win.sill + h / 2), pal.ink2, 0.8));
+    const t: TextSpec = { x: X(win.from + w / 2), y: Y(win.sill + h * 0.72), text: "Window", size: F.word, fill: pal.ink2, halo: pal.bg };
+    if (textWidth(t.text, t.size) + 4 < (w - 4) * sc) sh.text(t);
   }
   if (ext.showCeiling) {
     const y = Y(layout.ceiling);
@@ -420,8 +433,6 @@ function drawElevation(
         const dh = Math.min(5, h * 0.2);
         front(x, zt - dh, w, dh);
         pull(x + w / 2, zt - dh / 2, Math.min(w * 0.4, 8), false);
-        sh.push(line(X(x), Y(zt - dh), X(x), Y(0), pal.faint, 0.8, `stroke-dasharray="3 3"`));
-        sh.push(line(X(x + w), Y(zt - dh), X(x + w), Y(0), pal.faint, 0.8, `stroke-dasharray="3 3"`));
         sh.extend(X(x), Y(zt), X(x + w), Y(0));
         labels.push({ p, zone: [x, 4, w, zt - dh - 6], halo: pal.bg });
         break;
@@ -612,6 +623,13 @@ function drawElevation(
     for (let i = 1; i < count; i++) box(x + 0.4, z0 + (h * i) / count - t / 2, w - 0.8, t, `fill="${pal.ink2}" stroke="none"`);
   }
 
+  // a desk's top board, and the side panels it stands on beside an open bay
+  const deskTop = layout.variant === "desk" ? Math.max(...run.pieces.map((p) => p.elevation + p.height)) : 0;
+  if (deskTop) {
+    for (const x of deskLegs(run)) box(x, 0, 0.75, deskTop, `fill="${fill}" stroke="${pal.ink}" stroke-width="${lw}"`);
+    box(0, deskTop, L, 0.75, `fill="${fill}" stroke="${pal.ink}" stroke-width="${lw}"`);
+  }
+
   // TV across the media bays
   if (media.length) {
     const x0 = Math.min(...media.map((p) => p.x));
@@ -678,15 +696,13 @@ function drawElevation(
 
   // ------------------------------------------------ labels
   const plain = opts.labels === "plain";
-  // plain words carry the size the dimension string shows (fillers merged in)
-  const sizes = chainSizes(floorPieces, upperPieces, L);
   for (const lb of labels) {
     const [zx, zz, zw, zh] = lb.zone;
     if (zw <= 0 || zh <= 0) continue;
     const bx: Box = { x0: X(zx), x1: X(zx + zw), y0: Y(zz + zh), y1: Y(zz) };
     if (plain) {
       // customer words: the closet sections' own words first, then the piece's words, first that fits
-      const words = [...(lb.words && lb.p.kind.startsWith("closet") ? [lb.words] : []), ...sizedPlainLabel(lb.p, sizes)];
+      const words = [...(lb.words && lb.p.kind.startsWith("closet") ? [lb.words] : []), ...plainLabel(lb.p, sinkOver(lb.p, ext.cuts))];
       for (const t of words) if (placeLines(sh, bx, [{ text: t, size: F.label, bold: true }], pal, lb.halo)) break;
       continue;
     }
@@ -796,10 +812,11 @@ function heightLadder(
     const toe = toeFor(layout, p);
     if (toe) add(toe);
     if (p.kind === "vanity" && p.elevation > 0) add(p.elevation);
-    if (!p.appliance && p.kind !== "filler") add(p.elevation + p.height);
+    if (!p.appliance && p.kind !== "filler" && layout.variant !== "desk") add(p.elevation + p.height);
     if (p.kind === "panel") add(Math.min(5, p.height * 0.12));
   }
   if (ext.counterTop) add(ext.counterTop);
+  if (layout.variant === "desk" && floor.length) add(Math.max(...floor.map((p) => p.elevation + p.height)) + 0.75);
   for (const p of upper) {
     if (p.kind === "hood") {
       add(p.elevation);

@@ -301,8 +301,19 @@ describe("customer price equals the cost report", () => {
       // ranges
       for (const p of cust.areas) {
         expect(p.low).toBeLessThanOrEqual(p.high);
-        expect(p.low).toBe(roundPrice(p.mid * table.rangeLow));
-        expect(p.high).toBe(roundPrice(p.mid * table.rangeHigh));
+        // one room is the whole job: its range is the total's range, the minimum included
+        if (cust.areas.length === 1) expect([p.low, p.high], tag).toEqual([cust.total.low, cust.total.high]);
+        else if (rep.minimumAdded === 0) {
+          expect(p.low).toBe(roundPrice(p.mid * table.rangeLow));
+          expect(p.high).toBe(roundPrice(p.mid * table.rangeHigh));
+        }
+      }
+      // the parts of the price add up to the range shown, and a small part never reads $0
+      const gs = cust.groups || [];
+      if (gs.length) {
+        expect(gs.reduce((t, g) => t + g.low, 0), tag).toBe(cust.total.low);
+        expect(gs.reduce((t, g) => t + g.high, 0), tag).toBe(cust.total.high);
+        for (const g of gs) expect(g.high, tag).toBeGreaterThan(0);
       }
       // the total's low end never shows under the minimum job
       const tot = cust.total;

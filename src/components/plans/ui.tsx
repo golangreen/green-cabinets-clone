@@ -1,13 +1,68 @@
 // Price my plans: small building blocks every step uses. Big targets (44 px
 // and up), labels on everything, keyboard friendly, calm.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, Minus, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft, Check, Minus, Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { formatLength, lengthFieldText, parseLength, type LengthUnit } from "@/lib/plans/units";
 import { useBackCloses } from "./flowHistory";
+import "./plans.css";
+
+// ------------------------------------------------------------ screen shapes
+
+/** Any phone held sideways, and a folding phone open sideways: two pages. */
+const BOOK = "(min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape)";
+/** A folding phone open upright: a page above, a page below. */
+const STACK = "(min-width: 600px) and (max-width: 767.98px) and (orientation: portrait)";
+
+function useMedia(query: string): boolean {
+  const on = useCallback(
+    (fn: () => void) => {
+      const m = typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
+      m?.addEventListener?.("change", fn);
+      return () => m?.removeEventListener?.("change", fn);
+    },
+    [query],
+  );
+  return useSyncExternalStore(on, () => Boolean(window.matchMedia?.(query)?.matches), () => false);
+}
+
+/** True when a sheet has a page of its own for its picture. */
+export function useSheetPages(): boolean {
+  return useMedia(`${BOOK}, ${STACK}`);
+}
+
+/**
+ * Sheets are drawers on phones, and on folding phones in every position. Chosen as the
+ * sheet opens and kept until it closes, so folding the phone never restarts the form in it.
+ */
+export function useDrawer(open: boolean): boolean {
+  const now = useMedia(`(max-width: 767.98px), ${BOOK}`);
+  const kept = useRef(now);
+  if (!open) kept.current = now;
+  return kept.current;
+}
+
+/** True while the on-screen keyboard covers part of the page. */
+function useKeyboardUp(): boolean {
+  const on = useCallback((fn: () => void) => {
+    const v = window.visualViewport;
+    v?.addEventListener("resize", fn);
+    return () => v?.removeEventListener("resize", fn);
+  }, []);
+  const read = () => {
+    const v = window.visualViewport;
+    return Boolean(v && window.innerHeight - v.height * v.scale > 100);
+  };
+  return useSyncExternalStore(on, read, () => false);
+}
+
+/** A dialog whose middle scrolls while its Close button (44 px, its X on the line of the right padding) stays. On a folding phone it keeps to the right page (plans.css). */
+export const DIALOG =
+  "plan-dialog flex max-h-[calc(100dvh-24px)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-ink-2 p-0 text-ivory sm:p-0 [&>button:last-child]:right-3 [&>button:last-child]:top-5 sm:[&>button:last-child]:right-[18px] sm:[&>button:last-child]:top-[27px] [&>button:last-child]:flex [&>button:last-child]:h-11 [&>button:last-child]:w-11 [&>button:last-child]:items-center [&>button:last-child]:justify-center [&>button:last-child]:rounded-full [&>button:last-child]:!bg-transparent [&>button:last-child]:text-ivory";
+/** The part of it that scrolls. */
+export const DIALOG_BODY = "plan-dialog-body min-h-0 overflow-y-auto overscroll-contain p-6 sm:p-8";
 
 /** Toast buttons big enough for every finger (44 px), in the site's colors. */
 export const TOAST_BUTTONS = {
@@ -133,7 +188,7 @@ export function ChoiceGroup<T extends string>({
             {o.visual}
             <span className="min-w-0 flex-1">
               <span className="block font-display text-[0.98rem] font-medium leading-snug text-ivory">{o.title}</span>
-              {o.hint && <span className="mt-0.5 block font-display text-[0.85rem] leading-snug text-stone">{o.hint}</span>}
+              {o.hint && <span className="mt-0.5 block font-display text-sm leading-snug text-stone">{o.hint}</span>}
             </span>
             {layout === "tile" ? (
               on && (
@@ -277,10 +332,16 @@ export function LengthField({
   max = 1200,
   hint,
   flagged,
+  onClear,
+  start,
 }: {
   label: string;
   value: number | undefined;
   onChange: (inches: number) => void;
+  /** An optional size: emptying the field forgets it. */
+  onClear?: () => void;
+  /** Where plus and minus begin while the field is empty. */
+  start?: number;
   unit?: LengthUnit;
   /** Inches per minus / plus tap. */
   step?: number;
@@ -304,11 +365,17 @@ export function LengthField({
 
   const commit = (t: string) => {
     setText(t);
+    if (!t.trim()) onClear?.();
     const v = parseLength(t, unit);
     if (v != null && v >= min && v <= max) onChange(v);
   };
   const bump = (dir: 1 | -1) => {
     const base = parsed ?? value ?? 0;
+    if (!base && start) {
+      setText(lengthFieldText(start, unit));
+      onChange(start);
+      return;
+    }
     const next = Math.min(max, Math.max(min, Math.round((base + dir * nudge) / nudge) * nudge || base + dir * nudge));
     setText(lengthFieldText(next, unit));
     onChange(next);
@@ -317,10 +384,10 @@ export function LengthField({
   return (
     <div>
       <label htmlFor={id} className="mb-2 block font-display text-[0.95rem] text-ivory">
-        {label}
+        {label} {onClear && <span className="text-stone">(optional)</span>}
       </label>
       <div className="flex items-center gap-2">
-        <RoundButton label={`Shorter: ${label}`} onClick={() => bump(-1)} disabled={(parsed ?? value ?? 0) <= min}>
+        <RoundButton label={`Shorter: ${label}`} onClick={() => bump(-1)} disabled={!(start && !parsed) && (parsed ?? value ?? 0) <= min}>
           <Minus className="h-5 w-5" aria-hidden="true" />
         </RoundButton>
         <input
@@ -341,6 +408,8 @@ export function LengthField({
             if (!bad && parsed != null) setText(lengthFieldText(parsed, unit));
           }}
           onChange={(e) => commit(e.target.value)}
+          // "Done" on the phone keyboard puts the keyboard away.
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           placeholder={unit === "ft" ? "12 ft 6 in" : "36 in"}
           className={cn(
             "h-12 min-w-0 flex-1 rounded-xl border bg-white/[0.04] px-4 text-center font-display text-[1.05rem] text-ivory placeholder:text-ivory/30 focus:outline-none focus-visible:outline-2 focus-visible:outline-brass",
@@ -351,7 +420,7 @@ export function LengthField({
           <Plus className="h-5 w-5" aria-hidden="true" />
         </RoundButton>
       </div>
-      <p id={`${id}-echo`} aria-live="polite" className={cn("mt-1.5 min-h-[1.25rem] text-center font-display text-[0.82rem]", bad ? "text-[#E9AE93]" : "text-stone")}>
+      <p id={`${id}-echo`} aria-live="polite" className={cn("mt-1.5 min-h-[1.25rem] text-center font-display text-sm leading-5", bad ? "text-[#E9AE93]" : "text-stone")}>
         {bad
           ? parsed != null && parsed > max
             ? `That looks too big. Try a size up to ${formatLength(max)}.`
@@ -405,6 +474,7 @@ export function ResponsiveSheet({
   children,
   footer,
   wide,
+  picture,
   bodyClassName,
   onCloseAutoFocus,
 }: {
@@ -415,12 +485,15 @@ export function ResponsiveSheet({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Goes on a page of its own on phones held sideways and folding phones (see useSheetPages). */
+  picture?: ReactNode;
   /** Extra classes for the scrolling body (e.g. scroll padding under a sticky drawing). */
   bodyClassName?: string;
   /** Where focus goes when the sheet closes (call preventDefault to take over). */
   onCloseAutoFocus?: (e: Event) => void;
 }) {
-  const mobile = useIsMobile();
+  const mobile = useDrawer(open);
+  const typing = useKeyboardUp();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The phone's Back button closes the sheet before it leaves the step.
   useBackCloses(open, () => onOpenChange(false));
@@ -430,33 +503,38 @@ export function ResponsiveSheet({
       // autoFocus: focus moves into the sheet (to its title) and Tab stays inside.
       <Drawer open={open} onOpenChange={onOpenChange} shouldScaleBackground={false} autoFocus>
         <DrawerContent
-          className="max-h-[92dvh] border-white/10 bg-ink-2 text-ivory focus:outline-none"
+          className="plan-sheet max-h-[92dvh] [&>div:first-child]:shrink-0 overflow-hidden border-white/10 bg-ink-2 text-ivory focus:outline-none"
+          data-pages={picture ? "" : undefined}
+          data-typing={typing ? "" : undefined}
           onCloseAutoFocus={closeFocus}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             titleRef.current?.focus({ preventScroll: true });
           }}
         >
-          <DrawerClose
-            aria-label="Close"
-            className="plan-press absolute right-3 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full text-ivory/70 hover:text-ivory"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </DrawerClose>
-          <div className="px-5 pb-2 pr-14 pt-3">
-            <DrawerTitle ref={titleRef} tabIndex={-1} className="font-lux text-[1.75rem] font-medium leading-tight text-ivory outline-none">
-              {title}
-            </DrawerTitle>
-            {description ? (
-              <DrawerDescription className="mt-1 font-display text-sm text-stone">{description}</DrawerDescription>
-            ) : (
-              <DrawerDescription className="sr-only">{typeof title === "string" ? title : "Details"}</DrawerDescription>
-            )}
+          {picture ? <div className="plan-sheet-picture">{picture}</div> : null}
+          <div className="plan-sheet-main relative flex min-h-0 flex-1 flex-col">
+            <DrawerClose
+              aria-label="Close"
+              className="plan-press plan-sheet-close absolute right-2 top-2 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full text-ivory/70 hover:text-ivory"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </DrawerClose>
+            <div className="plan-sheet-head px-5 pb-2 pr-14 pt-3">
+              <DrawerTitle ref={titleRef} tabIndex={-1} className="plan-sheet-title font-lux text-[1.75rem] font-medium leading-tight text-ivory outline-none">
+                {title}
+              </DrawerTitle>
+              {description ? (
+                <DrawerDescription className="plan-sheet-desc mt-1 font-display text-sm text-stone">{description}</DrawerDescription>
+              ) : (
+                <DrawerDescription className="sr-only">{typeof title === "string" ? title : "Details"}</DrawerDescription>
+              )}
+            </div>
+            <div className={cn("plan-sheet-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4", bodyClassName)} data-vaul-no-drag>
+              {children}
+            </div>
+            {footer && <div className="plan-sheet-foot border-t border-white/10 bg-ink-2 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">{footer}</div>}
           </div>
-          <div className={cn("plan-sheet-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4", bodyClassName)} data-vaul-no-drag>
-            {children}
-          </div>
-          {footer && <div className="border-t border-white/10 bg-ink-2 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">{footer}</div>}
         </DrawerContent>
       </Drawer>
     );
@@ -466,7 +544,8 @@ export function ResponsiveSheet({
       <DialogContent
         onCloseAutoFocus={closeFocus}
         className={cn(
-          "flex max-h-[88vh] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-ink-2 p-0 text-ivory [&>button:last-child]:right-5 [&>button:last-child]:top-5",
+          DIALOG,
+          "max-h-[88dvh] w-[calc(100%-3rem)]",
           wide ? "max-w-4xl" : "max-w-2xl",
         )}
       >
@@ -492,15 +571,35 @@ export function ResponsiveSheet({
  * bottom of the screen while the step scrolls, full width, content lined up
  * with the step (narrow for most steps, wide for materials and design).
  */
-export function ActionBar({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
+export function ActionBar({ children, className, wide, top }: { children: ReactNode; className?: string; wide?: boolean; /** Phones only: a line above the buttons. */ top?: ReactNode }) {
   return (
     <div
       className={cn(
-        "sticky bottom-0 z-30 mx-[calc(50%-50vw)] mt-10 border-t border-white/10 bg-ink px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6",
+        "plan-bar sticky bottom-0 z-30 mx-[calc(50%-50vw)] mt-8 border-t border-white/10 bg-ink px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6",
         className,
       )}
     >
-      <div className={cn("mx-auto flex items-center gap-3", wide ? "max-w-[1152px]" : "max-w-3xl")}>{children}</div>
+      {top && <div className="plan-bar-top mb-3 sm:hidden">{top}</div>}
+      <div className={cn("plan-bar-in mx-auto flex items-center gap-3", wide ? "max-w-[1152px]" : "max-w-3xl")}>{children}</div>
+    </div>
+  );
+}
+
+/** Back in the action bar: an arrow alone on phones, so the main button always fits. */
+export function BackButton({ onClick, to }: { onClick: () => void; /** "to your rooms" */ to?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={to ? `Back ${to}` : "Back"} className="plan-back lux-btn-ghost !min-h-[52px] shrink-0 !px-4">
+      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+      <span className="plan-long">Back</span>
+    </button>
+  );
+}
+
+/** A calm note with what to do about it. */
+export function Note({ children, className, role }: { children: ReactNode; className?: string; role?: "status" | "alert" }) {
+  return (
+    <div role={role} className={cn("rounded-2xl border border-brass/40 bg-brass/[0.07] px-4 py-3 font-display text-[0.95rem] leading-relaxed text-ivory", className)}>
+      {children}
     </div>
   );
 }

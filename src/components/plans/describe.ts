@@ -1,5 +1,8 @@
 // Plain words for what is in a room: "Cabinets along 2 walls: 12 ft and 9 ft. Island: 8 ft."
-import type { Area, AreaKind, DoorStyle, HardwareStyle } from "@plans/types.ts";
+import type { Area, AreaKind, AreaLayout, DoorStyle, HardwareStyle, IslandAdvice, LeftOut, Materials, PriceGroupId } from "@plans/types.ts";
+import { layoutArea } from "@plans/layout.ts";
+import { hasCounter } from "@plans/catalog.ts";
+import { lookupFinish } from "@/lib/plans/finishLookup";
 import { formatLength } from "@/lib/plans/units";
 
 const NUM_WORDS = ["no", "1", "2", "3", "4", "5", "6"];
@@ -87,7 +90,7 @@ export function formatMoney(v: number): string {
   return money.format(Math.round(v || 0));
 }
 export function formatRange(r: { low: number; high: number }): string {
-  return `${formatMoney(r.low)} to ${formatMoney(r.high)}`;
+  return r.low === r.high ? `About ${formatMoney(r.low)}` : `${formatMoney(r.low)} to ${formatMoney(r.high)}`;
 }
 
 /** Who sees the plans, in plain words (the plan reader is Google's AI). */
@@ -99,17 +102,105 @@ export const PHOTO_AI_WORDS = "When we make a photo look of your room, Google's 
 /** Who sees the plans when AI reading is switched off. */
 export const PRIVACY_WORDS_NO_AI = "Your plans are private: only Green Cabinets sees your plans and details.";
 
-/** The Plans step when AI reading is switched off. */
+/** The Plans step of the iPhone app when AI reading is switched off. */
 export const READER_OFF_WORDS = "Add your plans, then tell us your rooms and sizes. We check every size against your plans before your final price.";
+
+/** The "I have plans" card: what happens with them, with AI reading off and on. */
+export const PLANS_CARD_WORDS = "Send them and we price them for you within 1 business day.";
+export const PLANS_CARD_WORDS_AI = "Add them and we find every cabinet, vanity, closet and built-in on them.";
 
 /** What the price covers, the same words as the proposal. */
 export const INCLUDED = ["Design and drawings", "Building your cabinets", "Delivery", "Installation"];
 export const NOT_INCLUDED = ["Appliances", "Sinks and faucets", "Plumbing", "Electrical", "Permits"];
 
-/** The same lists for a job with or without installation (delivery only moves it to "not included"). */
-export function includedFor(install: boolean): { included: string[]; notIncluded: string[] } {
-  if (install) return { included: INCLUDED, notIncluded: NOT_INCLUDED };
-  return { included: INCLUDED.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...NOT_INCLUDED] };
+/**
+ * The same lists for this job: delivery only moves installation to "not included", and a
+ * countertop is listed where it belongs. Leave `counter` out for rooms that never have one.
+ */
+export function includedFor(install: boolean, counter?: "picked" | "none"): { included: string[]; notIncluded: string[] } {
+  const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
+  const notIncluded = counter === "none" ? ["Countertop", ...NOT_INCLUDED] : NOT_INCLUDED;
+  if (install) return { included, notIncluded };
+  return { included: included.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...notIncluded] };
+}
+
+/** The total in plain groups. */
+export const GROUP_WORDS: Record<PriceGroupId, string> = {
+  cabinets: "Cabinets",
+  counter: "Countertop",
+  handles: "Handles",
+  install: "Installation",
+  delivery: "Design and delivery",
+};
+
+/** Our homepage ranges are for cabinets alone; this tool prices the whole job. */
+export const CABINETS_ONLY_WORDS = "The ranges on our Pricing page are for cabinets only.";
+
+/** Heights of the cabinets above the counter. */
+export const HEIGHT_CHOICES = [
+  { value: "30", title: "Shorter", hint: "30 in" },
+  { value: "36", title: "Standard", hint: "36 in" },
+  { value: "42", title: "Tall", hint: "42 in" },
+] as const;
+
+/** On a 3D picture: exact when we have the supplier's photo of the finish, honest when we do not. */
+export const EXACT_WORDS = "Exact materials, 3D";
+export const CLOSE_WORDS = "Color is close. We bring the real sample.";
+
+/** Do we have the supplier's own photo of everything this room shows in color? */
+export function exactColors(m: Materials, kind: AreaKind): boolean {
+  const ids = [m.finish, ...(hasCounter(kind) && m.counter !== "none" && m.counter !== "own" ? [m.counter] : [])];
+  return ids.every((id) => lookupFinish(id)?.realPhoto);
+}
+
+// ------------------------------------------------------------ what does not fit
+
+const LEFT_OUT_WORDS: Partial<Record<LeftOut, string>> = { sink: "the sink", dishwasher: "the dishwasher", range: "the stove", fridge: "the fridge", tall: "the tall pantry" };
+
+/** "This kitchen is tight. We left out the dishwasher for now ..." Empty when nothing is missing. */
+export function tightWords(items: LeftOut[]): string {
+  const names = items.map((i) => LEFT_OUT_WORDS[i]).filter(Boolean) as string[];
+  return names.length ? `This kitchen is tight. We left out ${list(names)} for now and will work it out with you.` : "";
+}
+
+/** What the person asked for that is not in the room. */
+export function leftOutOf(area: Area, layout: AreaLayout = layoutArea(area)): LeftOut[] {
+  if (layout.leftOut) return layout.leftOut;
+  const app = area.kitchen?.appliances;
+  if (!app) return [];
+  const kinds = new Set(layout.runs.flatMap((r) => r.pieces.map((p) => p.kind)));
+  const asked: Array<[LeftOut, boolean, boolean]> = [
+    ["sink", app.sink, kinds.has("sink-base")],
+    ["dishwasher", app.dishwasher, kinds.has("dishwasher")],
+    ["range", app.range, kinds.has("range")],
+    ["fridge", app.fridge, kinds.has("fridge")],
+  ];
+  return asked.filter(([, want, has]) => want && !has).map(([id]) => id);
+}
+
+/** Why an island does not fit, and what to do about it. */
+export function islandWords(advice: IslandAdvice): string {
+  if (advice.reason === "facing") return "We can not tell yet if an island fits between your two walls. Tell us how far apart they are, or leave it out.";
+  const where = advice.reason === "across" ? "between your cabinets and the wall across" : "between your cabinets";
+  return advice.fits
+    ? `This island is too big for the space ${where}. Try a smaller one, or leave it out.`
+    : `There is not enough space for an island ${where}. Leave it out, or send it as it is and we will work it out with you.`;
+}
+
+export const PENINSULA_WORDS = "This peninsula does not fit here. Leave it out, or send it as it is and we will work it out with you.";
+export const DEPTH_WORDS = "The cabinets on one side wall are longer than the room is deep. Please check the sizes.";
+const SIZES_WORDS = "Some of these sizes do not fit together. Please check them, and we will go over them with you.";
+
+/** Everything the person should know about a room before the price, in plain sentences. */
+export function roomNotes(area: Area, layout: AreaLayout): string[] {
+  const failed = (id: string) => layout.checks.some((c) => c.id === id && !c.ok);
+  return [
+    failed("island") ? "The island does not fit as drawn. Edit the sizes to make it smaller or leave it out." : "",
+    failed("peninsula") ? PENINSULA_WORDS : "",
+    failed("fit") ? SIZES_WORDS : "",
+    failed("depth") ? DEPTH_WORDS : "",
+    tightWords(leftOutOf(area, layout)),
+  ].filter(Boolean);
 }
 
 /** "Engineered Stone" -> "Quartz": countertop kinds in plain words, never repeating the name. */
@@ -122,12 +213,21 @@ export function stoneWords(category: string | undefined, name = ""): string {
   return plain;
 }
 
+/** The checks that only repeat that a piece is missing. */
+const CHECKS_OF: Partial<Record<LeftOut, string[]>> = {
+  sink: ["sink", "sink-landing", "sink-size", "dw", "window"],
+  dishwasher: ["dw"],
+  range: ["range", "range-landing"],
+  fridge: ["fridge", "fridge-landing"],
+  tall: ["tall"],
+};
+
 /**
  * The kitchen planning checks in customer words: good news as a short list,
  * anything to improve as a calm sentence with what we do about it. No scores,
  * no guideline names, no decimals.
  */
-export function customerChecks(checks: Array<{ id: string; ok: boolean; text: string }>): { good: string[]; fixes: string[] } {
+export function customerChecks(checks: Array<{ id: string; ok: boolean; text: string }>, leftOut: LeftOut[] = []): { good: string[]; fixes: string[] } {
   const FIX: Record<string, string> = {
     sink: "The cabinets look short for a sink. We will suggest a fix.",
     "sink-landing": "The sink has little counter on one side. We will suggest a fix.",
@@ -145,12 +245,19 @@ export function customerChecks(checks: Array<{ id: string; ok: boolean; text: st
     seating: "The island seats need a little more knee room. We will suggest a fix.",
     "seating-peninsula": "The peninsula seats need a little more knee room. We will suggest a fix.",
     aisle: "The walkway between the counters is tight. We will suggest a fix.",
-    fit: "Some of these sizes do not fit together. Please check them, and we will go over them with you.",
+    depth: DEPTH_WORDS,
+    window: "The sink does not line up with the window. We will suggest a fix.",
+    "vanity-sinks": "Two sinks need a wider vanity, so we drew one. We will look at it with you.",
+    fit: SIZES_WORDS,
     compact: "This is a small kitchen, so we used a narrower dishwasher and stove to fit everything.",
   };
   const good: string[] = [];
   const fixes: string[] = [];
+  const tight = tightWords(leftOut);
+  if (tight) fixes.push(tight);
   for (const c of checks) {
+    // Something is missing: no "room for everything", and no second line about the missing piece.
+    if (tight && (c.ok ? /^room for everything/i.test(c.text) : leftOut.some((l) => CHECKS_OF[l]?.includes(c.id)))) continue;
     if (c.ok) good.push(c.text.replace(/(\d+(?:\.\d+)?) ft/g, (_m, v: string) => `${Math.round(Number(v))} ft`));
     else fixes.push(FIX[c.id] || "Something here could work better. We will suggest a fix.");
   }

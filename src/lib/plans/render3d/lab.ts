@@ -137,11 +137,8 @@ async function runGrid() {
     interactive: false,
     quality: (params.get("q") as "high" | "low") || "high",
     background: params.get("bg") ? `#${params.get("bg")}` : undefined,
-    shadows: params.get("sm") === "pcf" ? "pcf" : undefined,
   });
   (window as unknown as { __plan: unknown }).__plan = plan;
-  const dbg = (plan as unknown as { __debug: { gtao: { output: number } | null } }).__debug;
-  if (params.get("ao") && dbg.gtao) dbg.gtao.output = Number(params.get("ao"));
   const pool = params.get("set") === "extra" ? EXTRA_SCENES : LAB_SCENES;
   const list = pool.filter((s) => !only || only.split(",").includes(s.name));
   for (const s of list) {
@@ -150,7 +147,6 @@ async function runGrid() {
     // ?finish= and ?door= try another finish or door style on every scene
     const mats = { ...s.materials, ...(params.get("finish") ? { finish: params.get("finish")! } : {}), ...(params.get("door") ? { door: params.get("door") as Materials["door"] } : {}) };
     await plan.show(layout, mats);
-    tune(plan, params);
     const cam = params.get("cam");
     const views: Array<View | "close"> = cam ? ["close"] : extraViews ? ["angle", "front", "top"] : ["angle"];
     for (const v of views) {
@@ -177,44 +173,6 @@ async function runGrid() {
   plan.dispose();
   status.textContent = `Done: ${window.__lab.results.length} renders`;
   window.__lab.done = true;
-}
-
-/** Lighting overrides for tuning by eye: ?exp=&key=&hemi=&env=&fill=&rim= (multipliers of PI where physical). */
-function tune(plan: unknown, params: URLSearchParams) {
-  const d = (plan as { __debug: { renderer: { toneMappingExposure: number }; scene: { environmentIntensity: number }; rig: Record<string, { intensity: number }> } }).__debug;
-  const num = (k: string) => (params.get(k) !== null ? Number(params.get(k)) : null);
-  const exp = num("exp");
-  if (exp !== null) d.renderer.toneMappingExposure = exp;
-  const env = num("env");
-  if (env !== null) d.scene.environmentIntensity = env;
-  for (const k of ["key", "hemi", "fill", "rim"]) {
-    const v = num(k);
-    if (v !== null) d.rig[k].intensity = v * Math.PI;
-  }
-  const fl = num("floor");
-  const dd = d as unknown as { floor: { material: { color: { setScalar: (v: number) => void }; clearcoat: number; envMapIntensity: number; roughness: number } } };
-  if (fl !== null) dd.floor.material.color.setScalar(fl);
-  const fcc = num("fcc");
-  if (fcc !== null) dd.floor.material.clearcoat = fcc;
-  const fenv = num("fenv");
-  if (fenv !== null) dd.floor.material.envMapIntensity = fenv;
-  // ?nomap=1 drops the finish photo (to tell texture shimmer from geometry aliasing)
-  if (params.get("nomap")) {
-    (d.scene as unknown as { traverse: (f: (o: { material?: { name?: string; map: unknown; needsUpdate: boolean } }) => void) => void }).traverse((o) => {
-      const m = o.material;
-      if (m && m.name?.startsWith("front:")) {
-        m.map = null;
-        m.needsUpdate = true;
-      }
-    });
-  }
-  const sr = num("sr");
-  const key = d.rig.key as unknown as { shadow: { radius: number; blurSamples: number; intensity: number; needsUpdate: boolean } };
-  if (sr !== null) key.shadow.radius = sr;
-  const si = num("si");
-  if (si !== null) key.shadow.intensity = si;
-  const bs = num("bs");
-  if (bs !== null) key.shadow.blurSamples = bs;
 }
 
 async function runLive(name: string) {
