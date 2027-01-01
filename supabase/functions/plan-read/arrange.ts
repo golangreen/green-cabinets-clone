@@ -446,6 +446,9 @@ function withoutPeninsula(sides: Side[], pen: Record<string, unknown>, shape: un
   return fits < 0 ? sides : sides.filter((_, i) => i !== fits);
 }
 
+/** A piece wider than any cabinet, with no code: the plan shows one box for several cabinets. */
+const inBoxes = <T extends DrawnFloor | DrawnUpper>(p: T, max: number): T[] => (p.code || p.width <= max ? [p] : plainBoxes(p.width).map((b) => ({ ...p, width: b.width })));
+
 /** The reader's `sides` as walls, or undefined when no wall's pieces could be read. `o` is the kitchen item as answered. */
 export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefined {
   const pen = obj(o.peninsula);
@@ -460,8 +463,9 @@ export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefi
   if (!sides.some((s) => s.floor.some((f) => f.kind !== "open" && f.kind !== "filler" && f.kind !== "corner"))) return undefined;
 
   for (const s of sides) {
-    // one long stretch of counter with no cabinets drawn in it
-    s.floor = s.floor.flatMap((f) => ((f.kind === "base" || f.kind === "drawers") && !f.code && f.width > 42 ? plainBoxes(f.width).map((b) => ({ ...b, kind: f.kind, ...(f.depth ? { depth: f.depth } : {}) })) : [f]));
+    // one long stretch with no cabinets drawn in it
+    s.floor = s.floor.flatMap((f) => (f.kind === "base" || f.kind === "drawers" || f.kind === "tall" ? inBoxes(f, 42) : [f]));
+    s.upper = s.upper?.flatMap((u) => (u.kind === "wall" ? inBoxes(u, 48) : [u]));
   }
 
   if (hasPen) {

@@ -232,6 +232,12 @@ describe("pieces in the reader's words", () => {
   it("takes a list of objects too", () => {
     expect(one({ kind: "drawers", width: 30, code: "DB30" })).toEqual({ kind: "drawers", width: 30, code: "DB30" });
   });
+  it("makes cabinets of one long box of tall or wall cabinets too, never of a printed code", () => {
+    const k = read({ shape: "one-wall", sides: [wall("top", ["tall 54", "sink 36", "base 60 B60", "fridge 30"], { upper: ["open 54", "wall 96 42 high", "wall 30 18 high"] })] }).k;
+    expect(words(k.drawn!.walls[0].floor)).toBe("tall 27, tall 27, sink 36, base 60, fridge 30");
+    expect(k.drawn!.walls[0].upper!.map((u) => `${u.kind} ${u.width}`)).toEqual(["open 54", "wall 33", "wall 33", "wall 30", "wall 30"]);
+  });
+
   it("makes cabinets of a long stretch of counter with no lines in it", () => {
     const k = read({ shape: "one-wall", sides: [wall("top", ["sink 36", "base 70"])] }).k;
     expect(k.drawn!.walls[0].floor.slice(1).every((f) => f.kind === "base" && f.width <= 36)).toBe(true);
