@@ -4,7 +4,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Check } from "lucide-react";
 import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
-import { counterOptions, finishGroups, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
+import { counterOptions, finishGroups, firstLookUrl, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
 import { FINISH_LOOKS, FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishLook, finishTabs, type FinishLook, type FinishTab } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
 import { roundPrice } from "@plans/sell.ts";
@@ -20,8 +20,10 @@ type Change<T> = (v: T) => string | undefined;
 // ------------------------------------------------------------ swatches
 
 export function SwatchImage({ info, className, size = 240 }: { info: FinishInfo | undefined; className?: string; size?: number }) {
+  // our own small photo; the supplier's only if ours is missing
+  const [missing, setMissing] = useState<string>();
   if (!info) return <span className={cn("block bg-white/10", className)} aria-hidden="true" />;
-  const src = info.thumb || info.image;
+  const src = missing === info.id ? info.thumb || info.image : firstLookUrl(info);
   if (src) {
     return (
       <img
@@ -31,6 +33,7 @@ export function SwatchImage({ info, className, size = 240 }: { info: FinishInfo 
         decoding="async"
         width={size}
         height={size}
+        onError={() => setMissing(info.id)}
         className={cn("block object-cover", className)}
         style={info.hex ? { backgroundColor: info.hex } : undefined}
       />

@@ -20,6 +20,8 @@ export function Preview3D({ area, materials, className }: { area: Area; material
   const [loading, setLoading] = useState(true);
   // until the first room is drawn the cover is solid: no empty floor showing through
   const [drawn, setDrawn] = useState(false);
+  // a new color usually shows at once: the picture only dims when it takes a while
+  const [slow, setSlow] = useState(false);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>("angle");
   const shown = useRef(0);
@@ -74,6 +76,13 @@ export function Preview3D({ area, materials, className }: { area: Area; material
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, area, materials.door, materials.finish, materials.counter, materials.hardware]);
 
+  useEffect(() => {
+    setSlow(false);
+    if (!loading) return;
+    const t = window.setTimeout(() => setSlow(true), 700);
+    return () => window.clearTimeout(t);
+  }, [loading, area, materials]);
+
   const pick = (v: View) => {
     setView(v);
     scene.current?.setView(v);
@@ -110,7 +119,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
     <div className={cn("flex flex-col", className)}>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10 bg-[#E7E3DC]">
         <div ref={box} className="absolute inset-0" aria-hidden="true" />
-        {(loading || !ready) && !failed && (
+        {(loading || !ready) && (!drawn || slow) && !failed && (
           // the color sits inline, so the shimmer class (which sets its own background) cannot thin it
           <div
             className="plan-shimmer pointer-events-none absolute inset-0 !rounded-none"

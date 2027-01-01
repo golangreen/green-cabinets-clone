@@ -9,7 +9,7 @@
 // STONE_PRESETS tables, tunePhysical.
 
 import * as THREE from "three";
-import { lookupFinish, swatchUrl, type FinishInfo } from "@/lib/plans/finishLookup";
+import { firstLookUrl, lookupFinish, swatchUrl, type FinishInfo } from "@/lib/plans/finishLookup";
 import type { HardwareStyle } from "@plans/types.ts";
 import { seeded, hashString } from "./geom";
 
@@ -18,8 +18,10 @@ export interface Surface {
   mat: THREE.MeshPhysicalMaterial;
   /** Photo size in inches (u, v). */
   tile: [number, number];
-  /** Resolves when the photo is on the material (or the fallback is in place). */
+  /** Resolves when the finish can be shown: our own small photo, the supplier's, or the fallback. */
   ready: Promise<void>;
+  /** Resolves once the best picture is in: true when it replaced the small one (draw again then). */
+  sharp: Promise<boolean>;
   /** "photo" when the supplier photo loaded. */
   source: "photo" | "procedural" | "color";
   info?: FinishInfo;
@@ -222,6 +224,27 @@ export async function firstMaterialPhoto(urls: Array<string | undefined>, maxSid
     } catch {
       // try the next one
     }
+  }
+  throw new Error("no material photo");
+}
+
+/**
+ * The supplier photos to try for a finish, in order, and how lively each may be (see blockSpread).
+ * A stone's big photo is often a furnished room; the small one is always the slab itself. The first
+ * one is never turned down for being lively; only the second try has to look like a slab.
+ */
+export function photoPicks(info: FinishInfo): Array<{ url: string; limit: number }> {
+  const whole = WHOLE_SLABS.has(info.id);
+  const order = info.kind === "stone" && !whole ? [info.thumb, info.image] : [info.image, info.thumb];
+  const urls = [...new Set(order.filter(Boolean))] as string[];
+  return urls.map((url, i) => ({ url, limit: info.kind !== "stone" ? 0.14 : i === 0 || whole ? 1 : 0.11 }));
+}
+
+/** The first of these photos that looks like the material itself. */
+export async function pickPhoto(picks: Array<{ url: string; limit: number }>, maxSide: number): Promise<HTMLCanvasElement> {
+  for (const p of picks) {
+    const cv = await firstMaterialPhoto([p.url], maxSide, p.limit).catch(() => null);
+    if (cv) return cv;
   }
   throw new Error("no material photo");
 }
@@ -537,6 +560,8 @@ export interface LibOpts {
   /** Longest texture side for photos (1024 on phones). */
   maxTexture: number;
   anisotropy: number;
+  /** Show our own small photo first (the website), then the supplier's. */
+  firstLooks?: boolean;
 }
 
 function tex(src: HTMLCanvasElement, color: boolean, opts: LibOpts, tile: [number, number], mirrored = true): THREE.CanvasTexture {
@@ -626,6 +651,7 @@ export class MaterialLib {
 
   private applyPhoto(s: Surface, p: Preset, src: HTMLCanvasElement, tile: [number, number]) {
     const m = s.mat;
+    const old = [m.map, m.normalMap, m.roughnessMap];
     const mirrored = !s.stone;
     const map = tex(src, true, this.opts, tile, mirrored);
     this.textures.add(map);
@@ -646,6 +672,34 @@ export class MaterialLib {
     s.tile = tile;
     if (s.stone) this.settle(s, p);
     m.needsUpdate = true;
+    for (const t of old) if (t) {
+      t.dispose();
+      this.textures.delete(t);
+    }
+  }
+
+  /** Puts a finish's photo on: our own small one at once, then the supplier's. */
+  private dress(s: Surface, p: Preset, info: FinishInfo, fallback: () => void) {
+    const kind = s.stone ? "stone" : "panel";
+    const wear = (cv: HTMLCanvasElement) => {
+      const a = avgColor(cv);
+      s.avg = a.hex;
+      s.luminance = a.lum;
+      this.applyPhoto(s, p, cv, photoTile(kind, cv.width, cv.height));
+      s.source = "photo";
+    };
+    const first = this.opts.firstLooks ? firstLookUrl(info) : undefined;
+    const quick = first ? firstMaterialPhoto([first], this.opts.maxTexture, 1).then((cv) => (wear(cv), true)).catch(() => false) : Promise.resolve(false);
+    const full = pickPhoto(photoPicks(info).map((x) => ({ ...x, url: this.photoUrl(x.url) })), this.opts.maxTexture);
+    full.catch(() => undefined); // it is waited for below
+    s.sharp = quick.then(async (small) => {
+      const cv = await full.catch(() => null);
+      if (this.surfaces.get(`${s.stone ? "stone" : "front"}:${s.id}`) !== s) return false;
+      if (cv) wear(cv);
+      else if (!small) fallback();
+      return small && !!cv;
+    });
+    s.ready = quick.then((small) => (small ? undefined : s.sharp.then(() => undefined)));
   }
 
   /** A stone's color and sheen once it is known (its photo is in, or it is one plain color). */
@@ -702,6 +756,7 @@ export class MaterialLib {
       mat: this.physical(p, hex),
       tile: [24, 24],
       ready: Promise.resolve(),
+      sharp: Promise.resolve(false),
       source: "color",
       info,
       avg: hex,
@@ -712,7 +767,6 @@ export class MaterialLib {
     // fronts darken their own edges (the shadow inside a reveal) through vertex colors
     edgeShaded(s.mat);
     if (!info || info.kind === "paint") return s;
-    const urls = [...new Set([info.image, info.thumb].filter(Boolean))].map((u) => this.photoUrl(u));
     const fallback = () => {
       if (info.woodgrain) {
         const cv = woodCanvas(hex, hashString(id));
@@ -720,17 +774,8 @@ export class MaterialLib {
         s.source = "procedural";
       }
     };
-    s.ready = !urls.length
-      ? Promise.resolve(fallback())
-      : firstMaterialPhoto(urls, this.opts.maxTexture, 0.14)
-          .then((cv) => {
-            const a = avgColor(cv);
-            s.avg = a.hex;
-            s.luminance = a.lum;
-            this.applyPhoto(s, p, cv, photoTile("panel", cv.width, cv.height));
-            s.source = "photo";
-          })
-          .catch(fallback);
+    if (info.realPhoto) this.dress(s, p, info, fallback);
+    else fallback();
     return s;
   }
 
@@ -744,6 +789,7 @@ export class MaterialLib {
       mat: this.physical(p, hex),
       tile: [120, 60],
       ready: Promise.resolve(),
+      sharp: Promise.resolve(false),
       source: "color",
       info,
       avg: hex,
@@ -754,27 +800,13 @@ export class MaterialLib {
     s.mat.name = `stone:${id}`;
     this.settle(s, p);
     if (!info) return s;
-    // The big photo is often a furnished room; the small one is always the slab itself.
-    const order = WHOLE_SLABS.has(id) ? [info.image, info.thumb] : [info.thumb, info.image];
-    const urls = [...new Set(order.filter(Boolean))].map((u) => this.photoUrl(u));
-    // never turned down for being lively; only the second try has to look like a slab
-    const photo = () => firstMaterialPhoto(urls.slice(0, 1), this.opts.maxTexture, 1).catch(() => firstMaterialPhoto(urls.slice(1), this.opts.maxTexture, WHOLE_SLABS.has(id) ? 1 : 0.11));
     const fallback = () => {
       const cv = stoneCanvas(hex, hashString(id));
       this.applyPhoto(s, p, cv, [120, 60]);
       s.source = "procedural";
     };
-    s.ready = !urls.length
-      ? Promise.resolve(fallback())
-      : photo()
-          .then((cv) => {
-            const a = avgColor(cv);
-            s.avg = a.hex;
-            s.luminance = a.lum;
-            this.applyPhoto(s, p, cv, photoTile("stone", cv.width, cv.height));
-            s.source = "photo";
-          })
-          .catch(fallback);
+    if (info.realPhoto) this.dress(s, p, info, fallback);
+    else fallback();
     return s;
   }
 
