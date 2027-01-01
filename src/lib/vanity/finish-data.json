@@ -2262,6 +2262,516 @@
 "code": "U702 ST9"
 },
 {
+"id": "egger-h1225-st12",
+"file": "egger-h1225-st12",
+"name": "Trondheim Ash",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "White with grain",
+"hex": "#EFEBE8",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1225 ST12"
+},
+{
+"id": "egger-h1223-st19",
+"file": "egger-h1223-st19",
+"name": "Sevilla Ash",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale ash wood",
+"hex": "#E9DCCB",
+"size": [
+32,
+50
+],
+"photo": true,
+"code": "H1223 ST19"
+},
+{
+"id": "egger-h1384-st40",
+"file": "egger-h1384-st40",
+"name": "White Casella Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Very light oak",
+"hex": "#E2D0BE",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1384 ST40"
+},
+{
+"id": "egger-h3165-st12",
+"file": "egger-h3165-st12",
+"name": "Light Vicenza Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light beige oak",
+"hex": "#DAC1A7",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3165 ST12"
+},
+{
+"id": "egger-h1701-st12",
+"file": "egger-h1701-st12",
+"name": "White Tossini Elm",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Sandy light wood",
+"hex": "#D2C2AA",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1701 ST12"
+},
+{
+"id": "egger-h1176-st37",
+"file": "egger-h1176-st37",
+"name": "White Halifax Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Rustic pale oak",
+"hex": "#C7B49D",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1176 ST37"
+},
+{
+"id": "egger-h1367-st40",
+"file": "egger-h1367-st40",
+"name": "Light Natural Casella Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light honey oak",
+"hex": "#CFB28D",
+"size": [
+31,
+64
+],
+"photo": true,
+"code": "H1367 ST40"
+},
+{
+"id": "egger-h3790-st12",
+"file": "egger-h3790-st12",
+"name": "Honey Carini Walnut",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light honey brown",
+"hex": "#C3A37D",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3790 ST12"
+},
+{
+"id": "egger-h1222-st12",
+"file": "egger-h1222-st12",
+"name": "Fox Grey Tossini Elm",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Cool gray wood",
+"hex": "#A59C97",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1222 ST12"
+},
+{
+"id": "egger-h1385-st40",
+"file": "egger-h1385-st40",
+"name": "Natural Casella Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Warm honey oak",
+"hex": "#B88F68",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1385 ST40"
+},
+{
+"id": "egger-h3158-st19",
+"file": "egger-h3158-st19",
+"name": "Grey Vicenza Oak",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Gray brown wood",
+"hex": "#928273",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3158 ST19"
+},
+{
+"id": "egger-h7604-st17",
+"file": "egger-h7604-st17",
+"name": "Natural Dimaro Walnut",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Soft brown wood",
+"hex": "#A88D76",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H7604 ST17"
+},
+{
+"id": "egger-h1386-st40",
+"file": "egger-h1386-st40",
+"name": "Brown Casella Oak",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Warm brown oak",
+"hex": "#916D4E",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1386 ST40"
+},
+{
+"id": "egger-h1181-st37",
+"file": "egger-h1181-st37",
+"name": "Tobacco Halifax Oak",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Rustic brown oak",
+"hex": "#8B6E52",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1181 ST37"
+},
+{
+"id": "egger-h3791-st12",
+"file": "egger-h3791-st12",
+"name": "Auburn Carini Walnut",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Red brown wood",
+"hex": "#835E42",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3791 ST12"
+},
+{
+"id": "egger-h3710-st12",
+"file": "egger-h3710-st12",
+"name": "Natural Carini Walnut",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#7B6049",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3710 ST12"
+},
+{
+"id": "egger-h3180-st37",
+"file": "egger-h3180-st37",
+"name": "Brown Halifax Oak",
+"brand": "Egger",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Brown knotty oak",
+"hex": "#765D44",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3180 ST37"
+},
+{
+"id": "egger-h1714-st19",
+"file": "egger-h1714-st19",
+"name": "Lincoln Walnut",
+"brand": "Egger",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Rich brown wood",
+"hex": "#745035",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1714 ST19"
+},
+{
+"id": "egger-h1369-st40",
+"file": "egger-h1369-st40",
+"name": "Marone Casella Oak",
+"brand": "Egger",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark smoked oak",
+"hex": "#4F3E34",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1369 ST40"
+},
+{
+"id": "egger-h1292-st19",
+"file": "egger-h1292-st19",
+"name": "Carbon Frozen Wood",
+"brand": "Egger",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Charcoal wood",
+"hex": "#443B38",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1292 ST19"
+},
+{
+"id": "egger-h3081-st22",
+"file": "egger-h3081-st22",
+"name": "Black Havana Pine",
+"brand": "Egger",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Black wood grain",
+"hex": "#383231",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3081 ST22"
+},
+{
+"id": "egger-w960-st7",
+"file": "egger-w960-st7",
+"name": "Classic White",
+"brand": "Egger",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "Soft white",
+"hex": "#F5F4EF",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "W960 ST7"
+},
+{
+"id": "egger-u220-st9",
+"file": "egger-u220-st9",
+"name": "Soft Beige",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Pale beige",
+"hex": "#EFE5DB",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U220 ST9"
+},
+{
+"id": "egger-u779-st7",
+"file": "egger-u779-st7",
+"name": "Fog Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light gray",
+"hex": "#D4D0C7",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U779 ST7"
+},
+{
+"id": "egger-u767-st9",
+"file": "egger-u767-st9",
+"name": "Cubanit Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Gray brown",
+"hex": "#897F75",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U767 ST9"
+},
+{
+"id": "egger-u604-st9",
+"file": "egger-u604-st9",
+"name": "Reed Green",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Sage green",
+"hex": "#757F74",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U604 ST9"
+},
+{
+"id": "egger-u502-st9",
+"file": "egger-u502-st9",
+"name": "Misty Blue",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dusty blue",
+"hex": "#557085",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U502 ST9"
+},
+{
+"id": "egger-u963-st9",
+"file": "egger-u963-st9",
+"name": "Diamond Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark gray",
+"hex": "#4A4A4A",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U963 ST9"
+},
+{
+"id": "egger-u599-st9",
+"file": "egger-u599-st9",
+"name": "Indigo Blue",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Navy blue",
+"hex": "#282E3A",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U599 ST9"
+},
+{
+"id": "egger-u999-st7",
+"file": "egger-u999-st7",
+"name": "Black",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Black",
+"hex": "#040406",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U999 ST7"
+},
+{
 "id": "agt-647-antique-white",
 "file": "agt-647-antique-white",
 "name": "Antique White",
