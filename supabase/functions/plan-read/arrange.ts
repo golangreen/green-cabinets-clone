@@ -170,6 +170,11 @@ interface Side {
   length?: number;
   floor: DrawnFloor[];
   upper?: Array<DrawnUpper & { window?: true }>;
+  /**
+   * `upper` is from a floor plan and has no wall cabinets, only a window or a hood. Most floor plans
+   * draw no wall cabinets, so when no other wall has any either, this does not say there are none.
+   */
+  unsure?: boolean;
   /** Floor and wall cabinets were read from the same drawing, so they are turned together. */
   together: boolean;
   /** The peninsula leaves from this end. */
@@ -213,6 +218,7 @@ function sideOf(v: unknown, i: number, say: Say): Side | undefined {
       if (side.upper.length && short > 0.1) side.upper.unshift({ kind: "open", width: short });
     }
   }
+  side.unsure = !!side.upper?.length && str(o.upperFrom, 20).toLowerCase() !== "elevation" && !side.upper.some((u) => u.kind === "wall");
   if (side.turned) side.floor.reverse();
   return side;
 }
@@ -265,6 +271,7 @@ function joinSame(sides: Side[]): Side[] {
     hit.length = a.length !== undefined && b.length !== undefined ? round2(a.length + b.length) : undefined;
     hit.floor = [...a.floor, ...b.floor];
     hit.upper = ups;
+    hit.unsure = [a, b].every((x) => !x.upper || x.unsure) && (a.unsure || b.unsure);
     hit.pen = hit.pen || s.pen;
   }
   return out;
@@ -432,6 +439,8 @@ export interface Arranged {
   drawn: DrawnKitchen;
   window?: KitchenSpec["window"];
   upperHeight?: number;
+  /** A hood on a floor plan that draws no wall cabinets. */
+  hood?: true;
 }
 
 /** The peninsula drawn as a wall as well (a leg with no wall behind it): it is listed once. */
@@ -505,7 +514,8 @@ export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefi
     widths(floor, num(pen!.length), say);
     if (floor.length) drawn.peninsula = floor;
   }
-  drawn.walls = order.map((s) => ({ floor: s.floor, ...(s.upper ? { upper: s.upper.map(({ window: _w, ...u }) => u) } : {}) }));
+  const unseen = order.some((s) => s.upper?.some((u) => u.kind === "wall")) ? [] : order.filter((s) => s.unsure);
+  drawn.walls = order.map((s) => ({ floor: s.floor, ...(s.upper && !unseen.includes(s) ? { upper: s.upper.map(({ window: _w, ...u }) => u) } : {}) }));
 
   const isl = obj(o.island);
   if (isl && (num(isl.length) ?? 0) > 0) {
@@ -519,6 +529,7 @@ export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefi
   }
 
   const out: Arranged = { shape: placed.shape, walls: order.map((s) => s.length ?? total(s.floor)), drawn };
+  if (unseen.some((s) => s.upper!.some((u) => u.kind === "hood"))) out.hood = true;
   const win = windowOf(order);
   if (win) out.window = win;
   const heights = order.flatMap((s) => (s.upper || []).filter((u) => u.kind === "wall" && [30, 36, 42].includes(u.height ?? 0)).map((u) => u.height!));
@@ -556,6 +567,7 @@ const canon = (code: string) => code.toUpperCase().replace(/[^A-Z0-9.]/g, "");
 export function follow(k: KitchenSpec, a: Arranged, say: Say): KitchenSpec {
   const spec: KitchenSpec = { ...k };
   if (a.window) spec.window = a.window;
+  if (a.hood) spec.appliances = { ...k.appliances, hood: true };
   if (a.upperHeight) spec.upperHeight = a.upperHeight;
   const walls = a.drawn.walls.map((w) => (w.upper ? { ...w, upper: w.upper.map((u) => (u.height === spec.upperHeight ? { ...u, height: undefined } : u)) } : w));
   const drawn = cleanDrawn({ ...a.drawn, walls }, spec);
@@ -577,19 +589,19 @@ export function follow(k: KitchenSpec, a: Arranged, say: Say): KitchenSpec {
   }
   const gone = APPLIANCES.filter(([key]) => k.appliances[key] && !out.appliances[key]).map(([, name]) => name);
   if (gone.length) say(SAYS.missing(gone));
-  const lost = unplaced(k.cabinets, drawn);
+  const lost = unplaced(k.cabinets, drawn, out.uppers);
   if (lost.length) say(SAYS.codes(lost));
   return out;
 }
 
-/** Codes printed on the plan that no piece carries. Only when the pieces carry codes at all. */
-function unplaced(cabinets: CabinetCode[] | undefined, d: DrawnKitchen): string[] {
+/** Codes printed on the plan that no piece carries. Only when the pieces carry codes at all, or when nothing hangs on the walls. */
+function unplaced(cabinets: CabinetCode[] | undefined, d: DrawnKitchen, uppers: boolean): string[] {
   const has = (list: Array<{ code?: string }>) => list.flatMap((p) => (p.code ? [canon(p.code)] : []));
   const floor = has([...d.walls.flatMap((w) => w.floor), ...(d.island || []), ...(d.peninsula || [])]);
   const upper = has(d.walls.flatMap((w) => w.upper || []));
   const out: string[] = [];
-  const miss = (kinds: string[], pool: string[]) => {
-    if (!pool.length) return;
+  const miss = (kinds: string[], pool: string[], always = false) => {
+    if (!pool.length && !always) return;
     for (const c of (cabinets || []).filter((x) => kinds.includes(x.kind)))
       for (let n = 0; n < c.qty; n++) {
         const at = pool.findIndex((p) => p === canon(c.code) || p.startsWith(canon(c.code)) || canon(c.code).startsWith(p));
@@ -598,6 +610,6 @@ function unplaced(cabinets: CabinetCode[] | undefined, d: DrawnKitchen): string[
       }
   };
   miss(["base", "tall"], floor);
-  miss(["wall"], upper);
+  miss(["wall"], upper, !uppers);
   return out;
 }

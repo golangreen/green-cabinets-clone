@@ -50,6 +50,7 @@ export const CHECKS = {
   scale: "No sizes were printed, so we measured the drawing.",
   guess: "We could not find printed sizes for this one.",
   twoSizes: "The drawings show two different sizes.",
+  noUppers: "Please check the wall cabinets. Your plan does not show any. If you want them, tap Check sizes and turn them on.",
 };
 
 /** The check line for a piece built more than once ("TYP.", "(8) units", a unit schedule). */
@@ -960,8 +961,27 @@ function uniqueName(name: string, kind: AreaKind, used: Set<string>): string {
 }
 
 /**
+ * No page shows wall cabinets and nothing says there are none: many floor plans simply do not draw
+ * them. In a drawn kitchen a wall without `upper` was never shown, and an empty one has none.
+ */
+export function uppersUnseen(k: KitchenSpec): boolean {
+  return !k.uppers && !k.cabinets?.some((c) => c.kind === "wall") && !k.drawn?.walls.some((w) => w.upper);
+}
+
+/** The kitchen follows the plan, without wall cabinets, and the customer is told (again after every merge: another page may show them). */
+function sayUppers(a: Area): Area {
+  if (!a.kitchen) return a;
+  const check = (a.check || "").replace(CHECKS.noUppers, "").replace(/ {2,}/g, " ").trim();
+  // a card has room for so much: what could not be read stays
+  const more = uppersUnseen(a.kitchen) ? addCheck(check, CHECKS.noUppers) : check;
+  const out: Area = { ...a, check: more.startsWith(check) ? more : check };
+  if (!out.check) delete out.check;
+  return out;
+}
+
+/**
  * Final pass: ids a1, a2 ..., unique customer names, the code cross-check, a check line on every
- * unsure area, and a "may be the same kitchen" line where one kitchen may be counted twice
+ * unsure area and on a kitchen whose plan shows no wall cabinets, and a "may be the same kitchen" line where one kitchen may be counted twice
  * (`pages` lets it spot kitchens seen only on elevations).
  */
 export function finalizeAreas(areas: Area[], pages?: PlanPage[]): Area[] {
@@ -971,7 +991,7 @@ export function finalizeAreas(areas: Area[], pages?: PlanPage[]): Area[] {
     out.name = uniqueName(out.name || DEFAULT_NAMES[out.kind], out.kind, used);
     const conf = out.confidence ?? 0.5;
     if (conf < CHECK_BELOW && !out.check) out.check = defaultCheck(out);
-    return out;
+    return sayUppers(out);
   });
   return flagLookalikes(named, pages);
 }
