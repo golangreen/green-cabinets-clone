@@ -12,7 +12,7 @@ import { disposeGeometries, projectUVs } from "@/lib/plans/render3d/geom";
 import { layoutCabinet } from "../cabinet";
 import { layoutVanity } from "../layout";
 import type { VanityDesign, VanityLayout } from "../types";
-import { buildMirror, buildVanity, dressing, mirrorHeight, type Moving } from "./build";
+import { buildMirror, buildVanity, dressing, mirrorHeight, openOut, type Moving } from "./build";
 import { DIRS, FOV, frameShot, sceneAsk, type Shot, type ShotAsk } from "./frame";
 import type { GrainPlan } from "./grain";
 import { SHARE, makeEnvironment, makeRig } from "./light";
@@ -148,7 +148,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
       const ask: ShotAsk = { W, H, fov: FOV, az, el, body: { min: b.min.toArray(), max: b.max.toArray() }, over: null, fill: 0, close: 0, floor: 0.03 };
       return asPlace(frameShot(ask));
     }
-    const ask = (): ShotAsk => sceneAsk({ W, H, az, el, body, over, picture, tight });
+    const ask = (): ShotAsk => sceneAsk({ W, H, az, el, body, over, picture, tight, big: free && !picture ? { pull: openTo ? out : 0 } : undefined });
     let shot = frameShot(ask());
     if (wl && wr && v === "angle")
       // between two walls the camera stays inside them
@@ -182,6 +182,10 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
 
   let controls: OrbitControls | null = null;
   let touched = false;
+  /** Full screen. */
+  let free = false;
+  /** How far the open fronts stand out. */
+  let out = 0;
   if (interactive) {
     controls = new OrbitControls(camera, canvas);
     controls.enableDamping = !still;
@@ -359,6 +363,8 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const to = fit(view, w, h);
+    // a move that is still running would end where the old size wanted it
+    if (!touched) anim = null;
     if (!from) place(to);
     else if (Math.abs(was - camera.aspect) > 0.05) {
       // the phone folded, unfolded or turned: the customer's own angle stays, only the distance follows the new shape
@@ -577,6 +583,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     // swap in one go
     throwAway([content, room], mirrors);
     content = g;
+    out = withVanity ? openOut(L) : 0;
     mirrors = live;
     half = halfNow;
     moving = parts;
@@ -661,6 +668,8 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
       sizeAll();
       camera.aspect = o.width / o.height;
       camera.updateProjectionMatrix();
+      // closed, whatever the page shows now
+      moving.forEach((p) => p.open(0));
       place(fit(o.view ?? view, o.width, o.height));
       camera.updateMatrixWorld();
       const n = low ? 40 : 72;
@@ -673,6 +682,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
       return await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("capture failed"))), o.type ?? "image/jpeg", o.quality ?? 0.9));
     } finally {
       busy = false;
+      moving.forEach((p) => p.open(openNow));
       camera.aspect = keep.aspect;
       camera.updateProjectionMatrix();
       place(keep);
@@ -711,12 +721,15 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
     canvas,
     setOpen(on) {
       openTo = on ? 1 : 0;
+      // full screen there is room to step back, so the open drawers stay in the picture
+      if (free && shown && !touched) setView(view);
       move();
     },
     setFree(on) {
       if (controls) controls.enableZoom = on;
       canvas.style.touchAction = on ? "none" : window.matchMedia?.("(pointer: coarse)").matches ? "pan-y" : "none";
-      if (!on && shown) setView(view);
+      free = on;
+      if (!on && shown) setView("angle");
     },
     turn(degrees) {
       anim = null;

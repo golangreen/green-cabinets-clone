@@ -343,6 +343,12 @@ function towels(g: THREE.Object3D, sf: Surfaces, x0: number, x1: number, y: numb
   for (let i = 0; i < n; i++) g.add(box(s, [cx - w / 2 + (i % 2) * 0.15, y + i * 1.66, z1 - 12.6], [cx + w / 2 - (i % 2) * 0.1, y + (i + 1) * 1.66 - 0.05, z1 - 1.8], { r: 0.72 }));
 }
 
+const rowsOf = (L: VanityLayout) => Math.max(...L.fronts.map((f) => f.row), 0) + 1;
+/** Lower drawers come out further, so every one shows its inside. */
+const drawerReach = (L: VanityLayout, row: number, rows: number) => Math.min(L.D * 0.72, 6.5 + (row * 6.5) / Math.max(1, rows - 1));
+/** How far the open fronts stand out from the closed ones, in inches: a drawer's travel, a door's width. */
+export const openOut = (L: VanityLayout) => Math.max(0, ...L.fronts.map((f) => (f.kind === "door" ? f.x1 - f.x0 : f.box ? drawerReach(L, f.row, rowsOf(L)) : 0)));
+
 export function buildVanity(d: VanityDesign, L: VanityLayout, sf: Surfaces): Built {
   const fixed = new THREE.Group();
   const moving: Moving[] = [];
@@ -417,7 +423,7 @@ export function buildVanity(d: VanityDesign, L: VanityLayout, sf: Surfaces): Bui
 
   // fronts, each with its drawer box, in groups that can open
   const gap: Skin = { mat: sf.common("gap") };
-  const rows = Math.max(...L.fronts.map((f) => f.row), 0) + 1;
+  const rows = rowsOf(L);
   L.fronts.forEach((f, i) => {
     const g = new THREE.Group();
     g.add(box(wood, [f.x0, f.y0, zB], [f.x1, f.y1, zF], { r: 0.05, grain: across, offset: plan.front(f) }));
@@ -426,8 +432,7 @@ export function buildVanity(d: VanityDesign, L: VanityLayout, sf: Surfaces): Bui
     else if (f.box) {
       drawerBox(g, sf, f.box, zB);
       const m = mergeByMaterial(g);
-      // lower drawers come out further, so every one shows its inside
-      const reach = Math.min(L.D * 0.72, 6.5 + (f.row * 6.5) / Math.max(1, rows - 1));
+      const reach = drawerReach(L, f.row, rows);
       moving.push({ group: m, open: (k) => void (m.position.z = reach * k) });
     } else {
       const m = mergeByMaterial(g);

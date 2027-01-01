@@ -40,6 +40,7 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
   const [live, setLive] = useState(false);
   const [broken, setBroken] = useState(false);
   const [big, setBig] = useState(false);
+  const [front, setFront] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   useBackCloses(big, () => setBig(false));
@@ -121,6 +122,7 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
     if (!big) return;
     const s = scene.current;
     s?.setFree(true);
+    setFront(false);
     done.current?.focus();
     const was = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -156,7 +158,7 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
     else return;
     e.preventDefault();
   };
-  const chip = "plan-press inline-flex min-h-[44px] items-center rounded-full bg-ink/85 px-4 font-display text-[0.92rem] text-ivory hover:bg-ink";
+  const chip = "plan-press inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-ink/85 px-4 font-display text-[0.92rem] text-ivory hover:bg-ink";
   const stone = tab === "top" && design.piece !== "cabinet" ? stoneOf(design.counter) : undefined;
   const first = toQuery(design) === "" || toQuery(DEFAULT_DESIGN) === toQuery(design);
   // no 3D on this device: the photo of the first vanity, and a drawing of every other one
@@ -201,8 +203,8 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
         {!broken && (
           <div className="flex flex-wrap justify-end gap-2">
             {big && (
-              <button type="button" className={chip} onClick={() => scene.current?.setView("front")}>
-                See the front
+              <button type="button" className={chip} onClick={() => (scene.current?.setView(front ? "angle" : "front"), setFront(!front))}>
+                {front ? "See the side" : "See the front"}
               </button>
             )}
             {design.piece !== "cabinet" && (

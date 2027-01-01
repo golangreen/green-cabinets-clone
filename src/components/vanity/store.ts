@@ -80,6 +80,14 @@ function savedHere(): VanityDesign | null {
 
 let notes = 0;
 
+/** What a new width changed besides the width, in plain words. */
+function whatChanged(before: VanityDesign, after: VanityDesign): string {
+  const w = inches(after.width);
+  const style = styleOf(after.style).name.toLowerCase();
+  if (before.style === after.style) return after.sinks === 2 ? `We added a second sink. ${w} in has room for it.` : `It has one sink now. ${w} in is too small for two.`;
+  return `We changed it to ${style}${before.sinks === after.sinks ? "" : after.sinks === 2 ? " and 2 sinks" : " and one sink"}. That fits ${w} in better.`;
+}
+
 export const useVanity = create<VanityState>((put, get) => {
   const change = (next: VanityDesign, notice: Notice | null = null) => {
     // the first change to a design from a link takes the place of their own saved one: say so, with a way back
@@ -89,7 +97,7 @@ export const useVanity = create<VanityState>((put, get) => {
     save(next);
   };
   const styleNote = (before: VanityDesign, after: VanityDesign): Notice | null =>
-    before.style === after.style ? null : { text: `We changed the style to ${styleOf(after.style).name.toLowerCase()}. It fits ${inches(after.width)} in better.`, undo: before, about: "style", key: ++notes };
+    before.style === after.style && before.sinks === after.sinks ? null : { text: whatChanged(before, after), undo: before, about: "style", key: ++notes };
   return {
     design: DEFAULT_DESIGN,
     tab: "color",
@@ -116,7 +124,8 @@ export const useVanity = create<VanityState>((put, get) => {
     },
     setStyle: (s) => change(withStyle(get().design, s)),
     replace: (d) => change(d),
-    go: (tab) => put({ tab, notice: null }),
+    // the picture in the quote and the emails shows the vanity closed: the button says the same
+    go: (tab) => put(tab === "quote" ? { tab, notice: null, open: false } : { tab, notice: null }),
     setOpen: (open) => put({ open }),
     note: (text, undo) => put({ notice: { text, undo, key: ++notes } }),
     clearNote: () => put({ notice: null }),

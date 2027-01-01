@@ -96,7 +96,7 @@ const Header = () => {
         aria-label="Main"
         className="mx-auto flex h-16 md:h-20 max-w-[1440px] items-center justify-between gap-6 px-[max(1rem,env(safe-area-inset-left))] sm:px-6 lg:px-10"
       >
-        <Link to="/" aria-label="Green Cabinets NY, home" className="flex min-w-0 items-center gap-3">
+        <Link to="/" aria-label="Green Cabinets NY, home" className="flex min-h-[44px] min-w-0 items-center gap-3">
           <img src={logoWhite} alt="" className="h-10 md:h-12 w-auto" width={52} height={40} />
           <span className={`hidden ${designer ? "lg:inline" : "min-[360px]:inline"} font-lux text-[1.35rem] md:text-2xl leading-none tracking-tight text-ivory whitespace-nowrap`}>
             Green Cabinets

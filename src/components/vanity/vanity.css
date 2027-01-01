@@ -4,6 +4,8 @@
 @media (max-width: 359px) { .vd { --tabs: 48px; } }
 @media (min-width: 700px) { .vd { --stage: clamp(380px, 42svh, 520px); --tabs: 56px; } }
 .vd[data-plain] { --stage: 0px; }
+/* A sheet stops the page from scrolling by locking the body. The body must then pass that on to the window, or the picture lets go of its place. */
+html:has(.vd) { overflow-x: visible; }
 .vd-stage { position: sticky; top: var(--top); z-index: 20; height: var(--stage); }
 .vd-tabs { position: sticky; top: calc(var(--top) + var(--stage)); z-index: 20; height: var(--tabs); }
 .vd-panel { display: flex; flex-direction: column; min-height: calc(100svh - var(--stage)); background: #0E0D0C; }
@@ -20,9 +22,15 @@
 .vd :is(input, textarea), .vd-body button { scroll-margin: calc(var(--stage) + var(--tabs) + 24px) 0 110px; }
 
 /* An open iPhone Duo held upright: the picture and the step names on the page above the fold, the choices on the page below it. */
-@media (min-width: 600px) and (max-width: 699.98px) and (orientation: portrait) { .vd:not([data-plain]) { --stage: calc(50svh - 4rem - var(--tabs)); } }
+@media (min-width: 600px) and (max-width: 699.98px) and (orientation: portrait) {
+  .vd:not([data-plain]) { --stage: calc(50svh - 4rem - var(--tabs)); }
+  /* each step starts with the site bar in view: then the step names end on the fold and no words lie on it */
+  .vd { --head: -64; }
+  /* the picture's buttons all on the right, under the thumb */
+  .vd-stage > :not(.vd-big) > .vd-real { left: auto; right: max(1rem, env(safe-area-inset-right, 0px)); top: calc(0.75rem + 44px + 0.75rem); }
+}
 @media (min-width: 600px) and (max-width: 1023.98px) and (orientation: portrait) { .vd .vd-tile { aspect-ratio: 2 / 1; } }
-@media (vertical-viewport-segments: 2) { .vd:not([data-plain]) { --stage: calc(env(viewport-segment-height 0 0) - 4rem - var(--tabs)); } }
+@media (vertical-viewport-segments: 2) { .vd { --head: -64; } .vd:not([data-plain]) { --stage: calc(env(viewport-segment-height 0 0) - 4rem - var(--tabs)); } }
 
 /* Two pages: an open iPhone Duo held sideways, and any phone on its side.
    The picture fills the left page. Every control is on the right page, and the split is on the fold. */

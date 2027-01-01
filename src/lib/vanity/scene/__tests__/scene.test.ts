@@ -8,7 +8,7 @@ import { layoutVanity } from "../../layout";
 import { STYLES, fit } from "../../rules";
 import type { Grain, HandleId, Rect, VanityDesign, VanityLayout } from "../../types";
 import { HANDLE_OUT, HINGE, counterSpots, doorSwing, freeBeside, swung } from "../fittings";
-import { DIRS, buttonsOver, frameShot, onPicture, sceneAsk } from "../frame";
+import { BIG_FOOT, DIRS, buttonsOver, frameShot, onPicture, sceneAsk } from "../frame";
 import { wideShadow } from "../surfaces";
 import { BANK, grainShader, photoAt, planGrain } from "../grain";
 
@@ -179,6 +179,22 @@ describe("the vanity in the picture", () => {
               if (px > b.x0 + 5 && px < b.x1 - 5 && py > b.y0 + 5 && py < b.y1 - 5) under++;
             }
           if (out || under) bad.push(`${W}x${H} ${w} in ${mount}: ${out} outside, ${under} under the button`);
+        }
+    expect(bad).toEqual([]);
+  });
+  it("full screen: whole with the drawers out, and nothing of it behind the row of buttons at the bottom", () => {
+    const bad: string[] = [];
+    for (const [W, H] of [[382, 580], [594, 368], [669, 867], [951, 585], [390, 844], [1440, 900]])
+      for (let w = 18; w <= 96; w += 6)
+        for (const pull of [0, 13]) {
+          const { ask: page, body } = shot(design({ style: w < 24 ? "powder" : w <= 48 ? "two-drawer" : "four-drawer", width: w }), W, H);
+          const ask = sceneAsk({ W, H, az: DIRS.angle[0], el: DIRS.angle[1], body, over: page.over, picture: false, tight: false, big: { pull } });
+          const s = frameShot(ask);
+          for (const x of [body.min[0], body.max[0]])
+            for (const y of [body.min[1], body.max[1]]) {
+              const [px, py] = onPicture(ask, s, [x, y, body.max[2] + pull]);
+              if (px < 0 || px > W || py < 0 || py > H - BIG_FOOT + 0.5) bad.push(`${W}x${H} ${w} in, out ${pull}: ${Math.round(px)}, ${Math.round(py)}`);
+            }
         }
     expect(bad).toEqual([]);
   });

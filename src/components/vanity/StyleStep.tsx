@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { HANDLES, dollars, inches, priceOf } from "@/lib/vanity/price";
 import { STYLES, TWO_SINKS_FROM, canHaveTwoSinks, withStyle, type StyleRule } from "@/lib/vanity/rules";
+import { checks } from "@/lib/vanity/sheet";
 import type { VanityDesign } from "@/lib/vanity/types";
 import { CABINET_NAMES, HANDLE_NAMES, METAL_NAMES } from "./words";
 import { Pills, StepTitle, Tick, useRadioKeys } from "./parts";
@@ -61,6 +62,8 @@ export function StyleStep() {
   const near = (s: StyleRule) => (width < s.min ? s.min : s.max);
   const resized = others.map((s) => withStyle({ ...design, width: near(s) }, s.id));
   const wide = Math.max(width, 36) * 1.16;
+  // said here, next to the drawers, not first at the end
+  const fixed = checks(design).find((n) => n.includes("fixed on this size"));
 
   return (
     <div>
@@ -76,6 +79,8 @@ export function StyleStep() {
           );
         })}
       </div>
+
+      {fixed && <p className="mt-3 font-display text-[0.92rem] leading-snug text-ivory/80">{fixed}</p>}
 
       {canHaveTwoSinks(design) ? (
         <Pills

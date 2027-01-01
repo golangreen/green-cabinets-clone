@@ -116,7 +116,7 @@ export default function VanityDesigner() {
 
   return (
     <section className="vd" data-plain={quoting || undefined} aria-label="Vanity designer">
-      <h1 className="vd-h1 pointer-events-none absolute -top-16 left-[4.6rem] z-50 flex h-16 items-center font-lux text-[1.4rem] leading-none text-ivory sm:left-[5.6rem] md:-top-20 md:h-20 md:text-2xl book:!left-[calc(100%-var(--panel)+4.9rem)] book:!top-0 book:!h-16 book:!text-[1.4rem] lg:left-[calc(100%-var(--panel)+2rem)] lg:top-[6.1rem] lg:z-10 lg:h-auto">Design your vanity</h1>
+      <h1 className="vd-h1 pointer-events-none absolute -top-16 left-[4.6rem] z-50 flex h-16 max-w-[calc(100%-4.6rem-4rem)] items-center font-lux text-[min(1.4rem,8vw)] leading-none text-ivory sm:left-[5.6rem] md:-top-20 md:h-20 md:text-2xl book:!left-[calc(100%-var(--panel)+4.9rem)] book:!top-0 book:!h-16 book:max-w-[calc(var(--panel)-4.9rem-3.5rem)] book:!text-[min(1.4rem,3.8vw)] lg:left-[calc(100%-var(--panel)+2rem)] lg:top-[6.1rem] lg:z-10 lg:h-auto">Design your vanity</h1>
 
       <Stage ref={stage} hidden={quoting} onLook={() => setSheet("look")} />
 
@@ -130,7 +130,7 @@ export default function VanityDesigner() {
                   aria-current={t === tab ? "step" : undefined}
                   onClick={() => open(t)}
                   className={cn(
-                    "relative flex h-full w-full items-center justify-center whitespace-nowrap font-display text-[0.98rem] max-[359px]:text-[0.92rem]",
+                    "relative flex h-full w-full items-center justify-center whitespace-nowrap px-2 font-display text-[0.98rem] max-[359px]:text-[0.92rem]",
                     t === tab ? "font-medium text-ivory after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-full after:bg-brass" : "text-ivory/75 hover:text-ivory",
                   )}
                 >

@@ -194,22 +194,28 @@ export function buttonsOver(W: number, H: number): { keepOff: Cover[]; better: C
   const wide = W >= 700;
   const [side, e] = wide ? [24, 24] : [16, 12];
   const at = (x0: number, y0: number, w: number, h: number): Cover => ({ x0: x0 - 5, y0: y0 - 5, x1: x0 + w + 5, y1: y0 + h + 5 });
-  const book = W >= 440 && W < 560 && H > W;
+  // an open iPhone Duo: the photo is on the right too, under "Bigger"
+  const right = (W >= 440 && W < 560 && H > W) || (W >= 600 && W < 700);
   const [tw, th] = wide ? [128, 126] : [72, 78];
   // the lowest pictures have a short button: "Open"
   const open = H < 200 ? 70 : 126;
   return {
     keepOff: [at(W - side - open, H - e - 44, open, 44)],
-    better: [book ? at(W - side - tw, e + 52, tw, th) : at(side, e, tw, th), at(W - side - 78, e, 78, 44)],
+    better: [right ? at(W - side - tw, e + 52, tw, th) : at(side, e, tw, th), at(W - side - 78, e, 78, 44)],
   };
 }
 
+/** Full screen on the page: the row of buttons at the bottom keeps this much for itself, in css pixels. */
+export const BIG_FOOT = 68;
+
 /** The whole vanity, in the page or for a picture to send (no buttons over that one). */
-export function sceneAsk(o: { W: number; H: number; az: number; el: number; body: ShotAsk["body"]; over: ShotAsk["over"]; picture: boolean; tight: boolean }): ShotAsk {
+export function sceneAsk(o: { W: number; H: number; az: number; el: number; body: ShotAsk["body"]; over: ShotAsk["over"]; picture: boolean; tight: boolean; /** Full screen. pull: how far the open drawers stand out, inches. */ big?: { pull: number } }): ShotAsk {
   const { W, H, picture } = o;
+  const { min, max } = o.body;
+  const body = o.big ? { min, max: [max[0], max[1], max[2] + o.big.pull] as const } : o.body;
   // a short picture (a phone) shows the cabinet big and lets the mirror run off the top
   const short = picture ? o.tight : H < 440 || (H < 560 && W / H > 1.4);
   // a very low one (a folded phone) has room for the faucet, not for the branches in the vase
   const over = o.over && !picture && H < 300 && o.over.least < o.over.top ? { ...o.over, least: Math.min(o.over.least, o.body.max[1] + 9) } : o.over;
-  return { W, H, fov: FOV, az: o.az, el: o.el, body: o.body, over, fill: short ? 0.78 : 0.4, close: short ? (picture ? 0.6 : 0.8) : 0.47, floor: picture ? 0.07 : 0.045, covers: picture ? undefined : buttonsOver(W, H) };
+  return { W, H, fov: FOV, az: o.az, el: o.el, body, over, fill: short ? 0.78 : 0.4, close: short ? (picture ? 0.6 : 0.8) : 0.47, floor: picture ? 0.07 : o.big ? BIG_FOOT / H : 0.045, covers: picture ? undefined : buttonsOver(W, H) };
 }
