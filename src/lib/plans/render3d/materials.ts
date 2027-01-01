@@ -147,7 +147,7 @@ export function blockSpread(src: HTMLCanvasElement): number {
 }
 
 /** Load the first photo that looks like the material itself. */
-async function firstMaterialPhoto(urls: Array<string | undefined>, maxSide: number, limit: number): Promise<HTMLCanvasElement> {
+export async function firstMaterialPhoto(urls: Array<string | undefined>, maxSide: number, limit: number): Promise<HTMLCanvasElement> {
   for (const u of urls) {
     if (!u) continue;
     try {
@@ -180,7 +180,7 @@ function avgColor(src: HTMLCanvasElement): { hex: string; lum: number } {
 }
 
 /** Tangent-space normal map from the photo's luminance (dark grain = grooves). */
-function reliefCanvas(src: HTMLCanvasElement, strength: number, maxSide = 512): HTMLCanvasElement {
+export function reliefCanvas(src: HTMLCanvasElement, strength: number, maxSide = 512): HTMLCanvasElement {
   const s = Math.min(1, maxSide / Math.max(src.width, src.height));
   const W = Math.max(2, Math.round(src.width * s));
   const H = Math.max(2, Math.round(src.height * s));
@@ -217,7 +217,7 @@ function reliefCanvas(src: HTMLCanvasElement, strength: number, maxSide = 512): 
 }
 
 /** Roughness that breathes with the grain: darker valleys a little glossier. */
-function roughnessCanvas(src: HTMLCanvasElement, base: number, span: number, maxSide = 256): HTMLCanvasElement {
+export function roughnessCanvas(src: HTMLCanvasElement, base: number, span: number, maxSide = 256): HTMLCanvasElement {
   const s = Math.min(1, maxSide / Math.max(src.width, src.height));
   const W = Math.max(2, Math.round(src.width * s));
   const H = Math.max(2, Math.round(src.height * s));
@@ -251,7 +251,7 @@ function shade(hex: string, amt: number) {
 }
 
 /** Fallback wood: vertical grain bands around the finish's own color. */
-function woodCanvas(hex: string, seed: number): HTMLCanvasElement {
+export function woodCanvas(hex: string, seed: number): HTMLCanvasElement {
   const S = 512;
   const c = canvas(S, S);
   const x = c.getContext("2d")!;
@@ -283,7 +283,7 @@ function woodCanvas(hex: string, seed: number): HTMLCanvasElement {
 }
 
 /** Fallback stone: soft clouds and meandering veins on the slab's own color. */
-function stoneCanvas(hex: string, seed: number): HTMLCanvasElement {
+export function stoneCanvas(hex: string, seed: number): HTMLCanvasElement {
   const S = 512;
   const c = canvas(S * 2, S);
   const x = c.getContext("2d")!;

@@ -1,0 +1,43 @@
+// The design in plain words: for screen readers, the quote card and the emails.
+import { finishOf, stoneName } from "@/lib/vanity/catalog";
+import { inches } from "@/lib/vanity/price";
+import { layoutVanity } from "@/lib/vanity/layout";
+import { styleOf } from "@/lib/vanity/rules";
+import type { VanityDesign } from "@/lib/vanity/types";
+
+export const HANDLE_NAMES = { channel: "No handles", push: "Push to open", bar: "Bar handles", knob: "Round handles", edge: "Edge handles" } as const;
+export const METAL_NAMES = { brass: "Brass", black: "Black", nickel: "Nickel", chrome: "Chrome" } as const;
+export const SHELF_NAMES = { none: "None", left: "Left", middle: "Middle", right: "Right", both: "Both sides" } as const;
+export const CABINET_NAMES = { "framed-shelf": "Framed, with an open shelf", framed: "Framed", led: "Light around the edge" } as const;
+
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "36 inches wide, Sheer Beauty wood, 2 drawers, 1 sink." */
+export function say(d: VanityDesign): string {
+  const f = finishOf(d.finish);
+  const wood = f ? `${f.name}${f.wood ? " wood" : ""}` : "";
+  if (d.piece === "cabinet") return `Mirror cabinet, ${inches(d.cabinet.width)} inches wide, ${wood}.`;
+  return `${inches(d.width)} inches wide, ${wood}, ${styleOf(d.style).name.toLowerCase()}, ${many(d.sinks, "sink")}.`;
+}
+
+/** Label and value pairs, for the customer. No trade words. */
+export function summary(d: VanityDesign): Array<[string, string]> {
+  const f = finishOf(d.finish);
+  const rows: Array<[string, string]> = [];
+  if (d.piece !== "cabinet") {
+    const L = layoutVanity(d);
+    rows.push(["Vanity", `${inches(d.width)} in wide, ${inches(d.depth)} in deep, top at ${inches(L.counterTop)} in`]);
+    rows.push(["Style", `${styleOf(d.style).name}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`]);
+  }
+  rows.push(["Color", `${f?.name ?? "To choose"}${f ? ` by ${f.brand}` : ""}`]);
+  if (d.piece !== "cabinet") {
+    rows.push(["Stone top", stoneName(d.counter)]);
+    rows.push(["Handles", HANDLE_NAMES[d.handle]]);
+    rows.push(["Faucet color", METAL_NAMES[d.metal]]);
+    if (d.shelf !== "none") rows.push(["Open shelves", SHELF_NAMES[d.shelf]]);
+    if (d.openBase) rows.push(["Open shelf at the bottom", "Yes"]);
+    if (d.qty > 1) rows.push(["How many", String(d.qty)]);
+  }
+  if (d.piece !== "vanity") rows.push(["Mirror cabinet", `${inches(d.cabinet.width)} in wide, ${inches(d.cabinet.height)} in high, ${CABINET_NAMES[d.cabinet.style].toLowerCase()}`]);
+  return rows;
+}

@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_DESIGN as D } from "../defaults";
+import { layoutVanity } from "../layout";
+import { STYLES, fit, shelfChoices, withStyle } from "../rules";
+import type { VanityDesign } from "../types";
+
+const at = (p: Partial<VanityDesign>) => layoutVanity(fit({ ...D, ...p }));
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+describe("the vanity a shop would build", () => {
+  it("48 in, two drawers: two fronts 46 1/4 x 9 over a cabinet 12 13/16 off the floor", () => {
+    const L = at({ width: 48 });
+    expect(L.fronts.map((f) => [r2(f.x1 - f.x0), r2(f.y1 - f.y0), r2(f.y0)])).toEqual([
+      [46.25, 9, 22.81],
+      [46.25, 9, 12.81],
+    ]);
+  });
+  it("cuts the top drawer around the bowl and the bottom one around the trap", () => {
+    const L = at({ width: 48 });
+    expect(L.fronts[0].box!.notches).toEqual([{ around: "bowl", x: 0, w: 20.125, d: 13.5 }]);
+    expect(L.fronts[1].box!.notches).toEqual([{ around: "trap", x: 0, w: 6, d: 8 }]);
+    expect([r2(L.drain.low), r2(L.drain.high)]).toEqual([19.11, 22.25]);
+  });
+  it("a small vanity gets a fixed top front, not a drawer that hits the sink", () => {
+    expect(at({ width: 24 }).fronts[0].kind).toBe("fixed");
+  });
+  it("two sinks need 60 in, 30 in apart and 15 in from the ends (NYC PC 405.3.1)", () => {
+    expect(fit({ ...D, style: "four-drawer", width: 58, sinks: 2 }).sinks).toBe(1);
+    expect(at({ style: "four-drawer", width: 60, sinks: 2 }).sinks.map((s) => s.x)).toEqual([-15, 15]);
+  });
+  it("72 in, six drawers: banks of 28 1/2, 12 and 28 1/2", () => {
+    const L = at({ style: "six-drawer", width: 72, sinks: 2 });
+    const top = L.fronts.filter((f) => f.row === 0).map((f) => r2(f.x1 - f.x0));
+    expect(top).toEqual([28.69, 12.63, 28.69]);
+  });
+  it("four drawers really are four drawers", () => {
+    expect(at({ style: "four-drawer", width: 60 }).fronts.filter((f) => f.kind !== "door")).toHaveLength(4);
+  });
+});
+
+describe("whatever a customer picks", () => {
+  const all: VanityDesign[] = [];
+  for (const s of STYLES)
+    for (const width of [s.min, 30, 41.0625, 48, 60, 66, 73.5, s.max])
+      for (const sinks of [1, 2] as const)
+        for (const shelf of ["none", "left", "right", "both", "middle"] as const)
+          for (const extra of [{}, { handle: "bar" as const }, { mount: "standing" as const }, { openBase: true }, { depth: 18, rowSplit: "deep-bottom" as const }, { wallLeft: true, wallRight: true }]) all.push(fit({ ...withStyle(D, s.id), width, sinks, shelf, ...extra }));
+
+  it(`every one of ${all.length} designs has parts that fit`, () => {
+    for (const d of all) {
+      const L = layoutVanity(d);
+      const id = `${d.style} ${d.width} sinks ${d.sinks} shelf ${d.shelf} ${d.mount} ${d.handle} base ${d.openBase} depth ${d.depth}`;
+      expect(L.fronts.length, id).toBeGreaterThan(0);
+      for (const f of L.fronts) {
+        expect(f.x1 - f.x0, `${id}: front width`).toBeGreaterThan(8.9);
+        expect(f.y1 - f.y0, `${id}: front height`).toBeGreaterThan(4.9);
+        expect(f.x0, id).toBeGreaterThan(-L.W / 2 + 0.7);
+        expect(f.x1, id).toBeLessThan(L.W / 2 - 0.7);
+        expect(f.y0, id).toBeGreaterThanOrEqual(L.y0 - 1e-6);
+        expect(f.y1, id).toBeLessThanOrEqual(L.y1);
+        // fronts never overlap each other or an open shelf
+        for (const g of L.fronts) if (g !== f) expect(f.x0 < g.x1 - 0.01 && g.x0 < f.x1 - 0.01 && f.y0 < g.y1 - 0.01 && g.y0 < f.y1 - 0.01, `${id}: overlap`).toBe(false);
+        for (const b of L.bays) expect(f.x0 < b.x1 && b.x0 < f.x1, `${id}: front over shelf`).toBe(false);
+      }
+      const xs = L.sinks.map((s) => s.x);
+      for (const s of L.sinks) {
+        expect(Math.abs(s.x) + s.w / 2, `${id}: sink off the top`).toBeLessThan(L.W / 2);
+        for (const b of L.bays) expect(s.x > b.x0 && s.x < b.x1, `${id}: sink over an open shelf`).toBe(false);
+      }
+      if (xs.length === 2) expect(xs[1] - xs[0], `${id}: sinks too close`).toBeGreaterThanOrEqual(29.99);
+      expect(L.y0, `${id}: height over the floor`).toBeGreaterThanOrEqual(d.mount === "standing" ? 3.99 : 7.9);
+      expect(shelfChoices(d)).toContain(d.shelf);
+    }
+  });
+  it("never breaks on junk from an old link", () => {
+    const d = fit({ ...D, width: NaN, height: "x" as unknown as number, style: "nope" as never, shelfWidth: -4, qty: 9999 });
+    expect([d.style, d.width, d.height, d.qty]).toEqual(["two-drawer", 48, 20, 20]);
+    expect(() => layoutVanity(d)).not.toThrow();
+  });
+});

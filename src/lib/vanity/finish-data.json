@@ -1,0 +1,2963 @@
+{
+"finishes": [
+{
+"id": "tafisa-muse",
+"file": "tafisa-muse",
+"name": "Muse",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Soft sand",
+"hex": "#C6B290",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2061 (Q), HPL: T2061 (QI)"
+},
+{
+"id": "tafisa-masterpiece",
+"file": "tafisa-masterpiece",
+"name": "Masterpiece",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#BEA580",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2062 (Q), HPL: T2062 (QI)"
+},
+{
+"id": "tafisa-winter-fun!",
+"file": "tafisa-winter-fun",
+"name": "Winter Fun!",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "White with grain",
+"hex": "#E0E1E3",
+"size": [
+24,
+22.8
+],
+"photo": true,
+"code": "TFL: HG2004, HPL: T2004HG"
+},
+{
+"id": "tafisa-white-chocolate",
+"file": "tafisa-white-chocolate",
+"name": "White Chocolate",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Creamy wood",
+"hex": "#F5ECDA",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L492 (R), HPL: T492 (UR)"
+},
+{
+"id": "tafisa-fogo-harbour",
+"file": "tafisa-fogo-harbour",
+"name": "Fogo Harbour",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Creamy wood",
+"hex": "#F5EEDC",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L565 (R), HPL: T565 (UR)"
+},
+{
+"id": "tafisa-weekend-getaway",
+"file": "tafisa-weekend-getaway",
+"name": "Weekend Getaway",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale gray wood",
+"hex": "#D1C9B7",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2003 (Y), HPL: T2003 (VA)"
+},
+{
+"id": "tafisa-crème-de-la-crème",
+"file": "tafisa-creme-de-la-creme",
+"name": "Crème de la Crème",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale gray wood",
+"hex": "#C8C0AC",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2031 (B), HPL: T2031 (BV)"
+},
+{
+"id": "tafisa-natural-affinity",
+"file": "tafisa-natural-affinity",
+"name": "Natural Affinity",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale wood",
+"hex": "#D7C9B5",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L586 (K), HPL: T586 (KA)"
+},
+{
+"id": "tafisa-free-spirit",
+"file": "tafisa-free-spirit",
+"name": "Free Spirit",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale gray wood",
+"hex": "#D3C6B4",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L580 (K), HPL: T580 (KA)"
+},
+{
+"id": "tafisa-niagara",
+"file": "tafisa-niagara",
+"name": "Niagara",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale gray wood",
+"hex": "#D4CABA",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L544 (A), HPL: T544 (AT)"
+},
+{
+"id": "tafisa-love-at-first-sight",
+"file": "tafisa-love-at-first-sight",
+"name": "Love at First Sight",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale wood",
+"hex": "#D6C9AF",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L590 (K), HPL: T590 (KA)"
+},
+{
+"id": "tafisa-summer-breeze",
+"file": "tafisa-summer-breeze",
+"name": "Summer Breeze",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale wood",
+"hex": "#E5CEAC",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L540 (A), HPL: T540 (AT)"
+},
+{
+"id": "tafisa-mojave",
+"file": "tafisa-mojave",
+"name": "Mojave",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#D3BA97",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L546 (A), HPL: T546 (AT)"
+},
+{
+"id": "tafisa-maritime-dune",
+"file": "tafisa-maritime-dune",
+"name": "Maritime Dune",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale wood",
+"hex": "#D5C6A1",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L555 (R), HPL: T555 (UR)"
+},
+{
+"id": "tafisa-sheer-beauty",
+"file": "tafisa-sheer-beauty",
+"name": "Sheer Beauty",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey light",
+"hex": "#CDAF84",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L581 (K), HPL: T581 (KA)"
+},
+{
+"id": "tafisa-acacia-honey",
+"file": "tafisa-acacia-honey",
+"name": "Acacia Honey",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Pale wood",
+"hex": "#D6BC96",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L591 (K), HPL: T591 (KA)"
+},
+{
+"id": "tafisa-casting-at-first-light",
+"file": "tafisa-casting-at-first-light",
+"name": "Casting at First Light",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#D3BA92",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2007 (Y), HPL: T2007 (VA)"
+},
+{
+"id": "tafisa-hardrock-maple",
+"file": "tafisa-hardrock-maple",
+"name": "Hardrock Maple",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#C6A579",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L303 (C), HPL: T303 (CR)"
+},
+{
+"id": "tafisa-rhapsody",
+"file": "tafisa-rhapsody",
+"name": "Rhapsody",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#C0A575",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L585 (K), HPL: T585 (KA)"
+},
+{
+"id": "tafisa-secret",
+"file": "tafisa-secret",
+"name": "Secret",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#BA946A",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "HPL: T443 (CR)"
+},
+{
+"id": "tafisa-sable-island",
+"file": "tafisa-sable-island",
+"name": "Sable Island",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#BAA78E",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L562 (R), HPL: T562 (UR)"
+},
+{
+"id": "tafisa-prestige-maple",
+"file": "tafisa-prestige-maple",
+"name": "Prestige Maple",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#BF976B",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L476 (C), HPL: T476 (CR)"
+},
+{
+"id": "tafisa-tofino",
+"file": "tafisa-tofino",
+"name": "Tofino",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#BD9870",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L564 (R), HPL: T564 (UR)"
+},
+{
+"id": "tafisa-river-rock",
+"file": "tafisa-river-rock",
+"name": "River Rock",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light gray wood",
+"hex": "#BFB9A8",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L538 (A), HPL: T538 (AT)"
+},
+{
+"id": "tafisa-mastermind",
+"file": "tafisa-mastermind",
+"name": "Mastermind",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light gray wood",
+"hex": "#BBB3A5",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L593 (K), HPL: T593 (KA)"
+},
+{
+"id": "tafisa-summertime-blues",
+"file": "tafisa-summertime-blues",
+"name": "Summertime Blues",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light gray wood",
+"hex": "#A99E8C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2013 (Y), HPL: T2013 (VA)"
+},
+{
+"id": "tafisa-white",
+"file": "tafisa-white",
+"name": "White wood grain",
+"brand": "Tafisa",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "White with grain",
+"hex": "#E7EBE9",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: M175(B), HPL: T175(BV)"
+},
+{
+"id": "shinnoki-s4-bondi-oak",
+"file": "shinnoki-s4-bondi-oak",
+"name": "Bondi Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Pale wood",
+"hex": "#D8C8B2",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 BONDI OAK"
+},
+{
+"id": "shinnoki-s4-milk-oak",
+"file": "shinnoki-s4-milk-oak",
+"name": "Milk Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Pale oak",
+"hex": "#D4C19E",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 MILK OAK"
+},
+{
+"id": "shinnoki-s4-pebble-triba",
+"file": "shinnoki-s4-pebble-triba",
+"name": "Pebble Triba",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Light gray wood",
+"hex": "#BAAF9A",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 PEBBLE TRIBA"
+},
+{
+"id": "shinnoki-s4-ivory-oak",
+"file": "shinnoki-s4-ivory-oak",
+"name": "Ivory Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Honey wood",
+"hex": "#CBB286",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 IVORY OAK"
+},
+{
+"id": "shinnoki-s4-ivory-infinite-oak",
+"file": "shinnoki-s4-ivory-infinite-oak",
+"name": "Ivory Infinite Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Honey wood",
+"hex": "#C0A477",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 IVORY INFINITE OAK"
+},
+{
+"id": "shinnoki-s4-natural-oak",
+"file": "shinnoki-s4-natural-oak",
+"name": "Natural Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Golden oak",
+"hex": "#BB9B6A",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 NATURAL OAK"
+},
+{
+"id": "shinnoki-s4-desert-oak",
+"file": "shinnoki-s4-desert-oak",
+"name": "Desert Oak",
+"brand": "Shinnoki",
+"group": "light",
+"wood": true,
+"real": true,
+"hint": "Honey wood",
+"hex": "#BDAB8D",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 DESERT OAK"
+},
+{
+"id": "egger-h1180-st37",
+"file": "egger-h1180-st37",
+"name": "Natural Halifax Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Honey wood",
+"hex": "#B69670",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H1180 ST37"
+},
+{
+"id": "egger-h3146-st19",
+"file": "egger-h3146-st19",
+"name": "Beige Grey Lorenzo Oak",
+"brand": "Egger",
+"group": "light",
+"wood": true,
+"real": false,
+"hint": "Light gray wood",
+"hex": "#AB9B8A",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "H3146 ST19"
+},
+{
+"id": "tafisa-emblem",
+"file": "tafisa-emblem",
+"name": "Emblem",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A28254",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2063 (Q), HPL: T2063 (QI)"
+},
+{
+"id": "tafisa-prodigy",
+"file": "tafisa-prodigy",
+"name": "Prodigy",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#8D775C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2064 (Q), HPL: T2064 (QI)"
+},
+{
+"id": "tafisa-maestro",
+"file": "tafisa-maestro",
+"name": "Maestro",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#765E46",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2065 (Q), HPL: T2065 (QI)"
+},
+{
+"id": "tafisa-beach-memories",
+"file": "tafisa-beach-memories",
+"name": "Beach Memories",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#987350",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L491 (S), HPL: T491 (SN)"
+},
+{
+"id": "tafisa-dolce-vita",
+"file": "tafisa-dolce-vita",
+"name": "Dolce Vita",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A97F5D",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L488 (S), HPL: T488 (SN)"
+},
+{
+"id": "tafisa-sugar-rush",
+"file": "tafisa-sugar-rush",
+"name": "Sugar Rush",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A07F55",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L587 (K), HPL: T587 (KA)"
+},
+{
+"id": "tafisa-fashionista",
+"file": "tafisa-fashionista",
+"name": "Fashionista",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#947756",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: HG582, HPL: T582HG"
+},
+{
+"id": "tafisa-kiss-curl",
+"file": "tafisa-kiss-curl",
+"name": "Kiss Curl",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Warm brown",
+"hex": "#7A5F41",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: PM592, HPL: T592PM"
+},
+{
+"id": "tafisa-tea-for-two",
+"file": "tafisa-tea-for-two",
+"name": "Tea for Two",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#8F6840",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2006 (Y), HPL: T2006 (VA)"
+},
+{
+"id": "tafisa-candlelight",
+"file": "tafisa-candlelight",
+"name": "Candlelight",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A26E45",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L421 (C), HPL: T421 (CR)"
+},
+{
+"id": "tafisa-nutmeg",
+"file": "tafisa-nutmeg",
+"name": "Nutmeg",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A27C59",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L481 (S), HPL: T481 (SN)"
+},
+{
+"id": "tafisa-après-ski",
+"file": "tafisa-apres-ski",
+"name": "Après-Ski",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A68A6C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2015 (Y), HPL: T2015 (VA)"
+},
+{
+"id": "tafisa-sweet-&amp;-savory",
+"file": "tafisa-sweet-savory",
+"name": "Sweet & Savory",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#886F4F",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L588 (K), HPL: T588 (KA)"
+},
+{
+"id": "tafisa-laurentian-path",
+"file": "tafisa-laurentian-path",
+"name": "Laurentian Path",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#9C8465",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L556 (R), HPL: T556 (UR)"
+},
+{
+"id": "tafisa-salt-of-the-earth",
+"file": "tafisa-salt-of-the-earth",
+"name": "Salt of the Earth",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#755E44",
+"size": [
+12,
+12
+],
+"photo": true,
+"code": "TFL: L589 (K), HPL: T589 (KA)"
+},
+{
+"id": "tafisa-bora-bora",
+"file": "tafisa-bora-bora",
+"name": "Bora Bora",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#945E31",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L497 (S), HPL: T497 (SN)"
+},
+{
+"id": "tafisa-the-chameleon",
+"file": "tafisa-the-chameleon",
+"name": "The Chameleon",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#A39276",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L584 (K), HPL: T584 (KA)"
+},
+{
+"id": "tafisa-mégantic",
+"file": "tafisa-megantic",
+"name": "Mégantic",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Medium brown wood",
+"hex": "#98836D",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L563 (R), HPL: T563 (UR)"
+},
+{
+"id": "tafisa-new-wave",
+"file": "tafisa-new-wave",
+"name": "New Wave",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Gray brown wood",
+"hex": "#7E735F",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2041 (B), HPL: T2041 (BV)"
+},
+{
+"id": "tafisa-sunset-cruise",
+"file": "tafisa-sunset-cruise",
+"name": "Sunset Cruise",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Gray brown wood",
+"hex": "#817465",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2002 (Y), HPL: T2002 (VA)"
+},
+{
+"id": "tafisa-home-sweet-home",
+"file": "tafisa-home-sweet-home",
+"name": "Home Sweet Home",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Gray brown wood",
+"hex": "#645E58",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2034 (B), HPL: T2034 (BV)"
+},
+{
+"id": "tafisa-southwester",
+"file": "tafisa-southwester",
+"name": "Southwester",
+"brand": "Tafisa",
+"group": "medium",
+"wood": true,
+"real": false,
+"hint": "Gray brown wood",
+"hex": "#736554",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L535 (A), HPL: T535 (AT)"
+},
+{
+"id": "shinnoki-s4-frozen-walnut",
+"file": "shinnoki-s4-frozen-walnut",
+"name": "Frozen Walnut",
+"brand": "Shinnoki",
+"group": "medium",
+"wood": true,
+"real": true,
+"hint": "Medium brown wood",
+"hex": "#947E67",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 FROZEN WALNUT"
+},
+{
+"id": "shinnoki-s4-manhattan-oak",
+"file": "shinnoki-s4-manhattan-oak",
+"name": "Manhattan Oak",
+"brand": "Shinnoki",
+"group": "medium",
+"wood": true,
+"real": true,
+"hint": "Medium brown wood",
+"hex": "#9B8B76",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 MANHATTAN OAK"
+},
+{
+"id": "shinnoki-s4-sahara-oak",
+"file": "shinnoki-s4-sahara-oak",
+"name": "Sahara Oak",
+"brand": "Shinnoki",
+"group": "medium",
+"wood": true,
+"real": true,
+"hint": "Medium brown wood",
+"hex": "#A78B61",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 SAHARA OAK"
+},
+{
+"id": "tafisa-pioneer",
+"file": "tafisa-pioneer",
+"name": "Pioneer",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#3F3126",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2066 (Q), HPL: T2066 (QI)"
+},
+{
+"id": "tafisa-black",
+"file": "tafisa-black",
+"name": "Black",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Black wood grain",
+"hex": "#1B1C1B",
+"size": [
+24,
+24.2
+],
+"photo": true,
+"code": "TFL: M203(Q), HPL: T203(QI)"
+},
+{
+"id": "tafisa-rocky-mountain",
+"file": "tafisa-rocky-mountain",
+"name": "Rocky Mountain",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#6C5039",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L557 (R), HPL: T557 (UR)"
+},
+{
+"id": "tafisa-sunday-brunch",
+"file": "tafisa-sunday-brunch",
+"name": "Sunday Brunch",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#63462F",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2005 (Y), HPL: T2005 (VA)"
+},
+{
+"id": "tafisa-sugar-on-ice",
+"file": "tafisa-sugar-on-ice",
+"name": "Sugar on Ice",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#684831",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2014 (Y), HPL: T2014 (VA)"
+},
+{
+"id": "tafisa-antigua",
+"file": "tafisa-antigua",
+"name": "Antigua",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark red wood",
+"hex": "#674E3F",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L498 (S), HPL: T498 (SN)"
+},
+{
+"id": "tafisa-rustik-cherry",
+"file": "tafisa-rustik-cherry",
+"name": "Rustik Cherry",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark red wood",
+"hex": "#824F2F",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L521 (C), HPL: T521 (CR)"
+},
+{
+"id": "tafisa-hot-cinnamon",
+"file": "tafisa-hot-cinnamon",
+"name": "Hot Cinnamon",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#7E4F2B",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L480 (S), HPL: T480 (SN)"
+},
+{
+"id": "tafisa-copa-cabana",
+"file": "tafisa-copa-cabana",
+"name": "Copa Cabana",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#79543B",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L489 (S), HPL: T489 (SN)"
+},
+{
+"id": "tafisa-summer-flame",
+"file": "tafisa-summer-flame",
+"name": "Summer Flame",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark red wood",
+"hex": "#6E3A22",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L420 (C), HPL: T420 (CR)"
+},
+{
+"id": "tafisa-dark-rum-cherry",
+"file": "tafisa-dark-rum-cherry",
+"name": "Dark Rum Cherry",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark red wood",
+"hex": "#6B3924",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L473 (C), HPL: T473 (CR)"
+},
+{
+"id": "tafisa-shiraz-cherry",
+"file": "tafisa-shiraz-cherry",
+"name": "Shiraz Cherry",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Almost black wood",
+"hex": "#42241C",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L472 (C), HPL: T472 (CR)"
+},
+{
+"id": "tafisa-breakwater",
+"file": "tafisa-breakwater",
+"name": "Breakwater",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#6B5A53",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L537 (A), HPL: T537 (AT)"
+},
+{
+"id": "tafisa-first-class",
+"file": "tafisa-first-class",
+"name": "First Class",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#554738",
+"size": [
+25,
+24
+],
+"photo": true,
+"code": "TFL: L583 (K), HPL: T583 (KA)"
+},
+{
+"id": "tafisa-tuxedo",
+"file": "tafisa-tuxedo",
+"name": "Tuxedo",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown",
+"hex": "#40342C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L477 (C), HPL: T477 (CR)"
+},
+{
+"id": "tafisa-grenada",
+"file": "tafisa-grenada",
+"name": "Grenada",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#493D36",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L499 (S), HPL: T499 (SN)"
+},
+{
+"id": "tafisa-truffle",
+"file": "tafisa-truffle",
+"name": "Truffle",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#443126",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L479 (C), HPL: T479 (CR)"
+},
+{
+"id": "tafisa-spring-blossom",
+"file": "tafisa-spring-blossom",
+"name": "Spring Blossom",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#514338",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L543 (A), HPL: T543 (AT)"
+},
+{
+"id": "tafisa-chocolate-pear-tree",
+"file": "tafisa-chocolate-pear-tree",
+"name": "Chocolate Pear Tree",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#3A281E",
+"size": [
+11.4,
+11.4
+],
+"photo": true,
+"code": "TFL: L444 (C), HPL: T444 (CR)"
+},
+{
+"id": "tafisa-dark-chocolate",
+"file": "tafisa-dark-chocolate",
+"name": "Dark Chocolate",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#453127",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L494 (R), HPL: T494 (UR)"
+},
+{
+"id": "tafisa-tête-à-tête",
+"file": "tafisa-tete-a-tete",
+"name": "Tête-à-Tête",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#514231",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2001 (Y), HPL: T2001 (VA)"
+},
+{
+"id": "tafisa-black-tie",
+"file": "tafisa-black-tie",
+"name": "Black Tie",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark gray wood",
+"hex": "#39352F",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2035 (B), HPL: T2035 (BV)"
+},
+{
+"id": "tafisa-after-hours",
+"file": "tafisa-after-hours",
+"name": "After-Hours",
+"brand": "Tafisa",
+"group": "dark",
+"wood": true,
+"real": false,
+"hint": "Dark brown wood",
+"hex": "#463D38",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M2010 (Y), HPL: T2010 (VA)"
+},
+{
+"id": "shinnoki-s4-terra-sapele",
+"file": "shinnoki-s4-terra-sapele",
+"name": "Terra Sapele",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#7B512F",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 TERRA SAPELE"
+},
+{
+"id": "shinnoki-s4-cinnamon-triba",
+"file": "shinnoki-s4-cinnamon-triba",
+"name": "Cinnamon Triba",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#634F3A",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 CINNAMON TRIBA"
+},
+{
+"id": "shinnoki-s4-smoked-walnut",
+"file": "shinnoki-s4-smoked-walnut",
+"name": "Smoked Walnut",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#604730",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 SMOKED WALNUT"
+},
+{
+"id": "shinnoki-s4-pure-walnut",
+"file": "shinnoki-s4-pure-walnut",
+"name": "Pure Walnut",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark walnut",
+"hex": "#624E3A",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 PURE WALNUT"
+},
+{
+"id": "shinnoki-s4-shadow-eucalyptus",
+"file": "shinnoki-s4-shadow-eucalyptus",
+"name": "Shadow Eucalyptus",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#473829",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 SHADOW EUCALYPTUS"
+},
+{
+"id": "shinnoki-s4-burley-oak",
+"file": "shinnoki-s4-burley-oak",
+"name": "Burley Oak",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#463829",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 BURLEY OAK"
+},
+{
+"id": "shinnoki-s4-stardust-walnut",
+"file": "shinnoki-s4-stardust-walnut",
+"name": "Stardust Walnut",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Dark brown wood",
+"hex": "#4A3E31",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 STARDUST WALNUT"
+},
+{
+"id": "shinnoki-s4-raven-oak",
+"file": "shinnoki-s4-raven-oak",
+"name": "Raven Oak",
+"brand": "Shinnoki",
+"group": "dark",
+"wood": true,
+"real": true,
+"hint": "Almost black wood",
+"hex": "#2B2828",
+"size": [
+32,
+64
+],
+"photo": true,
+"code": "S4 RAVEN OAK"
+},
+{
+"id": "tafisa-carte-blanche",
+"file": "tafisa-carte-blanche",
+"name": "Carte Blanche",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#F8F8F6",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L115 (I), HPL: T115(IS)"
+},
+{
+"id": "tafisa-white--",
+"file": "tafisa-white",
+"name": "White",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#E4E8E6",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L175 (C), HPL: T175 (CR)"
+},
+{
+"id": "tafisa-glacier-white",
+"file": "tafisa-glacier-white",
+"name": "Glacier White",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#E4E7E6",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L191 (C), HPL: N/A"
+},
+{
+"id": "tafisa-classic-white",
+"file": "tafisa-classic-white",
+"name": "Classic White",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#DCDFD8",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L178 (C), HPL: N/A"
+},
+{
+"id": "tafisa-froth-of-sea",
+"file": "tafisa-froth-of-sea",
+"name": "Froth of Sea",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#EEEFE9",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L080 (M), HPL: N/A"
+},
+{
+"id": "tafisa-vanilla-orchid",
+"file": "tafisa-vanilla-orchid",
+"name": "Vanilla Orchid",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#FDF9EE",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM100, HPL: T100PM"
+},
+{
+"id": "tafisa-gardenia",
+"file": "tafisa-gardenia",
+"name": "Gardenia",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#F1EBDF",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM775, HPL: T775PM"
+},
+{
+"id": "tafisa-cashmere",
+"file": "tafisa-cashmere",
+"name": "Cashmere",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#E3DFD6",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM776, HPL: T776PM"
+},
+{
+"id": "tafisa-snowfall",
+"file": "tafisa-snowfall",
+"name": "Snowfall",
+"brand": "Tafisa",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#EEECE0",
+"size": [
+12,
+12
+],
+"photo": false,
+"code": "TFL: L105 (C), HPL: T105 (CR)"
+},
+{
+"id": "egger-w1100-st9",
+"file": "egger-w1100-st9",
+"name": "Alpine White",
+"brand": "Egger",
+"group": "white",
+"wood": false,
+"real": false,
+"hint": "White",
+"hex": "#FCFDF7",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "W1100 ST9"
+},
+{
+"id": "tafisa-morning-dew",
+"file": "tafisa-morning-dew",
+"name": "Morning Dew",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light beige",
+"hex": "#D4CCC0",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: M763(Q), HPL: T763(QI)"
+},
+{
+"id": "tafisa-ivory",
+"file": "tafisa-ivory",
+"name": "Ivory",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Cream",
+"hex": "#E4D5B0",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L204 (C), HPL: T204 (CR)"
+},
+{
+"id": "tafisa-cream-puff",
+"file": "tafisa-cream-puff",
+"name": "Cream Puff",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Tan",
+"hex": "#C3AA8C",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM781, HPL: T781PM"
+},
+{
+"id": "tafisa-sea-fog",
+"file": "tafisa-sea-fog",
+"name": "Sea Fog",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#ACA593",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L769 (I), HPL: T769 (IS)"
+},
+{
+"id": "tafisa-daybreak",
+"file": "tafisa-daybreak",
+"name": "Daybreak",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#9D968E",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L764 (M), HPL: T764 (MA)"
+},
+{
+"id": "tafisa-milky-way",
+"file": "tafisa-milky-way",
+"name": "Milky Way",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#8D8578",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L767 (M), HPL: T767 (MA)"
+},
+{
+"id": "tafisa-slate",
+"file": "tafisa-slate",
+"name": "Slate",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark brown",
+"hex": "#4D463E",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L228 (C), HPL: T228 (CR)"
+},
+{
+"id": "tafisa-sundown",
+"file": "tafisa-sundown",
+"name": "Sundown",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark brown",
+"hex": "#534D43",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L768 (C), HPL: T768 (CR)"
+},
+{
+"id": "tafisa-sand-castle",
+"file": "tafisa-sand-castle",
+"name": "Sand Castle",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Brown",
+"hex": "#886A4E",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM782, HPL: T782PM"
+},
+{
+"id": "tafisa-tiramisu",
+"file": "tafisa-tiramisu",
+"name": "Tiramisu",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Brown",
+"hex": "#5D4732",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM783, HPL: T783PM"
+},
+{
+"id": "tafisa-sunflower",
+"file": "tafisa-sunflower",
+"name": "Sunflower",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Yellow",
+"hex": "#D2A548",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM774, HPL: T774PM"
+},
+{
+"id": "tafisa-terrarossa",
+"file": "tafisa-terrarossa",
+"name": "Terrarossa",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Soft clay",
+"hex": "#A58171",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM780, HPL: T780PM"
+},
+{
+"id": "tafisa-sage-leaf",
+"file": "tafisa-sage-leaf",
+"name": "Sage Leaf",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#9D9D81",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM779, HPL: T779PM"
+},
+{
+"id": "tafisa-secret-garden",
+"file": "tafisa-secret-garden",
+"name": "Secret Garden",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark brown",
+"hex": "#5B553D",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM784, HPL: T784PM"
+},
+{
+"id": "tafisa-eucalyptus",
+"file": "tafisa-eucalyptus",
+"name": "Eucalyptus",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark blue",
+"hex": "#2E4B46",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM773, HPL: T773PM"
+},
+{
+"id": "tafisa-summer-drops",
+"file": "tafisa-summer-drops",
+"name": "Summer Drops",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light gray",
+"hex": "#BEC1B8",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM202, HPL: T202PM"
+},
+{
+"id": "tafisa-winter-horizon",
+"file": "tafisa-winter-horizon",
+"name": "Winter Horizon",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light gray",
+"hex": "#DCDDD8",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM777, HPL: T777PM"
+},
+{
+"id": "tafisa-rain-cloud",
+"file": "tafisa-rain-cloud",
+"name": "Rain Cloud",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#9A9C8F",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L760 (C), HPL: T760 (CR)"
+},
+{
+"id": "tafisa-shadows",
+"file": "tafisa-shadows",
+"name": "Shadows",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#97968A",
+"size": [
+11.4,
+11.4
+],
+"photo": false,
+"code": "TFL: L201 (C), HPL: N/A"
+},
+{
+"id": "tafisa-north-wind",
+"file": "tafisa-north-wind",
+"name": "North Wind",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#888479",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM771, HPL: T771PM"
+},
+{
+"id": "tafisa-evening-star",
+"file": "tafisa-evening-star",
+"name": "Evening Star",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#757269",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L770 (I), HPL: T770 (IS)"
+},
+{
+"id": "tafisa-steel-blue",
+"file": "tafisa-steel-blue",
+"name": "Steel Blue",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Gray",
+"hex": "#8F9998",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM778, HPL: T778PM"
+},
+{
+"id": "tafisa-moonlight",
+"file": "tafisa-moonlight",
+"name": "Moonlight",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Gray",
+"hex": "#6D6E70",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L761 (M), HPL: T761 (MA)"
+},
+{
+"id": "tafisa-calm-sea",
+"file": "tafisa-calm-sea",
+"name": "Calm Sea",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark blue",
+"hex": "#253042",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM772, HPL: T772PM"
+},
+{
+"id": "tafisa-midnight-sun",
+"file": "tafisa-midnight-sun",
+"name": "Midnight Sun",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark gray",
+"hex": "#383735",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: PM765, HPL: T765PM"
+},
+{
+"id": "tafisa-starry-night",
+"file": "tafisa-starry-night",
+"name": "Starry Night",
+"brand": "Tafisa",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark gray",
+"hex": "#33373A",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "TFL: L762 (C), HPL: T762 (CR)"
+},
+{
+"id": "egger-u104-st9",
+"file": "egger-u104-st9",
+"name": "Alabaster White",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#FDF7E1",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U104 ST9"
+},
+{
+"id": "egger-u727-st9",
+"file": "egger-u727-st9",
+"name": "Stone Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#A49787",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U727 ST9"
+},
+{
+"id": "egger-u732-st9",
+"file": "egger-u732-st9",
+"name": "Dust Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Gray",
+"hex": "#828481",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U732 ST9"
+},
+{
+"id": "egger-u961-st2",
+"file": "egger-u961-st2",
+"name": "Graphite Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark gray",
+"hex": "#3E3936",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U961 ST2"
+},
+{
+"id": "egger-u702-st9",
+"file": "egger-u702-st9",
+"name": "Cashmere Grey",
+"brand": "Egger",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light beige",
+"hex": "#D6C8BB",
+"size": [
+32,
+64
+],
+"photo": false,
+"code": "U702 ST9"
+},
+{
+"id": "agt-647-antique-white",
+"file": "agt-647-antique-white",
+"name": "Antique White",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm white",
+"hex": "#FEF9E2",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 647"
+},
+{
+"id": "agt-3019-sahara-cream",
+"file": "agt-3019-sahara-cream",
+"name": "Sahara Cream",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light beige",
+"hex": "#D1CBBB",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3019"
+},
+{
+"id": "agt-3091-sky-blue",
+"file": "agt-3091-sky-blue",
+"name": "Sky Blue",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark blue",
+"hex": "#39424C",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3091"
+},
+{
+"id": "agt-3092-tobac",
+"file": "agt-3092-tobac",
+"name": "Tobac",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Brown",
+"hex": "#895233",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3092"
+},
+{
+"id": "agt-3093-linden",
+"file": "agt-3093-linden",
+"name": "Linden",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#787C60",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3093"
+},
+{
+"id": "agt-3094-sonara",
+"file": "agt-3094-sonara",
+"name": "Sonara",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Warm gray",
+"hex": "#6D6153",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3094"
+},
+{
+"id": "agt-3095-victoria-grey",
+"file": "agt-3095-victoria-grey",
+"name": "Victoria Grey",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Light gray",
+"hex": "#D2D1CC",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3095"
+},
+{
+"id": "agt-3096-havana-coffee",
+"file": "agt-3096-havana-coffee",
+"name": "Havana Coffee",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Brown",
+"hex": "#6D5E4C",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3096"
+},
+{
+"id": "agt-3097-olive-green",
+"file": "agt-3097-olive-green",
+"name": "Olive Green",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Green",
+"hex": "#687053",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3097"
+},
+{
+"id": "agt-3049-deep-blue",
+"file": "agt-3049-deep-blue",
+"name": "Deep Blue",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Dark blue",
+"hex": "#323A48",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3049"
+},
+{
+"id": "agt-3050-leaf-green",
+"file": "agt-3050-leaf-green",
+"name": "Leaf Green",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Green",
+"hex": "#485A52",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3050"
+},
+{
+"id": "agt-3051-caretta-green",
+"file": "agt-3051-caretta-green",
+"name": "Caretta Green",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Green",
+"hex": "#626D4B",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3051"
+},
+{
+"id": "agt-3105-mint-green",
+"file": "agt-3105-mint-green",
+"name": "Mint Green",
+"brand": "AGT",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Soft green",
+"hex": "#CAD1C4",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "AGT 3105"
+},
+{
+"id": "wilsonart-1595-60",
+"file": "wilsonart-1595-60",
+"name": "Black",
+"brand": "Wilsonart",
+"group": "color",
+"wood": false,
+"real": false,
+"hint": "Black",
+"hex": "#212523",
+"size": [
+24,
+24
+],
+"photo": false,
+"code": "1595-60"
+},
+{
+"id": "tafisa-latitude-north",
+"file": "tafisa-latitude-north",
+"name": "Latitude North",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#F5F2ED",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L530 (A), HPL: T530 (AT)"
+},
+{
+"id": "tafisa-iron-horse",
+"file": "tafisa-iron-horse",
+"name": "Iron Horse",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#3B2619",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: HG 834, HPL: N/A"
+},
+{
+"id": "tafisa-force-of-nature",
+"file": "tafisa-force-of-nature",
+"name": "Force of Nature",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#CBC4B4",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L830 (K), HPL: T830 (KA)"
+},
+{
+"id": "tafisa-brushed-aluminum",
+"file": "tafisa-brushed-aluminum",
+"name": "Brushed Aluminum",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Metal look",
+"hex": "#BDB8B2",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L474 (C), HPL: T474 (CR)"
+},
+{
+"id": "tafisa-rock-solid",
+"file": "tafisa-rock-solid",
+"name": "Rock Solid",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#AFA79C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L831 (K), HPL: T831 (KA)"
+},
+{
+"id": "tafisa-latitude-east",
+"file": "tafisa-latitude-east",
+"name": "Latitude East",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#A99E8C",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L533 (A), HPL: T533 (AT)"
+},
+{
+"id": "tafisa-urban-vibe",
+"file": "tafisa-urban-vibe",
+"name": "Urban Vibe",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#7B7464",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L832 (K), HPL: T832 (KA)"
+},
+{
+"id": "tafisa-latitude-west",
+"file": "tafisa-latitude-west",
+"name": "Latitude West",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#3D3832",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: L532 (A), HPL: T532 (AT)"
+},
+{
+"id": "tafisa-camera-obscura",
+"file": "tafisa-camera-obscura",
+"name": "Camera Obscura",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Stone look",
+"hex": "#13120E",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: PM 835, HPL: T835 (PM)"
+},
+{
+"id": "tafisa-steampunk",
+"file": "tafisa-steampunk",
+"name": "Steampunk",
+"brand": "Tafisa",
+"group": "stone",
+"wood": false,
+"real": false,
+"hint": "Metal look",
+"hex": "#AC844D",
+"size": [
+24,
+24
+],
+"photo": true,
+"code": "TFL: HG833, HPL: N/A"
+}
+],
+"stones": [
+{
+"id": "raphael-calacatta-noah",
+"file": "raphael-calacatta-noah",
+"name": "Calacatta Noah",
+"hint": "White, soft gray veins",
+"hex": "#E8EBEA",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-ocean-grey",
+"file": "raphael-ocean-grey",
+"name": "Ocean Grey",
+"hint": "Cool white, blue gray veins",
+"hex": "#DCE0E3",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-ariston-gold",
+"file": "raphael-ariston-gold",
+"name": "Ariston Gold",
+"hint": "White, thin gold veins",
+"hex": "#ECEBEC",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-lincoln-gold",
+"file": "raphael-lincoln-gold",
+"name": "Lincoln Gold",
+"hint": "White, brown gold veins",
+"hex": "#F7F8F3",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-borghini-extra",
+"file": "raphael-borghini-extra",
+"name": "Borghini Extra",
+"hint": "White, gold and gray veins",
+"hex": "#F6F8F8",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-bologna",
+"file": "raphael-calacatta-bologna",
+"name": "Calacatta Bologna",
+"hint": "White, gold sparks",
+"hex": "#F9F8F9",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-oro",
+"file": "raphael-calacatta-oro",
+"name": "Calacatta Oro",
+"hint": "White, wide soft veins",
+"hex": "#F4F3F5",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-pure-white-engineered-stone",
+"file": "raphael-pure-white-engineered-stone",
+"name": "Pure White",
+"hint": "Plain white",
+"hex": "#EFEEF0",
+"size": [
+84,
+42.0
+],
+"flat": true
+},
+{
+"id": "raphael-silver-star-white",
+"file": "raphael-silver-star-white",
+"name": "Silver Star White",
+"hint": "Light gray, fine sparkle",
+"hex": "#E1E1E0",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-perla-raphael",
+"file": "raphael-perla-raphael",
+"name": "Perla Raphael",
+"hint": "White, pale gray veins",
+"hex": "#E7E7E8",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-venetian",
+"file": "raphael-calacatta-venetian",
+"name": "Calacatta Venetian",
+"hint": "Light gray, thin veins",
+"hex": "#D7D7D7",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-lincoln",
+"file": "raphael-calacatta-lincoln",
+"name": "Calacatta Lincoln",
+"hint": "White, olive gray veins",
+"hex": "#DEDDDB",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-itali",
+"file": "raphael-calacatta-itali",
+"name": "Calacatta Itali",
+"hint": "White, dark veins",
+"hex": "#E2E1E1",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-zembrino",
+"file": "raphael-calacatta-zembrino",
+"name": "Calacatta Zembrino",
+"hint": "White, beige gray veins",
+"hex": "#E3E1DE",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-venetian-black",
+"file": "raphael-venetian-black",
+"name": "Venetian Black",
+"hint": "White, black veins",
+"hex": "#E8E8E9",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-super-white-printed",
+"file": "raphael-super-white-printed",
+"name": "Super White",
+"hint": "Gray and white, busy",
+"hex": "#E5E4E6",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-tajmahal-printed",
+"file": "raphael-tajmahal-printed",
+"name": "Tajmahal",
+"hint": "Warm gold cream",
+"hex": "#EBE5D3",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-perla-taj",
+"file": "raphael-perla-taj",
+"name": "Perla Taj",
+"hint": "Soft ivory",
+"hex": "#F4F0ED",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-navona-travertine",
+"file": "raphael-navona-travertine",
+"name": "Navona Travertine",
+"hint": "Cream, soft lines",
+"hex": "#F1EADF",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-carrara",
+"file": "raphael-calacatta-carrara",
+"name": "Calacatta Carrara",
+"hint": "White, fine gray web",
+"hex": "#ECEBED",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-travertine",
+"file": "raphael-travertine",
+"name": "Travertine",
+"hint": "Warm pink beige",
+"hex": "#EFE0D5",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-calacatta-nero",
+"file": "raphael-calacatta-nero",
+"name": "Calacatta Nero",
+"hint": "Black, bold white veins",
+"hex": "#212323",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-san-laurent",
+"file": "raphael-san-laurent",
+"name": "San Laurent",
+"hint": "Black, gold lines",
+"hex": "#231E1B",
+"size": [
+84,
+42.0
+],
+"flat": false
+},
+{
+"id": "raphael-nero-marquina-marble",
+"file": "raphael-nero-marquina-marble",
+"name": "Nero Marquina",
+"hint": "Black, white veins",
+"hex": "#313232",
+"size": [
+84,
+42.0
+],
+"flat": false
+}
+]
+}
