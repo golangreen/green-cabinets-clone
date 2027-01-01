@@ -1144,7 +1144,7 @@ const sized = (f: DrawnFloor, width: number): DrawnFloor => {
 };
 
 /** Plain cabinets for a stretch of `w` inches. */
-function boxes(w: number): DrawnFloor[] {
+export function plainBoxes(w: number): DrawnFloor[] {
   if (w < MIN_BOX) return w > 0.005 ? [leftover(w)] : [];
   const out: DrawnFloor[] = [];
   for (let n = Math.ceil(w / MAX_BOX - 0.001), left = w; n > 0; n--) {
@@ -1196,7 +1196,7 @@ function fitList(list: DrawnFloor[], room: number): { list: DrawnFloor[]; steps:
       const plain = widest(plainBox);
       const i = plain >= 0 ? plain + 1 : out[out.length - 1]?.kind === "corner" && out.length > 1 ? out.length - 1 : out.length;
       steps.push({ at: sumOf(out.slice(0, i)), by: off });
-      out.splice(i, 0, ...boxes(off));
+      out.splice(i, 0, ...plainBoxes(off));
     }
   }
   return undefined;
@@ -1254,7 +1254,7 @@ export function syncDrawn(k: KitchenSpec, before?: KitchenSpec): DrawnSync {
     delete d.peninsulaEnd;
     const w = d.walls[0];
     const i = penEnd === "left" ? 0 : w.floor.length - 1;
-    if (w.floor[i]?.kind === "corner") w.floor.splice(i, 1, ...boxes(w.floor[i].width));
+    if (w.floor[i]?.kind === "corner") w.floor.splice(i, 1, ...plainBoxes(w.floor[i].width));
     fitted = true;
   } else if (canPen && was && !was.peninsula) {
     const w = d.walls[0];

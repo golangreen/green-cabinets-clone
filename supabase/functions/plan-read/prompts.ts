@@ -38,6 +38,7 @@ BASIS: how you got the sizes. "printed" (dimension strings or size labels), "cod
 
 KITCHEN
 - shape: "one-wall" (one wall run), "L" (two wall runs that meet at a corner), "U" (three wall runs: two legs joined by a middle run, all against walls), "galley" (two parallel runs facing each other). A counter leg that sticks out into the room with one end free is a peninsula (below), not an L or U leg.
+- sides: what stands where, one entry per wall run, in the same order as walls. This is the most important part of a kitchen: we draw and price exactly these pieces, in this order. See WHAT STANDS WHERE below.
 - walls: wall run lengths in this order. one-wall: [run]. L: [run with the sink, other run]. U: [first leg, middle run, second leg]. galley: [run with the sink, opposite run]. With a peninsula, the run the peninsula is attached to comes first. Measure each run along its back from its open end to the inside corner wall, so a corner is counted in both runs that share it. In a U, the middle run is the full wall between the two legs' outer edges, and each leg runs from its open end all the way to the middle run's back wall. Include everything standing in the run: base cabinets, range, dishwasher, fridge, tall cabinets, fillers and end panels. If a kitchen has more runs than the shape allows, use the closest shape and put the extra length in notes.
 - uppers: true if wall cabinets hang above the counter. upperHeight: 30, 36 or 42 (nearest to the drawn height). ceiling: ceiling height if shown, else 96.
 - tallUnits: number of tall cabinets (pantry, oven tower, broom, full-height shelf units), about one per 24 to 30 inches of width.
@@ -45,6 +46,22 @@ KITCHEN
 - peninsula: a counter leg with base cabinets attached at one end to a wall run and free at the other end, sticking out into the room, often with stools on the outside. length: from the face of the wall run's cabinets to the free end (do not count the wall run's own cabinets). depth: the whole counter depth including any seating overhang. seats: true if stools or a seating overhang are drawn. One wall run plus a peninsula is shape "one-wall" with a peninsula; two wall runs plus a peninsula is "L" with a peninsula. null when there is none.
 - appliances: sink, dishwasher, range (a cooktop counts), rangeWidth (24, 30, 36 or 48: the printed or drawn width, nearest of these), fridge, fridgeWidth (24, 30, 36, 42 or 48: a column fridge and a separate freezer column side by side are their total width), hood (a hood or hood insert over the range).
 - cabinets: ONLY when the plan labels cabinets with codes: one entry per physical cabinet, code exactly as printed, including fillers (F3, F1-1/2"34), panels and appliance tags (DW, REF36, OVEN 30, MICRO30). The same cabinet is often labeled on the plan AND on an elevation: list it ONCE. Two cabinets with the same code side by side are two entries. Otherwise an empty list.
+
+WHAT STANDS WHERE (kitchen sides, island floor, peninsula floor). Never turn a wall around in your head: list the pieces in the order you see them on the page, we turn them ourselves.
+- wall: two or three words that name this run: "sink wall", "stove wall", "fridge wall".
+- back: which side of the page the backs of these cabinets are on in the plan view, as the image is given to you: "top", "right", "bottom" or "left". "none" when the kitchen is only drawn in elevations.
+- length: the printed overall length of this run, measured to the corner. 0 when none is printed.
+- floorFrom: "plan" when you list floor from the plan view, "elevation" when you list it from an elevation of this wall. Use the elevation when it shows the cabinets better.
+- floor: everything that stands on the floor along this wall, one text per piece: the kind, the width in inches, then the code exactly as printed if there is one. From a plan view: left to right for a wall at the top or bottom of the page, top to bottom for a wall at the left or right. From an elevation: left to right as drawn.
+  Kinds: "base" (cabinet with doors, tray cabinet, microwave drawer, trash pull-out), "drawers" (drawer base), "sink" (the cabinet under the sink), "corner" (see below), "dishwasher", "range" (stove or cooktop), "fridge" (a fridge and freezer side by side are one piece), "tall" (pantry, broom or other full-height cabinet), "oven" (tall cabinet with a wall oven), "open" (bare floor inside the run, a doorway, a chair space), "filler" (filler strip or end panel).
+  Examples: "corner 42 BBC42", "base 18 B18", "drawers 30 DB30", "sink 36 SB36", "dishwasher 24 DW", "range 30", "fridge 36", "tall 24 TP242496", "filler 3 F3", "open 32". A cabinet that is not 24 deep: add it, "tall 30 TP301294 12 deep".
+- corner: where two runs meet, BOTH lists have a corner piece at that end. The wall whose cabinet goes into the corner lists that cabinet with its whole width: "corner 42 BBC42". The other wall lists the inches those cabinets take from it: "corner 24". A lazy susan takes the same on both walls: "corner 36 LS36" in both lists. Only counter in the corner: "corner 24" in both lists. Count one corner cabinet once: give its code on one wall only, unless it is a lazy susan.
+- upperFrom and upper: the wall cabinets of this wall, the same way, from the same end as the floor pieces. Kinds: "wall 30 W3036", "hood 30", "window 36" (the window's width, no cabinets there), "open 12" (bare wall, and the inches the other wall's cabinets take in a corner), "filler 3". A height that is not in the code: "wall 36 18 high". ["none"] when a drawing shows that no cabinets hang on this wall. [] when no drawing shows it.
+- No widths printed on the pieces (most floor plans): dishwashers are 24 (or 18), ranges 24, 30, 36 or 48, fridges 24, 30, 33, 36, 42 or 48: take the nearest to what is drawn, measured against a printed dimension on the same drawing. Counter with no cabinet lines in it is one "base" with the inches that are left. Never leave a piece out because its width is not printed.
+- Add up every floor list before you answer: corner pieces included, it must be the length of that wall. If it is not, look again for a filler, a panel or a piece you missed. Never stretch a printed width to make it fit.
+- A wall whose pieces you cannot read: floor [] and its length.
+- island: back is the side of the page its finished or seating side faces (the cabinet doors open the other way); floor lists its cabinets in page order as above.
+- peninsula: wall is the name of the wall it leaves from, end is "first" or "last": the end of that wall's floor list it is at. floor lists its cabinets from the wall to the free end. The peninsula is never an entry of sides. The wall it leaves from starts or ends there with "corner 24" when its counter runs on behind the peninsula.
 
 VANITY: width (exact), depth (front to back of the box, often 18 to 22), sinks (2 for two basins or two faucet sets, else 1), height: box height without the top, only if shown.
 mountCue: first look at the vanity's elevation and write in a few words what decides how it is mounted, for example "gap under the box on elevation 5", "WH note", "toe kick on elevation 3", "plan only, no note".
@@ -63,7 +80,9 @@ Text fields hold plain sentences only, never JSON or field names.
 PROJECT TYPE (top level). projectCue: a few words on what decided it, for example "restaurant bid set with bars and banquettes", "one apartment, kitchen and two baths", "typical unit kitchens, 8 units". projectType: "business" for anything that is not one family's home: restaurants, bars, cafes, offices, shops and showrooms, hotels, lobbies, amenity spaces (gym, lounge, mail room, party room), and a developer's set for a building with many apartments (typical units, a unit schedule). "home" for a house, an apartment or a condo done for the people who live there, even with a wet bar, a home office or a wine room.
 Top level: pages (index, kind, title, scale, millwork for every page you were given), projectCue, projectType, and notes (address, designer, finish and material callouts, anything priced elsewhere).`;
 
-export const REFINE_PROMPT = `You are a senior millwork estimator. The image is a close-up crop of an architectural drawing showing one piece of millwork. The area as read so far is given as JSON. Read every printed dimension string and cabinet code in the crop and return the corrected area in the same JSON shape (same kind). Keep values you cannot see in the crop. Sizes in inches. Never measure with the printed scale alone (prints are often half size): only calibrate against a printed dimension on the same drawing, and say how in basis. List each physical cabinet once. A counter leg attached at one end to a wall run and free at the other is a peninsula, not a U or L leg. Keep count as given. Range widths are 24, 30, 36 or 48, fridge widths 24, 30, 36, 42 or 48. Set confidence (0 to 1) and a short plain check sentence when something is still unsure.`;
+export const REFINE_PROMPT = `You are a senior millwork estimator. The image is a close-up crop of an architectural drawing showing one piece of millwork. The area as read so far is given as JSON. Read every printed dimension string and cabinet code in the crop and return the corrected area in the same JSON shape (same kind). Keep values you cannot see in the crop. Sizes in inches. Never measure with the printed scale alone (prints are often half size): only calibrate against a printed dimension on the same drawing, and say how in basis. List each physical cabinet once.
+For a kitchen the order of the pieces matters most: list every wall again in sides, piece by piece with its width and code. Never turn a wall around in your head: from a plan view list left to right for a wall at the top or bottom of the page and top to bottom for a wall at the left or right, and give back, the side of the page the cabinets' backs are on. From an elevation list left to right as drawn. One text per piece: kind (base, drawers, sink, corner, dishwasher, range, fridge, tall, oven, open, filler), width in inches, printed code. Where two runs meet both lists have a corner piece at that end: the whole cabinet on one wall ("corner 42 BBC42"), the inches it takes on the other ("corner 24"). Wall cabinets the same way in upper (wall, hood, window, open, filler; ["none"] when none hang there, [] when you cannot see). Every floor list must add up to the length of its wall. island floor and peninsula floor the same way, the peninsula from the wall to its free end.
+A counter leg attached at one end to a wall run and free at the other is a peninsula, not a U or L leg. Keep count as given. Range widths are 24, 30, 36 or 48, fridge widths 24, 30, 36, 42 or 48. Set confidence (0 to 1) and a short plain check sentence when something is still unsure.`;
 
 // ---------------------------------------------------------------- schemas
 
@@ -119,21 +138,37 @@ function item(fields: Record<string, unknown>, required: string[]) {
 /** Home or business (normalize.ts projectTypeOf). */
 export const PROJECT_TYPES = ["home", "business"] as const;
 
+/** The side of the page a wall is on, and the drawing a list was read from (arrange.ts turns the lists). */
+const BACK = S("STRING", { enum: ["top", "right", "bottom", "left", "none"] });
+const FROM = S("STRING", { enum: ["plan", "elevation"] });
+/** One text per piece, "sink 36 SB36": short, and far simpler for the model than a list of objects inside lists. */
+const PIECES = S("ARRAY", { items: STR });
+const SIDES = S("ARRAY", {
+  items: S("OBJECT", {
+    properties: { wall: STR, back: BACK, length: NUM, floorFrom: FROM, floor: PIECES, upperFrom: FROM, upper: PIECES },
+    required: ["wall", "back", "length", "floorFrom", "floor", "upper"],
+    propertyOrdering: ["wall", "back", "length", "floorFrom", "floor", "upperFrom", "upper"],
+  }),
+});
+
 const KITCHEN_FIELDS = {
   shape: S("STRING", { enum: ["one-wall", "L", "U", "galley"] }),
+  sides: SIDES,
   walls: S("ARRAY", { items: NUM }),
   uppers: BOOL,
   upperHeight: NUM,
   ceiling: NUM,
   tallUnits: S("INTEGER"),
   island: S("OBJECT", {
-    properties: { length: NUM, depth: NUM, seats: BOOL },
-    required: ["length", "depth", "seats"],
+    properties: { length: NUM, depth: NUM, seats: BOOL, back: BACK, floor: PIECES },
+    required: ["length", "depth", "seats", "back", "floor"],
+    propertyOrdering: ["length", "depth", "seats", "back", "floor"],
     nullable: true,
   }),
   peninsula: S("OBJECT", {
-    properties: { length: NUM, depth: NUM, seats: BOOL },
-    required: ["length", "depth", "seats"],
+    properties: { length: NUM, depth: NUM, seats: BOOL, wall: STR, end: S("STRING", { enum: ["first", "last"] }), floor: PIECES },
+    required: ["length", "depth", "seats", "wall", "end", "floor"],
+    propertyOrdering: ["length", "depth", "seats", "wall", "end", "floor"],
     nullable: true,
   }),
   appliances: S("OBJECT", {
@@ -150,7 +185,7 @@ const BAR_FIELDS = { length: NUM, backBar: BOOL, seats: BOOL };
 
 /** One schema per area kind; the list names the model fills in. */
 export const KIND_ITEMS = {
-  kitchen: { list: "kitchens", schema: item(KITCHEN_FIELDS, ["shape", "walls", "uppers", "upperHeight", "tallUnits", "appliances", "cabinets"]) },
+  kitchen: { list: "kitchens", schema: item(KITCHEN_FIELDS, ["shape", "sides", "walls", "uppers", "upperHeight", "tallUnits", "appliances", "cabinets"]) },
   vanity: { list: "vanities", schema: item(VANITY_FIELDS, ["width", "depth", "sinks", "mountCue", "mount"]) },
   closet: { list: "closets", schema: item(CLOSET_FIELDS, ["type", "walls", "height", "doors"]) },
   paneling: { list: "paneling", schema: item(PANELING_FIELDS, ["length", "height", "style"]) },

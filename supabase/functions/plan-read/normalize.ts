@@ -13,6 +13,7 @@ import type {
   BuiltinSpec,
   CabinetCode,
   ClosetSpec,
+  DrawnWall,
   KitchenShape,
   KitchenSpec,
   PanelingSpec,
@@ -22,6 +23,11 @@ import type {
   VanitySpec,
 } from "../_shared/plans/types.ts";
 import { GUESSED_CODE_CONFIDENCE, inchWords, parseCabinetCode } from "../_shared/plans/codes.ts";
+import { cleanDrawn, usesDrawn, withDrawn } from "../_shared/plans/drawn.ts";
+import { arrange, follow, SAYS } from "./arrange.ts";
+import { bool, num, obj, oneOf, type Raw, str } from "./values.ts";
+
+export { num, parseFeetInches } from "./values.ts";
 
 export const AREA_KINDS: AreaKind[] = ["kitchen", "vanity", "closet", "paneling", "builtin", "bar"];
 export const PAGE_KINDS: PlanPage["kind"][] = ["floor-plan", "cabinet-plan", "elevation", "schedule", "detail", "cover", "other"];
@@ -81,81 +87,18 @@ const DEFAULT_NAMES: Record<AreaKind, string> = {
   bar: "Bar",
 };
 
-type Raw = Record<string, unknown>;
-
-// ---------------------------------------------------------------- primitives
-
-function obj(v: unknown): Raw | undefined {
-  return v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : undefined;
-}
-
-/** A finite number from a number or a numeric string ("36", "36.5"). */
-export function num(v: unknown): number | undefined {
-  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
-  if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v.trim());
-    if (Number.isFinite(n)) return n;
-    const inches = parseFeetInches(v);
-    if (inches !== undefined) return inches;
-  }
-  return undefined;
-}
-
-/** Parses 4'-10", 2'-1 1/2", 10' 6", 139", 3' and 36 1/2 into inches. */
-export function parseFeetInches(s: string): number | undefined {
-  const t = s.trim().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/''/g, '"');
-  const frac = (x: string | undefined) => {
-    if (!x) return 0;
-    const m = x.trim().match(/^(\d+)\s*\/\s*(\d+)$/);
-    return m && Number(m[2]) ? Number(m[1]) / Number(m[2]) : 0;
-  };
-  let m = t.match(/^(\d+(?:\.\d+)?)\s*'\s*-?\s*(?:(\d+(?:\.\d+)?)(?:\s+(\d+\s*\/\s*\d+))?|(\d+\s*\/\s*\d+))?\s*"?$/);
-  if (m) {
-    const ft = Number(m[1]);
-    const inch = m[2] ? Number(m[2]) + frac(m[3]) : frac(m[4]);
-    return ft * 12 + inch;
-  }
-  m = t.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+\s*\/\s*\d+))?\s*"$/);
-  if (m) return Number(m[1]) + frac(m[2]);
-  m = t.match(/^(\d+)\s+(\d+\s*\/\s*\d+)$/);
-  if (m) return Number(m[1]) + frac(m[2]);
-  return undefined;
-}
-
-function bool(v: unknown, dflt: boolean): boolean {
-  if (typeof v === "boolean") return v;
-  if (v === "true" || v === "yes") return true;
-  if (v === "false" || v === "no") return false;
-  return dflt;
-}
-
-function str(v: unknown, max: number): string {
-  if (typeof v !== "string") return "";
-  return v
-    .replace(/[\u2013\u2014]/g, ", ") // no long dashes in customer text
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/ ,/g, ",")
-    .trim()
-    .slice(0, max)
-    .trim();
-}
-
-function oneOf<T extends string>(v: unknown, list: readonly T[], dflt: T): T {
-  if (typeof v === "string") {
-    const hit = list.find((x) => x.toLowerCase() === v.trim().toLowerCase());
-    if (hit) return hit;
-  }
-  return dflt;
-}
-
 const round = (v: number, step = 0.125) => Math.round(v / step) * step;
 
 /** Tracks what had to be fixed so confidence and the check line stay honest. */
 class Fixes {
   items: string[] = [];
+  /** Whole sentences about what stands where (arrange.ts). */
+  says: string[] = [];
   add(what: string) {
     if (!this.items.includes(what)) this.items.push(what);
+  }
+  say(line: string) {
+    if (!this.says.includes(line)) this.says.push(line);
   }
 }
 
@@ -254,7 +197,12 @@ function sources(v: unknown, pages: Set<number>): SourceBox[] {
 const SHAPE_WALLS: Record<KitchenShape, number> = { "one-wall": 1, L: 2, U: 3, galley: 2 };
 
 export function normKitchen(v: unknown, fixes: Fixes): KitchenSpec {
-  const o = obj(v) || {};
+  const given = obj(v) || {};
+  // what stands where decides which wall is which, and how long it is
+  const said = (line: string) => fixes.say(line);
+  const plan = Array.isArray(given.sides) ? arrange(given, said) : undefined;
+  if (Array.isArray(given.sides) && !plan) fixes.say(SAYS.unread);
+  const o: Raw = plan ? { ...given, shape: plan.shape, walls: plan.walls } : given;
   let shape = oneOf(o.shape, SHAPES, "L");
   if (typeof o.shape === "string" && /^u/i.test(o.shape)) shape = "U";
   if (typeof o.shape === "string" && /^l/i.test(o.shape)) shape = "L";
@@ -303,7 +251,13 @@ export function normKitchen(v: unknown, fixes: Fixes): KitchenSpec {
   if (pen) k.peninsula = pen;
   const cabs = normCabinets(o.cabinets);
   if (cabs.length) k.cabinets = cabs;
-  return k;
+  if (plan) return follow(k, plan, said);
+  // an already normalized kitchen (the browser reads the function's answer again)
+  const w = obj(o.window);
+  const wide = w && num(w.width);
+  if (wide && wide > 0) k.window = { wall: Math.min(walls.length - 1, Math.max(0, Math.round(num(w.wall) ?? 0))), width: wide };
+  const drawn = cleanDrawn(o.drawn, k);
+  return drawn ? withDrawn(k, drawn) : k;
 }
 
 /**
@@ -601,6 +555,7 @@ export function normArea(v: unknown, pages: Set<number>): Area | undefined {
   if (confidence !== undefined && confidence > 1 && confidence <= 100) confidence /= 100;
   confidence = Math.min(1, Math.max(0, confidence ?? 0.5));
   if (fixes.items.length) confidence = Math.min(confidence, 0.5);
+  if (fixes.says.length) confidence = Math.min(confidence, 0.6);
   if (!area.sources.length) confidence = Math.min(confidence, 0.6);
   // Sizes measured off the drawing with its printed scale are not trusted (half-size prints are common).
   const basis = sizeBasis(o.basis, o.notes);
@@ -610,6 +565,7 @@ export function normArea(v: unknown, pages: Set<number>): Area | undefined {
   let check = str(o.check, 240).replace(COUNT_LINE, "").trim();
   if (!check && fixes.items.length) check = `Please check ${fixes.items.slice(0, 2).join(" and ")}.`;
   if (basis === "scale" || basis === "guess") check = addCheck(check || defaultCheck(area), CHECKS[basis]);
+  for (const line of fixes.says) check = addCheck(check, line);
   const notes = str(o.notes, 600);
   const count = readCount(o.count, area.name, notes);
   if (count > 1) area.count = count;
@@ -760,7 +716,8 @@ export function mergeCodes(a: CabinetCode[] = [], b: CabinetCode[] = []): Cabine
   return out.slice(0, 200);
 }
 
-function mergeKitchen(L: KitchenSpec, H: KitchenSpec): KitchenSpec {
+/** `other` is the read that is not L (H can be L when one read wins both). */
+function mergeKitchen(L: KitchenSpec, H: KitchenSpec, other: KitchenSpec): KitchenSpec {
   const k: KitchenSpec = { ...L, walls: [...L.walls], appliances: { ...L.appliances } };
   k.uppers = L.uppers || H.uppers;
   k.upperHeight = H.uppers ? H.upperHeight : L.upperHeight;
@@ -781,7 +738,34 @@ function mergeKitchen(L: KitchenSpec, H: KitchenSpec): KitchenSpec {
   const cabs = mergeCodes(L.cabinets, H.cabinets);
   if (cabs.length) k.cabinets = cabs;
   else delete k.cabinets;
-  return k;
+  const window = L.window ?? (H.shape === L.shape ? H.window : undefined);
+  if (window) k.window = window;
+  return mergeDrawn(k, L, other);
+}
+
+/** Two walls with the same pieces in the same order. */
+const sameFloor = (a: DrawnWall, b: DrawnWall) => a.floor.length === b.floor.length && a.floor.every((f, i) => f.kind === b.floor[i].kind && Math.abs(f.width - b.floor[i].width) <= 1);
+
+/**
+ * What stands where, from two reads of one kitchen: the plan view's, with the wall cabinets of an
+ * elevation that shows the same pieces. When only one read has it, that one, with its own wall
+ * lengths, as long as it is about the same walls.
+ */
+function mergeDrawn(k: KitchenSpec, L: KitchenSpec, H: KitchenSpec): KitchenSpec {
+  if (L.drawn) {
+    const walls = L.drawn.walls.map((w, i) => {
+      const seen = H.drawn && H.shape === L.shape ? H.drawn.walls[i] : undefined;
+      return !w.upper && seen?.upper && sameFloor(w, seen) ? { ...w, upper: seen.upper } : w;
+    });
+    return withDrawn({ ...k, walls: [...L.walls] }, { ...L.drawn, walls });
+  }
+  if (!H.drawn || H.shape !== L.shape || H.walls.length !== L.walls.length) return k;
+  const close = (a: number[], b: number[]) => a.every((w, i) => Math.abs(w - b[i]) <= SAME_KITCHEN * Math.max(w, b[i]));
+  if (!close(L.walls, H.walls) && !close([...L.walls].reverse(), H.walls)) return k;
+  const spec: KitchenSpec = { ...k, walls: [...H.walls] };
+  if (H.peninsula) spec.peninsula = { ...H.peninsula };
+  if (H.island && H.drawn.island) spec.island = { ...H.island };
+  return withDrawn(spec, H.drawn);
 }
 
 /**
@@ -790,6 +774,7 @@ function mergeKitchen(L: KitchenSpec, H: KitchenSpec): KitchenSpec {
  */
 export function mergeTwo(first: Area, second: Area, kinds?: PageKinds): Area {
   const { L, H } = roles(first, second, kinds);
+  const other = L === first ? second : first;
   const out: Area = { ...L, id: first.id, name: first.name };
   const srcs = [...(first.sources || [])];
   for (const s of second.sources || []) if (!srcs.some((x) => x.page === s.page && x.box.join() === s.box.join())) srcs.push(s);
@@ -797,7 +782,7 @@ export function mergeTwo(first: Area, second: Area, kinds?: PageKinds): Area {
   let disagree = false;
   switch (out.kind) {
     case "kitchen":
-      if (L.kitchen && H.kitchen) out.kitchen = mergeKitchen(L.kitchen, H.kitchen);
+      if (L.kitchen && H.kitchen) out.kitchen = mergeKitchen(L.kitchen, H.kitchen, other.kitchen ?? H.kitchen);
       break;
     case "vanity":
       if (L.vanity && H.vanity) {
@@ -819,7 +804,6 @@ export function mergeTwo(first: Area, second: Area, kinds?: PageKinds): Area {
       if (L.bar && H.bar) out.bar = { ...L.bar, backBar: L.bar.backBar || H.bar.backBar, seats: L.bar.seats || H.bar.seats };
       break;
   }
-  const other = L === first ? second : first;
   let check = L.check || other.check;
   let confidence = L.confidence ?? 0.5;
   if (disagree) {
@@ -954,6 +938,8 @@ export function codeRatio(k: KitchenSpec): number | undefined {
 /** The cabinet codes and the run lengths disagree: lower the confidence and ask the customer to check. */
 export function crossCheck(a: Area): Area {
   if (a.kind !== "kitchen" || !a.kitchen) return a;
+  // the pieces carry the codes themselves, and arrange.ts says which ones are missing
+  if (usesDrawn(a.kitchen)) return a;
   const r = codeRatio(a.kitchen);
   if (r === undefined || (r >= CODE_RATIO[0] && r <= CODE_RATIO[1])) return a;
   return { ...a, confidence: Math.min(a.confidence ?? 0.5, 0.5), check: addCheck(a.check, CHECKS.codes) };
