@@ -1,0 +1,99 @@
+{
+ "set": "odd-wall",
+ "file": "odd-wall.pdf",
+ "title": "PLAN 5  LONG KITCHEN WALL",
+ "note": "One long wall at the bottom of the page: the stove at the end, a doorway in the middle, the fridge between cabinets, a shallow pantry.",
+ "draw": {
+  "room": [
+   240,
+   90
+  ],
+  "from": [
+   0
+  ],
+  "walls": [
+   "bottom"
+  ],
+  "at": [
+   250,
+   250
+  ]
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "one-wall"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "one-wall",
+    "sides": [
+     {
+      "wall": "kitchen wall",
+      "back": "bottom",
+      "length": 239.5,
+      "floorFrom": "plan",
+      "floor": [
+       "range 36 RANGE36",
+       "base 27.5 B27.5",
+       "open 32",
+       "drawers 30 DB30",
+       "fridge 36 REF36",
+       "tall 30 TP309012 12 deep",
+       "sink 30 SB30",
+       "dishwasher 18 DW18"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "hood 36 HOOD36",
+       "wall 27 W2730"
+      ]
+     }
+    ],
+    "walls": [
+     239.5
+    ],
+    "uppers": true,
+    "upperHeight": 30,
+    "ceiling": 96,
+    "tallUnits": 1,
+    "island": null,
+    "peninsula": null,
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 36,
+     "fridgeWidth": 36
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "dishwasher 18",
+    "sink 30",
+    "tall 30",
+    "fridge 36",
+    "drawers 30",
+    "open 32",
+    "base 27.5",
+    "range 36"
+   ]
+  ],
+  "uppers": [
+   [
+    "open 176.5",
+    "wall 27",
+    "hood 36"
+   ]
+  ]
+ }
+}

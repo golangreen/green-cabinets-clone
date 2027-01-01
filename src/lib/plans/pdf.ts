@@ -23,9 +23,20 @@ export interface PlanPageImage {
   height: number;
   /** Renders the page with its long side at `longSide` px (images are never enlarged). */
   getImage(longSide: number, type?: "image/jpeg" | "image/png"): Promise<PlanImage>;
+  /**
+   * One part of the page, `box` [ymin, xmin, ymax, xmax] 0..1000, drawn with its long side at
+   * `longSide` px. Only on big pages, where a picture of the whole page is too small for the print.
+   */
+  getPart?(box: PlanPart, longSide: number): Promise<PlanImage>;
   /** Text inside a vector PDF page (sheet titles, dimension strings). Empty for photos and scans. */
   getText?(): Promise<string>;
 }
+
+export type PlanPart = [number, number, number, number];
+
+/** A sheet longer than this (points, 20 in), and a photo longer than this (pixels), is worth close-ups. */
+const BIG_SHEET = 1440;
+const BIG_PHOTO = 3000;
 
 export interface LoadProgress {
   /** 0..1 */
@@ -131,7 +142,7 @@ interface PdfViewport {
   height: number;
 }
 interface PdfPage {
-  getViewport(o: { scale: number }): PdfViewport;
+  getViewport(o: { scale: number; offsetX?: number; offsetY?: number }): PdfViewport;
   render(o: { canvasContext: CanvasRenderingContext2D; canvas: HTMLCanvasElement; viewport: PdfViewport; background?: string }): { promise: Promise<void> };
   getTextContent(): Promise<{ items: Array<{ str?: string }> }>;
   cleanup(): void;
@@ -183,29 +194,31 @@ function pdfPages(file: File, doc: PdfDoc, startIndex: number, sizes: PdfViewpor
   return sizes.map((vp, i) => {
     const pageNo = i + 1;
     let text: Promise<string> | undefined;
+    const draw = async ([y0, x0, y1, x1]: PlanPart, longSide: number, type: "image/jpeg" | "image/png"): Promise<PlanImage> => {
+      const page = await doc.getPage(pageNo);
+      const base = page.getViewport({ scale: 1 });
+      const fit = fitSize((base.width * (x1 - x0)) / 1000, (base.height * (y1 - y0)) / 1000, longSide, true);
+      const full = page.getViewport({ scale: fit.scale });
+      const viewport = page.getViewport({ scale: fit.scale, offsetX: (-full.width * x0) / 1000, offsetY: (-full.height * y0) / 1000 });
+      const { canvas, ctx } = whiteCanvas(Math.round((full.width * (x1 - x0)) / 1000), Math.round((full.height * (y1 - y0)) / 1000));
+      try {
+        await page.render({ canvasContext: ctx, canvas, viewport, background: "#ffffff" }).promise;
+      } catch {
+        canvas.width = 0;
+        throw new PlanFileError("broken", `We could not draw page ${pageNo} of "${file.name}".`, file.name);
+      } finally {
+        page.cleanup();
+      }
+      return finish(canvas, type);
+    };
     return {
       index: startIndex + i,
       fileName: file.name,
       pageNo,
       width: Math.round(vp.width),
       height: Math.round(vp.height),
-      getImage: (longSide: number, type: "image/jpeg" | "image/png" = "image/jpeg") =>
-        queue(async () => {
-          const page = await doc.getPage(pageNo);
-          const base = page.getViewport({ scale: 1 });
-          const fit = fitSize(base.width, base.height, longSide, true);
-          const viewport = page.getViewport({ scale: fit.scale });
-          const { canvas, ctx } = whiteCanvas(Math.round(viewport.width), Math.round(viewport.height));
-          try {
-            await page.render({ canvasContext: ctx, canvas, viewport, background: "#ffffff" }).promise;
-          } catch {
-            canvas.width = 0;
-            throw new PlanFileError("broken", `We could not draw page ${pageNo} of "${file.name}".`, file.name);
-          } finally {
-            page.cleanup();
-          }
-          return finish(canvas, type);
-        }),
+      getImage: (longSide: number, type: "image/jpeg" | "image/png" = "image/jpeg") => queue(() => draw([0, 0, 1000, 1000], longSide, type)),
+      ...(Math.max(vp.width, vp.height) > BIG_SHEET ? { getPart: (box: PlanPart, longSide: number) => queue(() => draw(box, longSide, "image/jpeg")) } : {}),
       getText: () => {
         if (!text) {
           text = queue(async () => {
@@ -294,6 +307,25 @@ function imagePage(file: File, index: number, width: number, height: number): Pl
           img.close();
         }
       }),
+    ...(Math.max(width, height) >= BIG_PHOTO
+      ? {
+          getPart: ([y0, x0, y1, x1]: PlanPart, longSide: number) =>
+            queue(async () => {
+              const img = await decodeImage(file);
+              try {
+                const sw = (img.width * (x1 - x0)) / 1000;
+                const sh = (img.height * (y1 - y0)) / 1000;
+                const fit = fitSize(sw, sh, longSide, false);
+                const { canvas, ctx } = whiteCanvas(fit.width, fit.height);
+                ctx.imageSmoothingQuality = "high";
+                ctx.drawImage(img.source, (img.width * x0) / 1000, (img.height * y0) / 1000, sw, sh, 0, 0, fit.width, fit.height);
+                return finish(canvas, "image/jpeg");
+              } finally {
+                img.close();
+              }
+            }),
+        }
+      : {}),
     getText: async () => "",
   };
 }

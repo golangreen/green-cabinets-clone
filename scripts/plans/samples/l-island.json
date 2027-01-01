@@ -1,0 +1,168 @@
+{
+ "set": "l-island",
+ "file": "l-island.pdf",
+ "title": "PLAN 1  KITCHEN WITH ISLAND",
+ "note": "An L at the top and the left of the page, with an island. Codes and sizes printed.",
+ "draw": {
+  "room": [
+   200,
+   170
+  ],
+  "from": [
+   0,
+   0
+  ],
+  "island": [
+   72,
+   100
+  ],
+  "title": [
+   0,
+   72
+  ],
+  "walls": [
+   "top",
+   "left"
+  ],
+  "at": [
+   150,
+   140
+  ]
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "L"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "L",
+    "sides": [
+     {
+      "wall": "sink wall",
+      "back": "top",
+      "length": 177,
+      "floorFrom": "plan",
+      "floor": [
+       "corner 42 BBC42",
+       "base 18 B18",
+       "sink 36 SB36",
+       "dishwasher 24 DW24",
+       "base 21 B21",
+       "fridge 36 REF36"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "wall 24 W2436",
+       "wall 36 W3636",
+       "window 36",
+       "wall 24 W2436",
+       "wall 21 W2136",
+       "wall 36 W361824"
+      ]
+     },
+     {
+      "wall": "stove wall",
+      "back": "left",
+      "length": 132,
+      "floorFrom": "plan",
+      "floor": [
+       "corner 24",
+       "drawers 30 DB30",
+       "range 30 RANGE30",
+       "base 24 B24",
+       "tall 24 TP2490"
+      ],
+      "upperFrom": "plan",
+      "upper": [
+       "open 12",
+       "wall 12 W1236",
+       "wall 30 W3036",
+       "hood 30 HOOD30",
+       "wall 24 W2436"
+      ]
+     }
+    ],
+    "walls": [
+     177,
+     132
+    ],
+    "uppers": true,
+    "upperHeight": 36,
+    "ceiling": 96,
+    "tallUnits": 1,
+    "island": {
+     "length": 84,
+     "depth": 40,
+     "seats": true,
+     "back": "bottom",
+     "floor": [
+      "base 24 B24",
+      "drawers 36 DB36",
+      "base 24 B24"
+     ]
+    },
+    "peninsula": null,
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 30,
+     "fridgeWidth": 36
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "corner 42",
+    "base 18",
+    "sink 36",
+    "dishwasher 24",
+    "base 21",
+    "fridge 36"
+   ],
+   [
+    "tall 24",
+    "base 24",
+    "range 30",
+    "drawers 30",
+    "corner 24"
+   ]
+  ],
+  "uppers": [
+   [
+    "wall 24",
+    "wall 36",
+    "open 36",
+    "wall 24",
+    "wall 21",
+    "wall 36"
+   ],
+   [
+    "open 24",
+    "wall 24",
+    "hood 30",
+    "wall 30",
+    "wall 12",
+    "open 12"
+   ]
+  ],
+  "island": [
+   "base 24",
+   "drawers 36",
+   "base 24"
+  ],
+  "window": {
+   "wall": 0,
+   "width": 36
+  }
+ }
+}

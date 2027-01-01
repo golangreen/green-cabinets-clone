@@ -66,6 +66,12 @@ const UPPER_WORDS: Array<[RegExp, DrawnUpperKind | "window"]> = [
 
 const kindIn = <T,>(words: Array<[RegExp, T]>, text: string, dflt: T): T => words.find(([re]) => re.test(text))?.[1] ?? dflt;
 
+/** A printed code has a number in it. "D/W" or "FRIDGE" only says again what the piece is. */
+const codeIn = (v: unknown): string | undefined => {
+  const c = str(v, 24);
+  return /\d/.test(c) ? c : undefined;
+};
+
 interface Said {
   words: string;
   width?: number;
@@ -80,7 +86,7 @@ const FEET = String.raw`\d+\s*'\s*-?\s*(?:\d+(?:\.\d+)?(?:\s+\d+\/\d+)?\s*"?)?`;
 /** "sink 36 SB36", "tall 24 TP242484 12 deep", "wall 30 x 18 high", "base 2'-3 1/2\"", or an object with the same fields. */
 function said(v: unknown): Said | undefined {
   const o = obj(v);
-  if (o) return { words: str(o.kind, 40).toLowerCase(), width: num(o.width), code: str(o.code, 24) || undefined, deep: num(o.depth), high: num(o.height) };
+  if (o) return { words: str(o.kind, 40).toLowerCase(), width: num(o.width), code: codeIn(o.code), deep: num(o.depth), high: num(o.height) };
   let t = str(v, 90);
   if (!t) return undefined;
   const take = (re: RegExp): number | undefined => {
@@ -89,15 +95,15 @@ function said(v: unknown): Said | undefined {
     t = t.replace(m[0], " ").trim();
     return num(m[1].trim());
   };
-  const deep = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*(?:deep|d\b)`, "i"));
-  const high = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*(?:high|tall\b|h\b)`, "i"));
+  const deep = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*deep\b`, "i"));
+  const high = take(new RegExp(String.raw`(?:\bx\s*)?(${NUMBER})\s*(?:"|in\.?|inches)?\s*high\b`, "i"));
   const m = t.match(new RegExp(String.raw`^([^\d]*?)\s*(${FEET}|${NUMBER})(?=$|[\s",x])\s*(?:"|in\b\.?|inches)?\s*(?:wide\b)?[\s,]*(.*)$`, "i"));
   // no width of its own: the words, then maybe a code ("sink SB36", "dishwasher DW")
   if (!m) {
-    const c = t.match(/^([a-z ]+?)\s+([A-Z(][A-Za-z0-9 .,/"'#()+&-]*\d[A-Za-z0-9 .,/"'#()+&-]*|DW|REF)$/);
+    const c = t.match(/^([a-z ]+?)\s+([A-Z(][A-Za-z0-9 .,/"'#()+&-]*\d[A-Za-z0-9 .,/"'#()+&-]*)$/);
     return { words: (c ? c[1] : t).toLowerCase(), code: c?.[2], deep, high };
   }
-  return { words: m[1].trim().toLowerCase(), width: num(m[2].trim()), code: m[3].replace(/^x\b/i, "").trim() || undefined, deep, high };
+  return { words: m[1].trim().toLowerCase(), width: num(m[2].trim()), code: codeIn(m[3].replace(/^x\b/i, "")), deep, high };
 }
 
 function coded(code?: string): CabinetCode | undefined {
@@ -200,7 +206,12 @@ function sideOf(v: unknown, i: number, say: Say): Side | undefined {
     const ups = upper.map(upperPiece).filter((p): p is DrawnUpper & { window?: true } => !!p && p.width > 0);
     // "none": the drawing shows that nothing hangs there
     if (ups.length || upper.every((u) => /^\s*none\b/i.test(typeof u === "string" ? u : str(obj(u)?.kind, 20)))) side.upper = ups;
-    if (turns(back, o.upperFrom)) side.upper?.reverse();
+    if (side.upper && turns(back, o.upperFrom)) {
+      // the list starts at the same end as the floor: what it leaves out at its end is now at the start
+      const short = round2(Math.max(side.length ?? 0, total(side.floor)) - total(side.upper));
+      side.upper.reverse();
+      if (side.upper.length && short > 0.1) side.upper.unshift({ kind: "open", width: short });
+    }
   }
   if (side.turned) side.floor.reverse();
   return side;
@@ -435,6 +446,9 @@ function withoutPeninsula(sides: Side[], pen: Record<string, unknown>, shape: un
   return fits < 0 ? sides : sides.filter((_, i) => i !== fits);
 }
 
+/** A piece wider than any cabinet, with no code: the plan shows one box for several cabinets. */
+const inBoxes = <T extends DrawnFloor | DrawnUpper>(p: T, max: number): T[] => (p.code || p.width <= max ? [p] : plainBoxes(p.width).map((b) => ({ ...p, width: b.width })));
+
 /** The reader's `sides` as walls, or undefined when no wall's pieces could be read. `o` is the kitchen item as answered. */
 export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefined {
   const pen = obj(o.peninsula);
@@ -449,8 +463,9 @@ export function arrange(o: Record<string, unknown>, say: Say): Arranged | undefi
   if (!sides.some((s) => s.floor.some((f) => f.kind !== "open" && f.kind !== "filler" && f.kind !== "corner"))) return undefined;
 
   for (const s of sides) {
-    // one long stretch of counter with no cabinets drawn in it
-    s.floor = s.floor.flatMap((f) => ((f.kind === "base" || f.kind === "drawers") && !f.code && f.width > 42 ? plainBoxes(f.width).map((b) => ({ ...b, kind: f.kind, ...(f.depth ? { depth: f.depth } : {}) })) : [f]));
+    // one long stretch with no cabinets drawn in it
+    s.floor = s.floor.flatMap((f) => (f.kind === "base" || f.kind === "drawers" || f.kind === "tall" ? inBoxes(f, 42) : [f]));
+    s.upper = s.upper?.flatMap((u) => (u.kind === "wall" ? inBoxes(u, 48) : [u]));
   }
 
   if (hasPen) {

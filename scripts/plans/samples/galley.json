@@ -1,0 +1,105 @@
+{
+ "set": "galley",
+ "file": "galley.pdf",
+ "title": "PLAN 3  GALLEY KITCHEN",
+ "note": "Two walls along the left and the right of the page. Sizes printed, no codes. A wall oven, odd widths.",
+ "draw": {
+  "room": [
+   96,
+   144
+  ],
+  "from": [
+   0,
+   0
+  ],
+  "at": [
+   420,
+   140
+  ],
+  "codes": false
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "galley"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "galley",
+    "sides": [
+     {
+      "wall": "sink wall",
+      "back": "left",
+      "length": 144,
+      "floorFrom": "plan",
+      "floor": [
+       "tall 24",
+       "oven 30",
+       "base 30",
+       "sink 36",
+       "dishwasher 24"
+      ],
+      "upperFrom": "plan",
+      "upper": []
+     },
+     {
+      "wall": "stove wall",
+      "back": "right",
+      "length": 144,
+      "floorFrom": "plan",
+      "floor": [
+       "fridge 36",
+       "base 27.5",
+       "range 30",
+       "base 27.5",
+       "drawers 23"
+      ],
+      "upperFrom": "plan",
+      "upper": []
+     }
+    ],
+    "walls": [
+     144,
+     144
+    ],
+    "uppers": true,
+    "upperHeight": 36,
+    "ceiling": 96,
+    "tallUnits": 2,
+    "island": null,
+    "peninsula": null,
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 30,
+     "fridgeWidth": 36
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "dishwasher 24",
+    "sink 36",
+    "base 30",
+    "oven 30",
+    "tall 24"
+   ],
+   [
+    "fridge 36",
+    "base 27.5",
+    "range 30",
+    "base 27.5",
+    "drawers 23"
+   ]
+  ]
+ }
+}

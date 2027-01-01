@@ -37,10 +37,13 @@ export function asRead(k: KitchenSpec, opts: AsReadOptions = {}): Record<string,
     const floor = w.floor.map((f) => words(f.kind, f));
     const upper = w.upper?.map((u) => words(u.kind, u));
     if (turned(i, elevation)) floor.reverse();
-    // the list starts at the same end as the floor: bare wall up to the far end counts too
-    const room = w.floor.reduce((s, f) => s + f.width, 0) - (w.upper || []).reduce((s, u) => s + u.width, 0);
-    if (upper && room > 0.01) upper.push(`open ${Math.round(room * 100) / 100}`);
-    if (turned(i, up)) upper?.reverse();
+    if (upper && turned(i, up)) {
+      // the list starts at the same end of the page as the floor: bare wall there is listed, bare wall at the far end is not
+      const room = w.floor.reduce((s, f) => s + f.width, 0) - (w.upper || []).reduce((s, u) => s + u.width, 0);
+      if (upper.length && room > 0.01) upper.push(`open ${Math.round(room * 100) / 100}`);
+      upper.reverse();
+      while (upper.length > 1 && upper[upper.length - 1].startsWith("open")) upper.pop();
+    }
     return {
       wall: name(i),
       back: opts.noPlan ? "none" : BACKS[at[i]],

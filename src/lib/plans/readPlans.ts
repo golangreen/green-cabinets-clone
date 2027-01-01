@@ -12,13 +12,27 @@
 // (scripts/plans/eval-read.mjs) can run this exact file under Node.
 
 import type { Area, PlanPage, PlanRead, ProjectSpec } from "@plans/types.ts";
-import type { PlanPageImage } from "./pdf";
+import type { PlanPageImage, PlanPart } from "./pdf";
 import { areaLength, finalizeAreas, mergeAreas, normPages, normRead, projectTypeOf } from "../../../supabase/functions/plan-read/normalize.ts";
 
 export const MAX_READ_PAGES = 8;
 export const TRIAGE_BATCH = 40;
 export const TRIAGE_LONG_SIDE = 768;
 export const READ_LONG_SIDE = 2200;
+/**
+ * A read of up to this many pages also gets close-ups of each big sheet: the four quarters, a
+ * little over half the page each way, at twice the sharpness. Small print and the order of the
+ * pieces are readable then, and it is still one request.
+ */
+export const CLOSE_UP_PAGES = 3;
+export const QUARTERS: PlanPart[] = [
+  [0, 0, 550, 550],
+  [0, 450, 550, 1000],
+  [450, 0, 1000, 550],
+  [450, 450, 1000, 1000],
+];
+/** No more close-ups once the pictures of a request are this long (base64): the request must stay under the function's limit. */
+const MAX_PICTURES = 15_000_000;
 
 export type ReadStage = "triage" | "reading" | "done";
 export interface ReadProgress {
@@ -275,7 +289,8 @@ export function contextFrom(areas: Area[], customer?: string): string {
 
 // ---------------------------------------------------------------- main
 
-type Img = { index: number; image: string; width: number; height: number; text?: string };
+type CloseUp = { box: PlanPart; image: string; width: number; height: number };
+type Img = { index: number; image: string; width: number; height: number; text?: string; closeUps?: CloseUp[] };
 
 async function pageText(p: PlanPageImage, max: number): Promise<string | undefined> {
   const get = (p as PlanPageImage & { getText?: () => Promise<string> }).getText;
@@ -294,6 +309,28 @@ async function render(p: PlanPageImage, longSide: number, textMax: number): Prom
   const text = await pageText(p, textMax);
   if (text) out.text = text;
   return out;
+}
+
+/** Adds close-ups of the big sheets to the pages of one read. A part that cannot be drawn is left out: the whole page is there. */
+async function addCloseUps(imgs: Img[], pages: Map<number, PlanPageImage>): Promise<void> {
+  if (imgs.length > CLOSE_UP_PAGES) return;
+  let size = imgs.reduce((t, i) => t + i.image.length, 0);
+  for (const img of imgs) {
+    const page = pages.get(img.index);
+    if (!page?.getPart) continue;
+    const parts: CloseUp[] = [];
+    for (const box of QUARTERS) {
+      try {
+        const p = await page.getPart(box, READ_LONG_SIDE);
+        size += p.base64.length;
+        parts.push({ box, image: p.base64, width: p.width, height: p.height });
+      } catch {
+        // the whole page is enough to read it
+      }
+      if (size > MAX_PICTURES) return;
+    }
+    if (parts.length) img.closeUps = parts;
+  }
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -406,6 +443,7 @@ export async function readPlans(pages: PlanPageImage[], onProgress?: (p: ReadPro
       imgs.push(await render(p, READ_LONG_SIDE, 6000));
     }
     if (!imgs.length) continue;
+    await addCloseUps(imgs, byIndex);
     const found = reads.length ? combineReads(reads).areas : [];
     const msg = groups.length > 1 ? `Finding cabinets and sizes (part ${g + 1} of ${groups.length})` : `Finding cabinets and sizes on ${plural(imgs.length, "page", "pages")}`;
     // The model works for a minute or two: move the bar gently, never claim to be done.

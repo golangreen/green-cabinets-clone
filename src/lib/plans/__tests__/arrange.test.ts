@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutArea } from "@plans/layout.ts";
 import { cleanDrawn, drawnFromLayout, usesDrawn, withDrawn } from "@plans/drawn.ts";
-import type { DrawnFloor, KitchenSpec } from "@plans/types.ts";
+import type { DrawnFloor, DrawnKitchen, KitchenSpec } from "@plans/types.ts";
 import { SAYS } from "../../../../supabase/functions/plan-read/arrange.ts";
 import { mergeAreas, normArea, normRead } from "../../../../supabase/functions/plan-read/normalize.ts";
 import { KIND_ITEMS, READ_PROMPT } from "../../../../supabase/functions/plan-read/prompts.ts";
@@ -38,6 +38,16 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
   }
   const kitchens = Array.from({ length: 240 }, (_, n) => [n, drawnKitchen(n)] as const).filter((x): x is [number, KitchenSpec] => !!x[1]);
 
+  /** Where every wall cabinet and hood hangs, in inches from the left end. */
+  const hung = (d: DrawnKitchen) =>
+    d.walls.map((w) => {
+      let x = 0;
+      return (w.upper || []).flatMap((u) => {
+        x += u.width;
+        return u.kind === "open" ? [] : [`${u.kind} ${u.width}@${Math.round((x - u.width) * 10) / 10}`];
+      });
+    });
+
   const same = (k: KitchenSpec, opts: AsReadOptions, n: number) => {
     const got = read(asRead(k, opts)).k;
     const want = cleanDrawn(k.drawn, k)!;
@@ -45,6 +55,7 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
     expect(got.shape, label).toBe(k.shape);
     expect(got.walls.map((w) => Math.round(w * 8)), label).toEqual(k.walls.map((w) => Math.round(w * 8)));
     expect(got.drawn!.walls.map((w) => w.floor), label).toEqual(want.walls.map((w) => w.floor));
+    expect(hung(got.drawn!), label).toEqual(hung(want));
     expect(got.drawn!.island, label).toEqual(want.island);
     expect(got.drawn!.peninsula, label).toEqual(want.peninsula);
     expect(got.drawn!.peninsulaEnd, label).toBe(want.peninsulaEnd);
@@ -63,6 +74,7 @@ describe("a plan turned to any side of the page is the same kitchen", () => {
   it("reads it the same when walls come from elevations, or in another order", () => {
     for (const [n, k] of kitchens) {
       same(k, { turn: n % 4, elevation: [n % k.walls.length] }, n);
+      same(k, { turn: (n + 2) % 4, uppersFromElevation: true }, n);
       if (k.walls.length > 1 && !k.peninsula && k.shape !== "galley") same(k, { turn: n % 4, order: k.walls.map((_, i) => i).reverse() }, n);
     }
   });
@@ -200,7 +212,10 @@ describe("pieces in the reader's words", () => {
   it("understands kinds, printed widths and codes", () => {
     expect(one("base 18 B18")).toEqual({ kind: "base", width: 18, code: "B18" });
     expect(one('drawers 27 1/2" DB27.5')).toEqual({ kind: "drawers", width: 27.5, code: "DB27.5" });
-    expect(one("dishwasher 24 DW")).toEqual({ kind: "dishwasher", width: 24, code: "DW" });
+    // a label with no number in it says nothing new
+    expect(one("dishwasher 18 D/W")).toEqual({ kind: "dishwasher", width: 18 });
+    expect(one("fridge 30 REF.")).toEqual({ kind: "fridge", width: 30 });
+    expect(one("fridge 36 REF36")).toEqual({ kind: "fridge", width: 36, code: "REF36" });
     expect(one("range 36\" RANGE")).toMatchObject({ kind: "range", width: 36 });
     expect(one("refrigerator 3'-0\"")).toEqual({ kind: "fridge", width: 36 });
     expect(one("tall 30 TP301294 12 deep")).toEqual({ kind: "tall", width: 30, code: "TP301294", depth: 12 });
@@ -217,6 +232,12 @@ describe("pieces in the reader's words", () => {
   it("takes a list of objects too", () => {
     expect(one({ kind: "drawers", width: 30, code: "DB30" })).toEqual({ kind: "drawers", width: 30, code: "DB30" });
   });
+  it("makes cabinets of one long box of tall or wall cabinets too, never of a printed code", () => {
+    const k = read({ shape: "one-wall", sides: [wall("top", ["tall 54", "sink 36", "base 60 B60", "fridge 30"], { upper: ["open 54", "wall 96 42 high", "wall 30 18 high"] })] }).k;
+    expect(words(k.drawn!.walls[0].floor)).toBe("tall 27, tall 27, sink 36, base 60, fridge 30");
+    expect(k.drawn!.walls[0].upper!.map((u) => `${u.kind} ${u.width}`)).toEqual(["open 54", "wall 33", "wall 33", "wall 30", "wall 30"]);
+  });
+
   it("makes cabinets of a long stretch of counter with no lines in it", () => {
     const k = read({ shape: "one-wall", sides: [wall("top", ["sink 36", "base 70"])] }).k;
     expect(k.drawn!.walls[0].floor.slice(1).every((f) => f.kind === "base" && f.width <= 36)).toBe(true);

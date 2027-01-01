@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { combineReads, pickPages, readPlans, PlanReadError, MAX_READ_PAGES } from "../readPlans";
+import { combineReads, pickPages, readPlans, PlanReadError, MAX_READ_PAGES, QUARTERS } from "../readPlans";
+import { checkPage, checkPages, type InPage, pageParts } from "../../../../supabase/functions/plan-read/pages.ts";
 import type { PlanPageImage } from "../pdf";
 import type { PlanPage, PlanRead } from "@plans/types.ts";
 import { finalizeAreas, normArea, normBox, normRead, parseFeetInches, mergeAreas } from "../../../../supabase/functions/plan-read/normalize.ts";
@@ -416,3 +417,71 @@ describe("what the reader passes on for pricing", () => {
   });
 });
 
+
+describe("close-ups of big sheets", () => {
+  const sheet = (index: number, size = 10): PlanPageImage => ({
+    ...page(index),
+    width: 2592,
+    height: 1728,
+    getPart: async (box, longSide) => ({ blob: new Blob(["x"]), base64: `PART${box.join("-")}`.padEnd(size, "x"), width: longSide, height: 1467 }),
+  });
+  /** The pages of every read request. */
+  async function sent(pages: PlanPageImage[]) {
+    const bodies: Array<{ action: string; pages: Array<{ index: number; closeUps?: Array<{ box: number[]; image: string }> }> }> = [];
+    const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ pages: pages.map((p) => ({ index: p.index, kind: "floor-plan", millwork: true })), areas: [vanityRaw("Vanity", 36)], notes: [], model: "m" });
+    });
+    await readPlans(pages, undefined, { endpoint: "https://x.test/plan-read", apiKey: "k", fetch: fetcher as unknown as typeof fetch });
+    return bodies;
+  }
+
+  it("sends the four quarters of a big sheet in the same request", async () => {
+    const bodies = await sent([sheet(0)]);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].pages[0].closeUps!.map((c) => c.box)).toEqual(QUARTERS);
+    // together they show the whole page, with some of it twice
+    for (const [y, x] of [[10, 10], [500, 500], [990, 10], [10, 990], [990, 990]]) expect(QUARTERS.some((b) => y >= b[0] && y <= b[2] && x >= b[1] && x <= b[3])).toBe(true);
+  });
+
+  it("sends none for small pages or for many pages", async () => {
+    expect((await sent([page(0)]))[0].pages[0].closeUps).toBeUndefined();
+    const many = await sent([0, 1, 2, 3].map((i) => sheet(i)));
+    expect(many[0].pages.every((p) => !p.closeUps)).toBe(true);
+  });
+
+  it("stops before the request gets too big, and reads on when a part cannot be drawn", async () => {
+    const heavy = await sent([sheet(0, 3_000_000), sheet(1, 3_000_000)]);
+    expect(heavy[0].pages[0].closeUps).toHaveLength(4);
+    expect(heavy[0].pages[1].closeUps).toBeUndefined();
+    const broken = { ...sheet(0), getPart: async () => Promise.reject(new Error("no")) };
+    expect((await sent([broken]))[0].pages[0].closeUps).toBeUndefined();
+  });
+});
+
+describe("pages as the function takes them", () => {
+  const jpeg = `/9j/${"A".repeat(300)}`;
+  const good = { index: 2, image: jpeg, width: 2200, height: 1467 };
+  const part = (box: number[], image = jpeg) => ({ box, image, width: 2200, height: 1467 });
+
+  it("keeps good close-ups and leaves bad ones out", () => {
+    const r = checkPage({ ...good, closeUps: [part([0, 0, 550, 550]), part([0, 0, 10, 10]), part([450, 450, 1000, 1000], "nope"), part([450, 0, 1000, 550])] });
+    expect(typeof r).toBe("object");
+    expect((r as InPage).closeUps!.map((c) => c.box)).toEqual([[0, 0, 550, 550], [450, 0, 1000, 550]]);
+    expect(checkPage({ ...good, image: "x" })).toBe("A page image could not be read.");
+  });
+
+  it("takes only so many close-ups in one request, and none for sorting pages", () => {
+    const quarters = QUARTERS.map((b) => part(b));
+    const pages = [0, 1, 2, 3].map((index) => ({ ...good, index, closeUps: quarters }));
+    expect((checkPages(pages, 8, 12) as InPage[]).map((p) => p.closeUps?.length ?? 0)).toEqual([4, 4, 4, 0]);
+    expect((checkPages(pages, 80) as InPage[]).every((p) => !p.closeUps)).toBe(true);
+  });
+
+  it("tells the model which part of which page a close-up is", () => {
+    const text = pageParts([checkPage({ ...good, text: "A-101", closeUps: QUARTERS.map((b) => part(b)) }) as InPage], true, 100).flatMap((p) => ("text" in p ? [p.text] : []));
+    expect(text[0]).toContain("Page 2");
+    expect(text[0]).toContain("A-101");
+    expect(text.slice(1)).toEqual(["top left", "top right", "bottom left", "bottom right"].map((w) => `Close-up of Page 2, its ${w} part`));
+  });
+});

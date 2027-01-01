@@ -1,0 +1,197 @@
+{
+ "set": "l-elevations",
+ "file": "l-elevations.pdf",
+ "title": "PLAN 6  KITCHEN PLAN AND ELEVATIONS",
+ "note": "An L at the bottom and the right of the page. The plan gives only the length of each wall, the two elevations give every piece and the wall cabinets.",
+ "draw": {
+  "room": [
+   135,
+   130
+  ],
+  "from": [
+   0,
+   16
+  ],
+  "at": [
+   90,
+   90
+  ],
+  "widths": false,
+  "codes": false,
+  "elevations": [
+   {
+    "wall": 0,
+    "at": [
+     640,
+     66
+    ],
+    "name": "ELEVATION A  SINK WALL"
+   },
+   {
+    "wall": 1,
+    "at": [
+     640,
+     435
+    ],
+    "name": "ELEVATION B  STOVE WALL"
+   }
+  ]
+ },
+ "areas": [
+  {
+   "kind": "kitchen",
+   "name": "Kitchen",
+   "page": 0,
+   "shape": [
+    "L"
+   ],
+   "run": 0,
+   "kitchen": {
+    "shape": "L",
+    "sides": [
+     {
+      "wall": "sink wall",
+      "back": "bottom",
+      "length": 135,
+      "floorFrom": "plan",
+      "floor": [
+       "fridge 36 REF36",
+       "base 18 B18",
+       "sink 33 SB33",
+       "dishwasher 24 DW24",
+       "corner 24"
+      ],
+      "upperFrom": "elevation",
+      "upper": [
+       "open 12",
+       "wall 33 W3336",
+       "window 39",
+       "wall 15 W1536",
+       "wall 36 W361824"
+      ]
+     },
+     {
+      "wall": "stove wall",
+      "back": "right",
+      "length": 114,
+      "floorFrom": "plan",
+      "floor": [
+       "base 15 B15",
+       "range 30 RANGE30",
+       "drawers 27 DB27",
+       "corner 42 BBC42"
+      ],
+      "upperFrom": "elevation",
+      "upper": [
+       "wall 15 W1536",
+       "hood 30",
+       "wall 27 W2736",
+       "wall 42 W4236"
+      ]
+     }
+    ],
+    "walls": [
+     135,
+     114
+    ],
+    "uppers": true,
+    "upperHeight": 36,
+    "ceiling": 96,
+    "tallUnits": 0,
+    "island": null,
+    "peninsula": null,
+    "appliances": {
+     "sink": true,
+     "dishwasher": true,
+     "range": true,
+     "fridge": true,
+     "hood": true,
+     "rangeWidth": 30,
+     "fridgeWidth": 36
+    },
+    "cabinets": []
+   }
+  }
+ ],
+ "expect": {
+  "walls": [
+   [
+    "corner 24",
+    "dishwasher 24",
+    "sink 33",
+    "base 18",
+    "fridge 36"
+   ],
+   [
+    "base 15",
+    "range 30",
+    "drawers 27",
+    "corner 42"
+   ]
+  ],
+  "uppers": [
+   [
+    "open 12",
+    "wall 33",
+    "open 39",
+    "wall 15",
+    "wall 36"
+   ],
+   [
+    "wall 15",
+    "hood 30",
+    "wall 27",
+    "wall 42"
+   ]
+  ],
+  "window": {
+   "wall": 0,
+   "width": 39
+  }
+ },
+ "reading": {
+  "why": "The same plan as a reader writes it down that follows the prompt to the letter: the sink wall from its elevation, which shows more.",
+  "sides": [
+   {
+    "wall": "sink wall",
+    "back": "bottom",
+    "length": 135,
+    "floorFrom": "elevation",
+    "floor": [
+     "corner 24",
+     "dishwasher 24 DW24",
+     "sink 33 SB33",
+     "base 18 B18",
+     "fridge 36 REF"
+    ],
+    "upperFrom": "elevation",
+    "upper": [
+     "open 12",
+     "wall 33 W3336",
+     "window 39",
+     "wall 15 W1536",
+     "wall 36 W361824"
+    ]
+   },
+   {
+    "wall": "stove wall",
+    "back": "right",
+    "length": 114,
+    "floorFrom": "elevation",
+    "floor": [
+     "base 15 B15",
+     "range 30 RANGE30",
+     "drawers 27 DB27",
+     "corner 42 BBC42"
+    ],
+    "upperFrom": "elevation",
+    "upper": [
+     "wall 15 W1536",
+     "hood 30",
+     "wall 27 W2736",
+     "wall 42 W4236"
+    ]
+   }
+  ]
+ }
+}
