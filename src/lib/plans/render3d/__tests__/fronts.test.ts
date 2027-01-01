@@ -205,6 +205,13 @@ describe("pulls stay inside their fronts", () => {
     expect(pair.filter((x) => x.type === "door").map((x) => x.hinge)).toEqual(["left", "right"]);
   });
 
+  it("a door over drawers in a closet is opened from below, not from the ceiling", () => {
+    for (const [y, h] of [[24, 60], [30, 54], [36, 48], [32, 40]] as const) {
+      const p = pullFor({ x: 0, y, w: 18, h, type: "door", hinge: "left" } as FrontRect, { kind: "closet-drawers", elevation: 0, height: 84 })!;
+      expect(y + p.y).toBeLessThan(54);
+      expect(y + p.y).toBeGreaterThan(y);
+    }
+  });
   it("lazy susan leaf: no filler strip beside the blind part", () => {
     const f = splitFronts(piece({ kind: "base", width: 36, doors: 1, drawers: 0 }), { blind: { side: "left", width: 24, filler: 0 } });
     expect(f).toHaveLength(1);

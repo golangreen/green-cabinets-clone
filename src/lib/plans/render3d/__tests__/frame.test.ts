@@ -209,6 +209,15 @@ describe("angleDirection", () => {
     expect(frontDirection(L)).toEqual([0, 1]);
     expect(frontDirection([{ n: [1, 0], dir: [0, 1], length: 50 }, { n: [0, -1], dir: [-1, 0], length: 200, island: true }])).toEqual([1, 0]);
   });
+  it("front of a U is its back wall, also when the side walls are as long or longer", () => {
+    const back = { n: [0, 1] as [number, number], dir: [1, 0] as [number, number], length: 96 };
+    const left = (length: number) => ({ n: [1, 0] as [number, number], dir: [0, 1] as [number, number], length });
+    const right = (length: number) => ({ n: [-1, 0] as [number, number], dir: [0, -1] as [number, number], length });
+    expect(frontDirection([left(96), back, right(96)])).toEqual([0, 1]);
+    expect(frontDirection([left(120), back, right(144)])).toEqual([0, 1]);
+    // a galley has no back wall: the longer side
+    expect(frontDirection([left(96), right(120)])).toEqual([-1, 0]);
+  });
 });
 
 describe("insideView", () => {
@@ -239,6 +248,15 @@ describe("insideView", () => {
       expect(f.position[0]).toBeLessThan(130.5 - 8);
       for (const [x] of project(f, aspect, [[0, 40, 0], [156, 40, 0]])) expect(Math.abs(x)).toBeLessThanOrEqual(1.01);
     }
+  });
+
+  it("a wide, low picture steps back instead of stretching what stands near", () => {
+    for (const aspect of [0.7, 4 / 3, 1.6, 21 / 9, 3.1]) {
+      const f = insideView(u, [0, 1], aspect, 60)!;
+      const across = 2 * Math.atan(Math.tan((f.fov * Math.PI) / 360) * aspect) * (180 / Math.PI);
+      expect(across).toBeLessThanOrEqual(80.5);
+    }
+    expect(insideView(u, [0, 1], 21 / 9, 60)!.position[2]).toBeGreaterThan(insideView(u, [0, 1], 4 / 3, 60)!.position[2]);
   });
 
   it("turns away from the tall things", () => {

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { Piece } from "@plans/types.ts";
 import { boxMesh } from "./geom";
 import { frustumGeo, rod, type Ctx } from "./parts";
-import { REVEAL } from "./fronts";
+import { FRONT_T, REVEAL, TOE_BASE, TOE_SET } from "./fronts";
 import type { SinkCut } from "./counters";
 
 function bar(g: THREE.Object3D, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, out: number, r = 0.42) {
@@ -110,9 +110,10 @@ export function dishwasher(g: THREE.Object3D, ctx: Ctx, p: Piece) {
   const x0 = p.x + REVEAL / 2;
   const x1 = p.x + p.width - REVEAL / 2;
   const fz = p.depth;
-  g.add(boxMesh(R, x0, 0, 0.5, x1, p.height, fz - 0.8, { cast: false }));
-  g.add(boxMesh(T, x0, 0, fz - 4.5, x1, 4.4, fz - 3.6));
-  g.add(boxMesh(S, x0, 4.5, fz - 0.8, x1, p.height - REVEAL / 2, fz, { r: 0.12 }));
+  // the body ends above the toe kick, which sits back in line with the cabinets' own
+  g.add(boxMesh(R, x0, TOE_BASE, 0.5, x1, p.height, fz - 0.8, { cast: false }));
+  g.add(boxMesh(T, x0, 0, 0.5, x1, TOE_BASE, fz - FRONT_T - TOE_SET, { cast: false }));
+  g.add(boxMesh(S, x0, TOE_BASE, fz - 0.8, x1, p.height - REVEAL / 2, fz, { r: 0.12 }));
   bar(g, S, new THREE.Vector3(x0 + 3, p.height - 3.2, fz + 1.4), new THREE.Vector3(x1 - 3, p.height - 3.2, fz + 1.4), 1.4, 0.38);
 }
 

@@ -9,6 +9,7 @@
 // STONE_PRESETS tables, tunePhysical.
 
 import * as THREE from "three";
+import { seamless } from "./seamless";
 import { firstLookUrl, lookupFinish, swatchUrl, type FinishInfo } from "@/lib/plans/finishLookup";
 import type { HardwareStyle } from "@plans/types.ts";
 import { seeded, hashString } from "./geom";
@@ -577,15 +578,45 @@ function tex(src: HTMLCanvasElement, color: boolean, opts: LibOpts, tile: [numbe
 }
 
 /** Physical size of a supplier photo, from its shape. */
-export function photoTile(kind: "panel" | "stone" | "paint", w: number, h: number): [number, number] {
+export function photoTile(kind: "panel" | "stone" | "mineral" | "paint", w: number, h: number): [number, number] {
   const a = w / Math.max(1, h);
-  if (kind === "stone") {
+  if (kind === "stone" || kind === "mineral") {
     if (a >= 1.5) return [120, 120 / a]; // a whole slab photo
+    // slices of agate and quartz set side by side: 4 to 6 in each, as in the whole slab photos of Grey Agate and Crystal
+    if (kind === "mineral") return a <= 0.67 ? [120 * a, 120] : [28, 28 / a]; // a slab photographed standing up is a whole slab too
     return [48, 48 / a]; // a close-up of the slab
   }
   if (a <= 0.62) return [44, 44 / a]; // a full veneer sheet, 44 x 110 in
   if (a >= 1.6) return [48, 48 / a];
   return [24, 24 / a]; // a 24 in chip
+}
+
+/**
+ * How much of a stone one piece may be cut from. Most photos are one slab, so a longer piece shows
+ * the photo enlarged rather than repeated. A close-up of agate or quartz slices is a pattern:
+ * it repeats at its real size (see seamless.ts for how the copies meet).
+ */
+export function stoneSheet(kind: "panel" | "stone" | "mineral" | "paint", tile: [number, number]): [number, number] {
+  return repeats(kind, tile) ? [tile[0] * 12, tile[1] * 4] : tile;
+}
+const repeats = (kind: string, tile: [number, number]) => kind === "mineral" && Math.max(...tile) < 60;
+
+/** A stone's photo and its size in inches; a pattern's copies are made to meet with no line. */
+function stonePhoto(kind: "panel" | "stone" | "mineral", cv: HTMLCanvasElement): { cv: HTMLCanvasElement; tile: [number, number] } {
+  const tile = photoTile(kind, cv.width, cv.height);
+  const g = repeats(kind, tile) ? cv.getContext("2d") : null;
+  if (!g) return { cv, tile };
+  const { width: w, height: h } = cv;
+  const s = seamless(g.getImageData(0, 0, w, h).data, w, h, Math.round(Math.min(w, h) * 0.16));
+  const out = document.createElement("canvas");
+  out.width = s.w;
+  out.height = s.h;
+  const o = out.getContext("2d");
+  if (!o) return { cv, tile };
+  const img = o.createImageData(s.w, s.h);
+  img.data.set(s.px);
+  o.putImageData(img, 0, 0);
+  return { cv: out, tile: [(tile[0] * s.w) / w, (tile[1] * s.h) / h] };
 }
 
 export class MaterialLib {
@@ -649,7 +680,7 @@ export class MaterialLib {
     return m;
   }
 
-  private applyPhoto(s: Surface, p: Preset, src: HTMLCanvasElement, tile: [number, number]) {
+  private applyPhoto(s: Surface, p: Preset, src: HTMLCanvasElement, tile: [number, number], kind: "panel" | "stone" | "mineral" = "panel") {
     const m = s.mat;
     const old = [m.map, m.normalMap, m.roughnessMap];
     const mirrored = !s.stone;
@@ -669,7 +700,7 @@ export class MaterialLib {
       m.roughnessMap = r;
       m.roughness = 1;
     }
-    s.tile = tile;
+    s.tile = stoneSheet(kind, tile);
     if (s.stone) this.settle(s, p);
     m.needsUpdate = true;
     for (const t of old) if (t) {
@@ -680,12 +711,13 @@ export class MaterialLib {
 
   /** Puts a finish's photo on: our own small one at once, then the supplier's. */
   private dress(s: Surface, p: Preset, info: FinishInfo, fallback: () => void) {
-    const kind = s.stone ? "stone" : "panel";
+    const kind = !s.stone ? "panel" : info.category === "Mineral Stone" ? "mineral" : "stone";
     const wear = (cv: HTMLCanvasElement) => {
       const a = avgColor(cv);
       s.avg = a.hex;
       s.luminance = a.lum;
-      this.applyPhoto(s, p, cv, photoTile(kind, cv.width, cv.height));
+      const photo = stonePhoto(kind, cv);
+      this.applyPhoto(s, p, photo.cv, photo.tile, kind);
       s.source = "photo";
     };
     const first = this.opts.firstLooks ? firstLookUrl(info) : undefined;

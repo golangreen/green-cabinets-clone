@@ -240,7 +240,8 @@ export function pullFor(f: FrontRect, piece: { kind: PieceKind; elevation: numbe
   const length = Math.max(3.5, Math.min(f.h * 0.42, f.h > 40 ? 12 : 6));
   const absBottom = piece.elevation + f.y;
   if (piece.elevation >= 30) return { x: edge, y: Math.min(f.h - 2, length / 2 + 2.2), along: "v", length }; // wall: bottom
-  if (absBottom > 40) return { x: edge, y: Math.min(f.h - length / 2 - 2, length / 2 + 2.2), along: "v", length }; // upper tall door
+  // a door that starts over drawers or another door: reached from below
+  if (absBottom > 40 || (absBottom > 20 && f.h <= 62)) return { x: edge, y: Math.min(f.h - length / 2 - 2, length / 2 + 2.2), along: "v", length }; // upper tall door
   if (f.h > 50) {
     // tall lower door: pull at about counter height
     const y = Math.min(f.h - length / 2 - 2, Math.max(length / 2 + 2, 38 - absBottom));
