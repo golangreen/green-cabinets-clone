@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { AreaKind, Materials } from "@plans/types.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS, hasCounter } from "@plans/catalog.ts";
-import { counterOptions, finishGroups, lookupFinish, swatchUrl } from "@/lib/plans/finishLookup";
+import { counterOptions, finishGroups, firstLookUrl, lookupFinish, swatchUrl } from "@/lib/plans/finishLookup";
 import { Field, SelectInput } from "./ReviewFields";
 
 let cache: { groups: ReturnType<typeof finishGroups>; counters: ReturnType<typeof counterOptions> } | null = null;
@@ -10,7 +10,7 @@ const catalog = () => (cache ||= { groups: finishGroups(), counters: counterOpti
 
 function Chip({ id }: { id: string }) {
   const f = lookupFinish(id);
-  const src = swatchUrl(f?.thumb || f?.image, 120);
+  const src = firstLookUrl(f) || swatchUrl(f?.thumb || f?.image, 120);
   if (src) return <img src={src} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover" loading="lazy" />;
   return <span aria-hidden="true" className="h-11 w-11 shrink-0 rounded-lg border border-border" style={{ background: f?.hex || "transparent" }} />;
 }

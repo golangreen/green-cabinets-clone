@@ -84,3 +84,11 @@ export function swatchUrl(url: string | undefined, width = 1024): string | undef
   if (url.startsWith("/") || url.startsWith("data:") || url.startsWith("blob:")) return url;
   return `/swatch?w=${width}&u=${encodeURIComponent(url)}`;
 }
+
+/**
+ * Our own small copy of a finish's supplier photo (scripts/build-first-looks.mjs). It shows at once,
+ * before the supplier's server has answered.
+ */
+export function firstLookUrl(info: Pick<FinishInfo, "id" | "realPhoto"> | undefined): string | undefined {
+  return info?.realPhoto ? `/finishes/plans/${info.id}.webp` : undefined;
+}

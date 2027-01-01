@@ -159,12 +159,17 @@ export function angleDirection(facings: Facing[], away?: [number, number] | null
   return n; // L: the diagonal already shows both runs
 }
 
-/** The main run's facing for the elevation-like front view: the longest wall run. */
+/**
+ * The main run's facing for the elevation-like front view: the longest wall run. In a U that is
+ * always the back wall (the one with nothing facing it), however long its legs are.
+ */
 export function frontDirection(facings: Facing[]): [number, number] {
   const walls = facings.filter((f) => !f.island && f.length > 0);
   const list = walls.length ? walls : facings;
   if (!list.length) return [0, 1];
-  const main = list.reduce((a, b) => (b.length > a.length + 0.5 ? b : a));
+  const faced = (f: Facing) => list.some((g) => g.n[0] * f.n[0] + g.n[1] * f.n[1] < -0.9);
+  const back = list.filter((f) => !faced(f));
+  const main = (back.length ? back : list).reduce((a, b) => (b.length > a.length + 0.5 ? b : a));
   return main.n;
 }
 
@@ -290,6 +295,8 @@ export function bestAngle(
 
 /** Lens for a picture taken from inside a galley or a U, degrees. */
 const INSIDE_FOV = 54;
+/** Never wider than this from side to side: past it, what stands near is pulled out of shape. */
+const INSIDE_ACROSS = 80;
 /** The deep part of the facing runs that has to be in that picture; what is nearer runs off its edge. */
 const INSIDE_SHARE = { galley: 0.62, u: 0.5 };
 /** Turns to try, strongest first (radians): each shows more of one side's doors. */
@@ -328,14 +335,15 @@ export function insideView(runs: RunSpace[], base: [number, number], aspect: num
   });
   const mid = (lo + hi) / 2;
   const center: Vec3 = [out[0] * cut + across[0] * mid, eye, out[1] * cut + across[1] * mid];
+  const fov = Math.min(INSIDE_FOV, (2 * Math.atan(Math.tan((INSIDE_ACROSS * Math.PI) / 360) / aspect) * 180) / Math.PI);
   const side = away && Math.abs(d2(away, across)) > 0.05 ? -Math.sign(d2(away, across)) : 1;
   for (const turn of deep ? INSIDE_TURNS.u : INSIDE_TURNS.galley) {
     const h: [number, number] = [out[0] * Math.cos(turn) + across[0] * side * Math.sin(turn), out[1] * Math.cos(turn) + across[1] * side * Math.sin(turn)];
-    const f = fitLevel(points, center, h, eye, INSIDE_FOV, aspect, 1);
+    const f = fitLevel(points, center, h, eye, fov, aspect, 1);
     const a = d2([f.position[0], f.position[2]], across);
     // in line with the aisle: further over, an end panel or the wall is in the way
     if (a < lo + 9 || a > hi - 9) continue;
-    return { position: f.position, target: f.target, fov: INSIDE_FOV, up: [0, 1, 0], shift: f.shift };
+    return { position: f.position, target: f.target, fov, up: [0, 1, 0], shift: f.shift };
   }
   return null;
 }

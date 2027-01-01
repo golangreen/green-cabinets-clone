@@ -2,7 +2,7 @@
 // price; the total, what is included, how payment works.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
-import type { Area, AreaLayout, CustomerPrice, LeftOut, Materials } from "@plans/types.ts";
+import type { Area, AreaKind, AreaLayout, CustomerPrice, HardwareStyle, LeftOut, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { layoutArea } from "@plans/layout.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
@@ -17,16 +17,15 @@ import {
   CLOSE_WORDS,
   DOOR_WORDS,
   EXACT_WORDS,
-  GROUP_WORDS,
   HARDWARE_WORDS,
-  INCLUDED,
-  NOT_INCLUDED,
   customerChecks,
   exactColors,
   formatMoney,
   formatRange,
+  groupWords,
   includedFor,
   leftOutOf,
+  stoneNote,
 } from "./describe";
 import { DrawingViewer } from "./DrawingViewer";
 import { DoorDrawing, HandleDrawing, SwatchImage } from "./MaterialPickers";
@@ -35,8 +34,6 @@ import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
 import { usePrice } from "./price";
 import { ActionBar, BackButton, ResponsiveSheet, StepHeading } from "./ui";
-
-export { INCLUDED, NOT_INCLUDED };
 
 /** Customer drawings: plain words, never cabinet codes. */
 const PLAIN = CUSTOMER_LABELS;
@@ -51,6 +48,8 @@ export function DesignStep({ focus }: { focus: boolean }) {
   // Is a countertop part of this job? Rooms that never have one do not count.
   const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
   const counter = !counters.length ? undefined : counters.some((c) => c !== "none" && c !== "own") ? "picked" : "none";
+  const kinds = spec.areas.map((a) => a.kind);
+  const hardware = spec.areas.filter((a) => a.kind !== "paneling").map((a) => resolveMaterials(spec, a).hardware);
 
   return (
     <div className="plan-pages">
@@ -68,7 +67,7 @@ export function DesignStep({ focus }: { focus: boolean }) {
       </div>
 
       <div className="plan-wide">
-        <TotalBlock price={price} failed={failed} retry={retry} role={role} counter={counter} />
+        <TotalBlock price={price} failed={failed} retry={retry} role={role} counter={counter} kinds={kinds} hardware={hardware} stone={counters.map(stoneNote).find(Boolean) || ""} />
       </div>
 
       <ActionBar wide className="plan-bar-wide" top={<PriceLine price={price} failed={failed} retry={retry} row />}>
@@ -304,7 +303,7 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
 
 /** Kitchen planning in plain words: what works, and what we will suggest. */
 function Guidance({ checks, leftOut }: { checks: AreaLayout["checks"]; leftOut: LeftOut[] }) {
-  const { good, fixes } = customerChecks(checks, leftOut);
+  const { good, fixes, closing } = customerChecks(checks, leftOut);
   const id = useId();
   return (
     <section aria-labelledby={id} className="mx-5 mt-5 rounded-2xl border border-white/10 px-4 py-4 sm:mx-7 sm:px-5">
@@ -331,6 +330,7 @@ function Guidance({ checks, leftOut }: { checks: AreaLayout["checks"]; leftOut: 
           ))}
         </ul>
       )}
+      {closing && <p className="mt-3 font-display text-[0.92rem] text-stone">{closing}</p>}
     </section>
   );
 }
@@ -343,17 +343,24 @@ function TotalBlock({
   retry,
   role,
   counter,
+  kinds,
+  hardware,
+  stone,
 }: {
   price: CustomerPrice | null;
   failed: boolean;
   retry: () => void;
   role: "homeowner" | "designer" | "contractor";
   counter?: "picked" | "none";
+  kinds: AreaKind[];
+  hardware: HardwareStyle[];
+  /** What to know about the price of the stone picked, or "". */
+  stone: string;
 }) {
   const hand = price?.handPriced;
   const install = price?.install?.included !== false;
   const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, install) : []), [price, role, install]);
-  const lists = includedFor(install, counter);
+  const lists = includedFor(install, counter, kinds);
   const groups = price?.groups || [];
   return (
     <section aria-labelledby="design-total" className="plan-halves-in mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
@@ -384,12 +391,13 @@ function TotalBlock({
               <dl className="mt-5 divide-y divide-white/10 rounded-2xl border border-white/10">
                 {groups.map((g) => (
                   <div key={g.id} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3 font-display text-[0.95rem]">
-                    <dt className="text-ivory/85">{GROUP_WORDS[g.id]}</dt>
+                    <dt className="text-ivory/85">{groupWords(g.id, hardware)}</dt>
                     <dd className="plan-figures text-ivory">{formatRange(g)}</dd>
                   </div>
                 ))}
               </dl>
             )}
+            {stone && <p className="mt-3 max-w-xl font-display text-[0.95rem] text-ivory/75 [text-wrap:balance]">{stone}</p>}
             <p className="mt-3 font-display text-sm text-stone">{CABINETS_ONLY_WORDS}</p>
           </>
         )}

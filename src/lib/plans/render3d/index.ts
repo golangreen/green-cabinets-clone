@@ -35,6 +35,8 @@ export interface PlanSceneOptions {
   background?: string;
   /** "auto" picks "low" on phones (fewer averaged pictures, smaller photos and shadow maps). */
   quality?: "auto" | "high" | "low";
+  /** Show our own small photos at once and the supplier's when they arrive (default true; an app without those files says false). */
+  firstLooks?: boolean;
   /** Called when the GPU drops the context (the view comes back by itself when it can). */
   onContextLost?: () => void;
 }
@@ -75,6 +77,8 @@ export interface PlanScene {
 }
 
 const TEXTURE_WAIT_MS = 12000;
+/** A saved picture waits this long for the suppliers' full photos, then is made from our small ones. */
+const SHARP_WAIT_MS = 6000;
 /** The three-quarter view sits closer than the default fit: the cabinets fill the picture, stools may crop. */
 const ANGLE_MARGIN = 1.035;
 const STUDIO = new THREE.Color("#E7E3DC");
@@ -126,7 +130,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   const progressive = new Progressive(renderer, interactive ? 4 : 0);
   const tier = low ? "low" : "high";
 
-  const lib = new MaterialLib({ maxTexture: low ? 1024 : 2048, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
+  const lib = new MaterialLib({ maxTexture: low ? 1024 : 2048, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), firstLooks: opts.firstLooks !== false });
 
   const scene = new THREE.Scene();
   scene.background = bg;
@@ -596,6 +600,8 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
 
   // ---- show
   let showSeq = 0;
+  /** Settles when the finishes on show have their best photos. */
+  let sharp: Promise<unknown> = Promise.resolve();
   async function show(layout: AreaLayout, materials: Materials) {
     const seq = ++showSeq;
     const t0 = performance.now();
@@ -718,6 +724,13 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     if (view === "top") enterOrtho(viewAspect);
     await prepare(rest);
     restart();
+    // the supplier's photos take the place of our small ones when they arrive: same color, finer grain
+    sharp = Promise.all([front.sharp, stone?.sharp]).then((better) => {
+      if (!better.some(Boolean) || seq !== showSeq || disposed) return;
+      stats.sources = { finish: front.source, ...(stone ? { counter: stone.source } : {}) };
+      lightFor(view);
+      restart();
+    });
   }
 
   /** Pauses for the page between pieces of work, once 20 ms of it have gone by. */
@@ -824,6 +837,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   }
 
   async function capture(o: CaptureOptions): Promise<Blob> {
+    await Promise.race([sharp, new Promise((r) => setTimeout(r, SHARP_WAIT_MS))]);
     if (disposed) throw new Error("scene disposed");
     const maxDim = renderer.capabilities.maxTextureSize || 4096;
     const sc = Math.min(1, maxDim / Math.max(o.width, o.height));

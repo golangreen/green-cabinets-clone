@@ -212,7 +212,11 @@ const calls: Record<string, (args: Args) => unknown> = {
     return { summary: areaSummary(area), check: checkWords(area) };
   },
 
-  checks: (a) => customerChecks(need<Array<{ id: string; ok: boolean; text: string }>>(a, "checks")),
+  // the app shows one list: the promise to help is its last line
+  checks: (a) => {
+    const { good, fixes, closing } = customerChecks(need<Array<{ id: string; ok: boolean; text: string }>>(a, "checks"));
+    return { good, fixes: closing ? [...fixes, closing] : fixes };
+  },
 
   planReads: (a) => planReads(need<PlanPage[]>(a, "pages"), a.perRead ?? undefined, a.maxReads ?? undefined),
 

@@ -416,8 +416,10 @@ describe("contract: every call answers { ok } or { error }, and never throws", (
 
   it("checks: kitchen planning in customer words", () => {
     const checks = layoutArea(kitchen).checks;
-    expect(ok("checks", { checks })).toEqual(viaJson(customerChecks(checks)));
-    expect(ok("checks", { checks: [{ id: "sink", ok: false, text: "x" }] }).fixes.length).toBe(1);
+    const { good, fixes, closing } = customerChecks(checks);
+    expect(ok("checks", { checks })).toEqual({ good, fixes: closing ? [...fixes, closing] : fixes });
+    // the app shows one list, so the promise to help is its last line
+    expect(ok("checks", { checks: [{ id: "sink", ok: false, text: "x" }] }).fixes).toHaveLength(2);
   });
 
   it("planReads, normRead, combineReads and context are the reading helpers", () => {

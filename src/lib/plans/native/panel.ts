@@ -117,7 +117,7 @@ function stage(): PlanScene {
   // "high" is the website's scene for the pictures it sends (captures.ts: not turnable, ambient occlusion,
   // full-size textures); "auto" is the live view, light on a phone as the website's own panel is
   contextLost = false;
-  scene = createPlanScene(host, sceneQuality === "high" ? { interactive: false, quality: "high", onContextLost } : { interactive: true, onContextLost });
+  scene = createPlanScene(host, sceneQuality === "high" ? { interactive: false, quality: "high", firstLooks: false, onContextLost } : { interactive: true, firstLooks: false, onContextLost });
   // after the scene's own resize (it observes the same element first); one watcher for every scene
   if (!watching && typeof ResizeObserver !== "undefined") {
     watching = true;

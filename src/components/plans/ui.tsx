@@ -93,7 +93,7 @@ export function StepHeading({
   return (
     <div className={cn("mb-7 sm:mb-9", className)}>
       {eyebrow && <p className="lux-eyebrow mb-3">{eyebrow}</p>}
-      <h2 ref={ref} tabIndex={-1} className="font-lux text-[2rem] leading-[1.05] text-ivory outline-none focus-visible:!outline-none sm:text-[2.6rem]">
+      <h2 ref={ref} tabIndex={-1} className="font-lux [text-wrap:balance] text-[2rem] leading-[1.05] text-ivory outline-none focus-visible:!outline-none sm:text-[2.6rem]">
         {title}
       </h2>
       {lede && <p className="mt-3 max-w-2xl font-display text-[1.02rem] leading-relaxed text-ivory/70">{lede}</p>}

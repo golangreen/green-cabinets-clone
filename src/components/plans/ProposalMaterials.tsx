@@ -18,9 +18,9 @@ function DoorGlyph({ style }: { style: NonNullable<MaterialRow["door"]> }) {
 }
 
 function Swatch({ row }: { row: MaterialRow }) {
-  const [broken, setBroken] = useState(false);
+  const [missing, setMissing] = useState(0);
   if (row.door) return <DoorGlyph style={row.door} />;
-  const src = row.image && !broken ? swatchUrl(row.image, 240) : undefined;
+  const src = [row.look, swatchUrl(row.image, 240)].filter(Boolean)[missing];
   if (src) {
     return (
       <img
@@ -29,7 +29,7 @@ function Swatch({ row }: { row: MaterialRow }) {
         className="h-12 w-12 shrink-0 rounded-lg border border-border bg-foreground/[0.06] object-cover"
         loading="lazy"
         decoding="async"
-        onError={() => setBroken(true)}
+        onError={() => setMissing((n) => n + 1)}
       />
     );
   }
