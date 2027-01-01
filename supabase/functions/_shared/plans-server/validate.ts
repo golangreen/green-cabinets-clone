@@ -150,6 +150,8 @@ const specBase = z.object({
   // installation by us; missing means yes
   install: z.boolean().optional(),
   pickup: z.boolean().optional(),
+  // the delivery price comes later: the server decides it from the ZIP (forZip)
+  far: z.boolean().optional(),
 });
 
 /** Customers never set extras: they are dropped. */

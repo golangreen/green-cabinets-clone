@@ -142,7 +142,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
             </li>
           )}
           {sent.pickup && (
-            <li className="flex gap-4">
+            <li className="plan-icon-row flex gap-4">
               <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
                 <MapPin className="h-5 w-5" aria-hidden="true" />
               </span>

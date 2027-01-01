@@ -5,6 +5,8 @@ import { customerPrice, roundPrice, type SellTable } from "@plans/sell.ts";
 import { formatMoney } from "./describe";
 import { getSellTable } from "@/lib/plans/api";
 import { BUSINESS_REASON, withHandPricing } from "@/lib/plans/handPricing";
+import { usePlanFlow } from "@/lib/plans/store";
+import { goesFar } from "./contact";
 
 let cached: SellTable | null = null;
 let pending: Promise<SellTable> | null = null;
@@ -46,6 +48,11 @@ export function useSellTable(): { table: SellTable | null; failed: boolean; retr
 // The hand-pricing words live in a React-free module the iPhone app's engine shares.
 export { BUSINESS_REASON, withHandPricing };
 
+/** They told us it goes outside our boroughs (only asked on Send): a delivery there is not in any price. */
+export const useFar = (): boolean => usePlanFlow((s) => goesFar(s.contact));
+/** The job as it is priced for where it goes. It only changes a delivery (the engine's `bringsIt`). */
+export const placed = (spec: ProjectSpec, far: boolean): ProjectSpec => (far ? { ...spec, far } : spec);
+
 /**
  * What another choice does to the price: "Adds about $1,200", "Saves about $900", or nothing
  * when it changes little or the job is priced by hand.
@@ -67,13 +74,14 @@ export function priceChange(now: ProjectSpec, then: ProjectSpec, table: SellTabl
 /** Live price for the spec, or null while the table loads (or with no rooms). */
 export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; table: SellTable | null; failed: boolean; retry: () => void } {
   const { table, failed, retry } = useSellTable();
+  const far = useFar();
   const price = useMemo(() => {
     if (!table || !spec.areas.length) return null;
     try {
-      return withHandPricing(spec, customerPrice(spec, table));
+      return withHandPricing(spec, customerPrice(placed(spec, far), table));
     } catch {
       return null;
     }
-  }, [spec, table]);
+  }, [spec, table, far]);
   return { price, table, failed, retry };
 }

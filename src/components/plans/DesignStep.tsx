@@ -24,6 +24,7 @@ import {
   PICKUP_WORDS,
   PLACE_WORDS,
   PLAIN_TOP_WORDS,
+  counterIn,
   customerChecks,
   exactColors,
   formatMoney,
@@ -32,15 +33,16 @@ import {
   includedFor,
   leftOutOf,
   stoneNote,
+  type CounterIn,
 } from "./describe";
 import { DrawingViewer, type DrawingItem } from "./DrawingViewer";
 import { DoorDrawing, HandleDrawing, SwatchImage } from "./MaterialPickers";
 import { HARDWARE_STYLES } from "@plans/catalog.ts";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
-import { usePrice } from "./price";
+import { useFar, usePrice } from "./price";
 import { SampleSizes } from "./SampleSizes";
-import { awayWords, isOurZip } from "./contact";
+import { awayWords } from "./contact";
 import { ActionBar, BackButton, Note, ResponsiveSheet, STACK, StepHeading, useMedia } from "./ui";
 import { useColumnWidth } from "./useColumnWidth";
 import { roomName } from "./words";
@@ -52,14 +54,14 @@ export function DesignStep({ focus }: { focus: boolean }) {
   const spec = usePlanFlow((s) => s.spec);
   const role = usePlanFlow((s) => s.contact.role);
   // They said "somewhere else" on Send and came back to look: no delivery promise here either.
-  const away = usePlanFlow((s) => s.contact.place === "away" && handover(s.spec) === "deliver" && !isOurZip(s.contact.zip));
+  const away = useFar() && handover(spec) === "deliver";
   const goTo = usePlanFlow((s) => s.goTo);
   const { price, failed, retry } = usePrice(spec);
   const [turn, setTurn] = useState<Area | null>(null);
   const hand = Boolean(price?.handPriced);
   // Is a countertop part of this job? Rooms that never have one do not count.
   const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
-  const counter = !counters.length ? undefined : counters.some((c) => c !== "none" && c !== "own") ? "picked" : "none";
+  const counter = counterIn(spec);
   const kinds = spec.areas.map((a) => a.kind);
   const hardware = spec.areas.filter((a) => a.kind !== "paneling").map((a) => resolveMaterials(spec, a).hardware);
 
@@ -406,7 +408,7 @@ function TotalBlock({
   failed: boolean;
   retry: () => void;
   role: "homeowner" | "designer" | "contractor";
-  counter?: "picked" | "none";
+  counter?: CounterIn;
   kinds: AreaKind[];
   /** Installed by us, delivered, or picked up. */
   how: Handover;
@@ -419,7 +421,7 @@ function TotalBlock({
   const hand = price?.handPriced;
   const schedule = useMemo(() => (price ? paymentSchedule(role, price.total.mid || 0, how) : []), [price, role, how]);
   const lists = includedFor(how, counter, kinds, away);
-  const groups = groupLines(price?.groups || [], hardware, away, how === "pickup");
+  const groups = groupLines(price?.groups || [], hardware, !away && how !== "pickup");
   return (
     <section aria-labelledby="design-total" className="plan-halves-in mt-8 rounded-3xl border border-brass/30 bg-ink p-5 sm:p-8">
       <div>
@@ -488,7 +490,7 @@ function TotalBlock({
           <Note className="!mt-5">{awayWords(kinds)}</Note>
         ) : how === "pickup" ? (
           <Note className="!mt-5">
-            {PICKUP_WORDS} {counter === "picked" && PICKUP_STONE_WORDS}
+            {PICKUP_WORDS} {counter && counter !== "none" && PICKUP_STONE_WORDS}
           </Note>
         ) : (
           how === "install" && <p className="mt-5 max-w-xl font-display text-[0.95rem] text-ivory/75">{PLACE_WORDS}</p>

@@ -23,6 +23,12 @@ export function withHandover<T extends Pick<ProjectSpec, "install" | "pickup">>(
   return { ...rest, install: how === "install", ...(how === "pickup" ? { pickup: true } : {}) } as T;
 }
 
+/** There is a delivery in the price. Not for a pick up, and not when its price is told later (`far`). */
+export function bringsIt(spec: Pick<ProjectSpec, "install" | "pickup" | "far"> | null | undefined): boolean {
+  const how = handover(spec);
+  return how === "install" || (how === "deliver" && !spec?.far);
+}
+
 /** What the price covers, in one sentence (emails and proposals). `away`: its delivery price comes later. */
 export function coversWords(how: Handover, away = false): string {
   if (how === "install") return "Design, building, delivery and installation";
@@ -36,4 +42,10 @@ export const PICKUP_WORDS = "You pick it up in Brooklyn, by appointment. We tell
 export function needsDeliveryCheck(spec: Pick<ProjectSpec, "install" | "pickup"> | null | undefined, zip: string | null | undefined): boolean {
   const z = String(zip || "").trim().slice(0, 5);
   return handover(spec) === "deliver" && /^\d{5}$/.test(z) && !inOurBoroughs(z);
+}
+
+/** The job as it is priced for this ZIP: the ZIP decides `far`, never what was sent. */
+export function forZip<T extends Pick<ProjectSpec, "install" | "pickup" | "far">>(spec: T, zip: string | null | undefined): T {
+  const { far: _was, ...rest } = spec;
+  return { ...rest, ...(needsDeliveryCheck(spec, zip) ? { far: true } : {}) } as T;
 }

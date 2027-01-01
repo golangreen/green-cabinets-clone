@@ -232,6 +232,11 @@ export interface ProjectSpec {
   install?: boolean;
   /** They pick the cabinets up from us: no delivery in the price. Only counts with `install: false` (see handover in area.ts). */
   pickup?: boolean;
+  /**
+   * It goes outside our boroughs, and the delivery price is told after we look at the distance: none
+   * of it is in this price. Only counts for delivery (see bringsIt and forZip in area.ts).
+   */
+  far?: boolean;
   /** Items the owner adds at review (sell price, optional cost). Never set by customers. */
   extras?: Array<{ id: string; label: string; price: number; cost?: number }>;
 }

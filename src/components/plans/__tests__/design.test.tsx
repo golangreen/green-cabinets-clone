@@ -1,7 +1,7 @@
 // Your design: samples said out loud, no delivery promise outside the city, a materials
 // list screen readers can follow, and drawings with words large enough to read.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { Area } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
@@ -12,7 +12,10 @@ import { AWAY_DELIVERY, PLACE_WORDS, groupLines } from "../describe";
 import { DesignStep } from "../DesignStep";
 import { DrawingViewer, LEAST_WORDS, fitDrawing } from "../DrawingViewer";
 import { resetFlowHistory } from "../flowHistory";
+import { sellTable } from "@plans/engine.ts";
 
+const table = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/lib/plans/api", async (orig) => ({ ...(await orig<typeof import("@/lib/plans/api")>()), getSellTable: table.get }));
 vi.mock("../Preview3D", () => ({ Preview3D: () => <div data-testid="room3d" /> }));
 vi.mock("../captures", async (orig) => ({
   ...(await orig<typeof import("../captures")>()),
@@ -28,6 +31,7 @@ beforeEach(() => {
   S().reset();
   S().setProjectType("home");
   resetFlowHistory();
+  table.get.mockResolvedValue(sellTable());
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
 });
 const step = () =>
@@ -73,19 +77,51 @@ describe("your design", () => {
     expect(screen.queryByText(PLACE_WORDS)).toBeNull();
     expect(screen.getByText(AWAY_DELIVERY)).toBeInTheDocument();
     expect(screen.getByText(/Kitchens outside New York City need a check with Green Cabinets first/)).toBeInTheDocument();
-    expect(screen.queryByText("Delivery")).toBeNull();
+    expect(within(screen.getByText("Included").parentElement!).queryByText("Delivery")).toBeNull();
   });
 
-  it("outside the city design is counted with the cabinets, and the lines still add up", () => {
+  it("without a delivery in the price that line says what it is: the design", () => {
     const groups = [
       { id: "cabinets" as const, low: 100, high: 200 },
       { id: "counter" as const, low: 10, high: 20 },
       { id: "delivery" as const, low: 5, high: 8 },
     ];
     expect(groupLines(groups, []).map((g) => g.words)).toEqual(["Cabinets", "Countertop", "Design and delivery"]);
-    const away = groupLines(groups, [], true);
-    expect(away.map((g) => g.words)).toEqual(["Cabinets and design", "Countertop"]);
+    const away = groupLines(groups, [], false);
+    expect(away.map((g) => g.words)).toEqual(["Cabinets", "Countertop", "Design and drawings"]);
     expect(away.reduce((s, g) => s + g.high, 0)).toBe(228);
+  });
+
+  it("outside the city the delivery is not in the price either, before and after the ZIP is typed", async () => {
+    S().addArea("kitchen");
+    S().setHandover("deliver");
+    const total = async () => {
+      const v = step();
+      const words = () => v.container.querySelector("#design-total")!.parentElement!.textContent!;
+      await waitFor(() => expect(words()).toMatch(/\$[\d,]+ to/));
+      const t = words();
+      v.unmount();
+      return Number(/\$([\d,]+) to/.exec(t)![1].replace(",", ""));
+    };
+    const city = await total();
+    S().setPlace("away");
+    const away = await total();
+    expect(away).toBeLessThan(city);
+    S().setContact({ zip: "19103" });
+    expect(await total()).toBe(away);
+    // one of our ZIPs after all: the delivery is ours, and in the price
+    S().setContact({ zip: "11222" });
+    expect(await total()).toBe(city);
+  });
+
+  it("two rooms with stone in only one: the list names the room", () => {
+    S().addArea("kitchen");
+    const { id } = S().addArea("vanity");
+    S().setAreaMaterials(id, { counter: "none" });
+    step();
+    const list = screen.getByText("Included").parentElement!;
+    expect(within(list).getByText("Countertop: kitchen")).toBeInTheDocument();
+    expect(within(screen.getByText("Not included").parentElement!).getByText("Countertop: bathroom vanity")).toBeInTheDocument();
   });
 });
 

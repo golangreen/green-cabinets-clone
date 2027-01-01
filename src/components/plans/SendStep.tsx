@@ -136,6 +136,8 @@ export function SendStep({ focus }: { focus: boolean }) {
   const setPlace = usePlanFlow((s) => s.setPlace);
   const placeId = useId();
   const away = contact.place === "away";
+  // What the city card says while "somewhere else" is picked: what they had before.
+  const cityInstall = usePlanFlow((s) => s.cityInstall);
   /** A place they kept after we asked ("No, keep it as it is"). */
   const [placeSure, setPlaceSure] = useState("");
   const pickup = handover(spec) === "pickup";
@@ -359,7 +361,7 @@ export function SendStep({ focus }: { focus: boolean }) {
                 if (place === "away" && !contact.zip) setContact({ zip: zipOf(contact.address) ?? "" });
               }}
               options={[
-                { value: "city", title: !away && spec.install === false ? "In New York City, delivery only" : "In New York City, we install it", hint: "Brooklyn, Manhattan, Queens or Staten Island" },
+                { value: "city", title: (away ? cityInstall : spec.install !== false) === false ? "In New York City, delivery only" : "In New York City, we install it", hint: "Brooklyn, Manhattan, Queens or Staten Island" },
                 { value: "away", title: "Somewhere else in the USA, delivery only", hint: "You have your own installer" },
               ]}
             />

@@ -47,8 +47,9 @@ describe("server spec validator", () => {
   });
 
   it("keeps the same fields for the owner, plus extras", () => {
-    const out = ownerSpecSchema.parse({ ...spec, extras: [{ id: "x1", label: "Crown", price: 400 }] }) as unknown as ProjectSpec;
+    const out = ownerSpecSchema.parse({ ...spec, far: true, extras: [{ id: "x1", label: "Crown", price: 400 }] }) as unknown as ProjectSpec;
     expect(out.install).toBe(false);
+    expect(out.far).toBe(true);
     expect(out.areas[0].kitchen?.peninsula?.length).toBe(72);
     expect(out.extras?.[0].price).toBe(400);
   });

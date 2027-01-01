@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { BacksplashPicker, CounterPicker, DoorPicker, FinishPicker, HandlePicker, HandoverPicker } from "./MaterialPickers";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
-import { priceChange, usePrice } from "./price";
+import { placed, priceChange, useFar, usePrice } from "./price";
 import { ActionBar, BackButton, BarNote, ChoiceGroup, Note, StepHeading } from "./ui";
 import { roomName } from "./words";
 
@@ -55,6 +55,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
   const setHandover = usePlanFlow((s) => s.setHandover);
   const goTo = usePlanFlow((s) => s.goTo);
   const { price, table, failed, retry } = usePrice(spec);
+  const far = useFar();
   const scopeId = useId();
   const { ref: previewBox, height: deskH } = useDesktopPreviewHeight();
 
@@ -133,16 +134,16 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
           own && active
             ? { ...spec, areas: spec.areas.map((a) => (a.id === active.id ? { ...a, materials: { ...a.materials, ...patch } } : a)) }
             : { ...spec, materials: { ...spec.materials, ...patch } };
-        done.set(key, priceChange(spec, then, table));
+        done.set(key, priceChange(placed(spec, far), placed(then, far), table));
       }
       return done.get(key);
     };
-  }, [spec, table, own, active]);
+  }, [spec, table, far, own, active]);
 
   // The same for how they get it, which is one choice for the whole job.
   const getsFor = useMemo(
-    () => Object.fromEntries((["install", "deliver", "pickup"] as const).map((how) => [how, how === handover(spec) ? undefined : priceChange(spec, withHandover(spec, how), table)])) as Record<Handover, string | undefined>,
-    [spec, table],
+    () => Object.fromEntries((["install", "deliver", "pickup"] as const).map((how) => [how, how === handover(spec) ? undefined : priceChange(placed(spec, far), placed(withHandover(spec, how), far), table)])) as Record<Handover, string | undefined>,
+    [spec, table, far],
   );
 
   const counterRooms = own && active ? (hasCounter(active.kind) ? [active] : []) : areas.filter((a) => hasCounter(a.kind) && !a.materials);
@@ -234,7 +235,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
             <BacksplashPicker value={editing.splash === "full" ? "full" : "low"} onChange={(splash) => set({ splash })} change={(splash) => changeFor({ splash })} />
           )}
           {handleRooms.length > 0 && <HandlePicker value={editing.hardware} onChange={(hardware) => set({ hardware })} change={(hardware) => changeFor({ hardware })} />}
-          <HandoverPicker value={handover(spec)} onChange={setHandover} change={(how) => getsFor[how]} />
+          <HandoverPicker note={own && areas.length > 1 ? "For the whole job, not one room." : undefined} value={handover(spec)} onChange={setHandover} change={(how) => getsFor[how]} />
         </div>
       </div>
 

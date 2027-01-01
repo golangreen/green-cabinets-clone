@@ -10,7 +10,7 @@ import { TIMING_WORDS } from "@/lib/plans/timing";
 import { createQuote, finalizeQuote, render3dName, uploadFile, type CreateResult, type FileKind, type UploadRequest } from "@/lib/plans/api";
 import { elevationSvg, markPage, planSvg, svgToPng } from "@/lib/plans/drawings";
 import { roomShots } from "./captures";
-import { outsideArea } from "./contact";
+import { outsideArea, zipOf } from "./contact";
 import { areaTags } from "./describe";
 import { SAMPLE_CHECK, sampleLeads, sampleSizes } from "./ownSizes";
 import { canvasToBlob, pageBitmap, useReading } from "./reading";
@@ -41,8 +41,7 @@ export function splitAddress(text: string): { address?: string; zip?: string } {
   const t = text.trim();
   if (!t) return {};
   if (/^\d{5}(-\d{4})?$/.test(t)) return { zip: t.slice(0, 10) };
-  const m = t.match(/\b(\d{5})(?:-\d{4})?\s*$/);
-  return { address: t.slice(0, 240), zip: m ? m[1] : undefined };
+  return { address: t.slice(0, 240), zip: zipOf(t) ?? undefined };
 }
 
 /** Where it goes, as the server keeps it: a ZIP alone outside the city, else the address. */
@@ -51,7 +50,7 @@ export function placeFields(c: ContactDraft): { address?: string; zip?: string }
 }
 
 /** Delivery only, outside our four boroughs: the shop checks the distance before any delivery price. */
-export const isAway = (spec: ProjectSpec, c: ContactDraft): boolean => c.place === "away" && needsDeliveryCheck(spec, c.zip);
+export const isAway = (spec: ProjectSpec, c: ContactDraft): boolean => needsDeliveryCheck(spec, placeFields(c).zip);
 
 /**
  * The notes the shop reads, first in the lead email and on the review page. What the

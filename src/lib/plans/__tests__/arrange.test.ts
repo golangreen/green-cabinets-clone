@@ -355,7 +355,7 @@ describe("a plan that does not draw wall cabinets", () => {
     const a = answer(floorPlan);
     expect(a.kitchen!.uppers).toBe(false);
     expect(a.check).toBe(CHECKS.noUppers);
-    expect(CHECKS.noUppers).toBe("Please check the wall cabinets. Your plan does not show any. If you want them, tap Check sizes and turn them on.");
+    expect(CHECKS.noUppers).toBe("Please check the wall cabinets. Your plan does not show any. If you want them, tap Edit sizes and turn them on.");
     expect(a.confidence).toBe(0.95);
     expect(layoutArea(a).runs.flatMap((r) => r.pieces).some((p) => p.kind === "wall")).toBe(false);
   });

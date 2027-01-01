@@ -672,7 +672,7 @@ export function ResponsiveSheet({
 // ------------------------------------------------------------ action bar
 
 /** A bar taller than this part of the screen (large text) scrolls with the page instead of covering it. */
-const BAR_MOST = 0.36;
+const BAR_MOST = 0.33;
 /** The same with a note on top of it, which is there for a moment only. */
 const BAR_MOST_NOTE = 0.5;
 

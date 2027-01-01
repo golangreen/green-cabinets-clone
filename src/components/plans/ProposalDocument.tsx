@@ -7,7 +7,7 @@ import { handPricedWords } from "@plans/hand.ts";
 import { paymentSchedule } from "@plans/sell.ts";
 import { FileText } from "lucide-react";
 import { SHOT_POSITION, areasSentence, customerExtras, customerRoomPrices, longDate, midOf, money, moneyRange, pictureFor, projectTypeWords, type PictureShape, type RoomImages } from "./ProposalFormat";
-import { includedFor } from "./describe";
+import { counterIn, includedFor, list as names } from "./describe";
 import { ProposalRoom } from "./ProposalRoom";
 import { AskUs, Part, type Ask } from "./ProposalParts";
 import { BrandMark, CONTACT } from "./ProposalShell";
@@ -73,15 +73,16 @@ export function ProposalDocument({ model }: { model: ProposalModel }) {
   const schedule = isFinal && final!.rows?.length ? final!.rows : paymentSchedule(model.role, isFinal ? final!.price : totalMid, how);
   const counters = spec.areas.filter((a) => hasCounter(a.kind)).map((a) => resolveMaterials(spec, a).counter);
   const anyCounter = counters.some((c) => c !== "none" && c !== "own");
+  const tops = counterIn(spec);
   // The same list as the design step of the flow.
-  const { notIncluded } = includedFor(how, !counters.length ? undefined : anyCounter ? "picked" : "none", spec.areas.map((a) => a.kind), away);
+  const { notIncluded } = includedFor(how, tops, spec.areas.map((a) => a.kind), away);
   const push = spec.areas.filter((a) => a.kind !== "paneling").map((a) => resolveMaterials(spec, a).hardware);
   const hardware = push.length && push.every((h) => h === "push") ? "push to open hardware" : "the handles you picked";
   const included = [
     "Design and drawings for your approval",
     plansOnly ? "Your cabinets, built from your plans" : "Your cabinets, built in the finish and door style you picked",
     ...(plansOnly ? [] : [`Hinges, drawer slides and ${hardware}`]),
-    ...(anyCounter ? [`Stone countertops from Raphael Stone, cut${install ? " and installed" : " to size"}`] : []),
+    ...(anyCounter ? [`Stone countertops from Raphael Stone, cut${install ? " and installed" : " to size"}${typeof tops === "object" ? `, for the ${names(tops.with)}` : ""}`] : []),
     ...(install ? ["Delivery and installation"] : away || how === "pickup" ? [] : ["Delivery to your door"]),
   ];
   const sizeWords = away || how === "pickup" ? "We go over every size with you before we build." : "We confirm every size when we measure.";

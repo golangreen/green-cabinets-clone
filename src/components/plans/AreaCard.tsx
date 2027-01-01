@@ -150,7 +150,7 @@ export function AreaCard({
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <button type="button" data-area-edit={area.id} onClick={onEdit} className={cn("lux-btn-ghost !min-h-[48px] !px-5", flag && "!border-brass/80")}>
               <Pencil className="h-4 w-4" aria-hidden="true" />
-              {flag ? "Check sizes" : "Edit sizes"}
+              Edit sizes
             </button>
             <button
               type="button"

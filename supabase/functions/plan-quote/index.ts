@@ -28,7 +28,7 @@
 //   customer receipts: 3 per email address per day.
 // Customer responses carry prices only: whole-hundred mids, never costs.
 
-import { handover, needsDeliveryCheck } from "../_shared/plans/area.ts";
+import { forZip, handover, needsDeliveryCheck } from "../_shared/plans/area.ts";
 import { costReport, sellTable } from "../_shared/plans/engine.ts";
 import { paymentSchedule, type SellTable } from "../_shared/plans/sell.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../_shared/plans/types.ts";
@@ -221,7 +221,8 @@ async function create(body: Record<string, unknown>, req: Request) {
   const busyDay = (await limit("create-day", ip, DAY_CREATE_LIMITS, id)) !== null;
 
   // Customers never set extras (the schema drops them) and never set prices: we price here.
-  const spec = d.spec as unknown as ProjectSpec;
+  // Outside our boroughs the delivery price comes later, so none of it is in this one.
+  const spec = forZip(d.spec as unknown as ProjectSpec, d.customer.zip);
   // No rooms is only for "send my plans as they are": then plans must come with it.
   if (!spec.areas.length && !(d.files || []).some((f) => f.kind === "plan")) {
     throw new HttpError(400, "Please add your plans, or tell us about at least one room.", { fields: ["spec"] });
@@ -665,7 +666,7 @@ function sameSpec(a: unknown, b: unknown): boolean {
  */
 async function reprice(body: Record<string, unknown>) {
   const row = await loadQuote(body.id, body.adminToken, "admin");
-  const spec = parseOr(ownerSpecSchema, body.spec, "Please check the sizes and try again.") as unknown as ProjectSpec;
+  const spec = forZip(parseOr(ownerSpecSchema, body.spec, "Please check the sizes and try again.") as unknown as ProjectSpec, String(row.customer?.zip || ""));
   if (sameSpec(spec, row.spec)) {
     const updated = row.draft_spec ? await updateQuote(row.id, { draft_spec: null, draft_pricing: null }) : row;
     await dropDraftPhotos(row.id).catch((e) => console.error("plan-quote draft photos", redact(String((e as Error)?.message || e)).slice(0, 200)));

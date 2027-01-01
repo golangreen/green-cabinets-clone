@@ -1,6 +1,6 @@
 // How the customer gets it: we install it, we deliver it, or they pick it up.
 import { describe, expect, it } from "vitest";
-import { handover, needsDeliveryCheck, withHandover } from "@plans/area.ts";
+import { forZip, handover, needsDeliveryCheck, withHandover } from "@plans/area.ts";
 import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import { costReport, sellTable } from "@plans/engine.ts";
 import { defaultKitchen } from "@plans/layout.ts";
@@ -63,6 +63,26 @@ describe("how the customer gets it", () => {
   it("asks nobody who picks it up about the distance", () => {
     expect(needsDeliveryCheck({ install: false }, "33101")).toBe(true);
     expect(needsDeliveryCheck({ install: false, pickup: true }, "33101")).toBe(false);
+  });
+
+  it("outside New York City no delivery money is in the price: we tell its price after we check the distance", () => {
+    const deliver = withHandover(spec(), "deliver");
+    const far = forZip(deliver, "33101");
+    expect(far.far).toBe(true);
+    expect(keys(far).has("delivery-ea")).toBe(false);
+    expect(takeoff(far).some((l) => l.key === "delivery-ea")).toBe(false);
+    expect(mid(far)).toBeLessThan(mid(deliver));
+    // the same work as a pick up, to the cent
+    expect(priceCents(far, table).total).toBe(priceCents(withHandover(spec(), "pickup"), table).total);
+    expect(costReport(far).totals.sub).toBeLessThan(costReport(deliver).totals.sub);
+  });
+
+  it("the ZIP decides it, whatever was sent, and only for delivery", () => {
+    expect(forZip({ ...withHandover(spec(), "deliver"), far: true }, "11222")).not.toHaveProperty("far");
+    expect(forZip(spec(), "33101")).not.toHaveProperty("far");
+    expect(forZip(withHandover(spec(), "pickup"), "33101")).not.toHaveProperty("far");
+    // a mark left from before never takes the delivery out of an installed job
+    expect(mid({ ...spec(), far: true })).toBe(mid(spec()));
   });
 
   it("the payment steps say pick up, never delivery", () => {

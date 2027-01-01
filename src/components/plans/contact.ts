@@ -69,6 +69,13 @@ export function zipProblem(zip: string): string | null {
 /** A ZIP where we measure and install ourselves. */
 export const isOurZip = (zip: string): boolean => /^\d{5}$/.test(zip.trim()) && inOurBoroughs(zip.trim());
 
+/** It goes outside our boroughs: "somewhere else" without one of our ZIPs, or an address with another ZIP. */
+export function goesFar(c: { place?: string; zip: string; address: string }): boolean {
+  if (c.place === "away") return !isOurZip(c.zip);
+  const zip = zipOf(c.address);
+  return zip !== null && !isOurZip(zip);
+}
+
 /** Delivery outside the city: said before anything is paid, wherever that choice shows. */
 export function awayWords(kinds: AreaKind[]): string {
   return `${!kinds.length || kinds.includes("kitchen") ? "Kitchens" : "Cabinets"} outside New York City need a check with Green Cabinets first. We look at the distance and tell you the delivery price before you pay anything.`;

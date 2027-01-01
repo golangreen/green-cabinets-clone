@@ -7,7 +7,7 @@
 // here knows hours, labor rates, overhead or profit.
 
 import type { Area, AreaLayout, CustomerPrice, KitchenSpec, Line, LineKey, Materials, PriceGroupId, ProjectSpec } from "./types.ts";
-import { handover, type Handover } from "./area.ts";
+import { bringsIt, handover, type Handover } from "./area.ts";
 import { areaCount, areaLines, cabinetFeet, deliveryTrips, takeoffDetail } from "./takeoff.ts";
 import { resolveMaterials } from "./catalog.ts";
 import { layoutArea } from "./layout.ts";
@@ -178,12 +178,12 @@ function smallerLayout(area: Area, k: KitchenSpec): AreaLayout | null {
 }
 
 /** What holds a kitchen at the level of the same kitchen a little smaller, cents (usually 0). `restFeet`: cabinets in the other rooms. */
-function heldCents(spec: Pick<ProjectSpec, "materials" | "install" | "pickup">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
+function heldCents(spec: Pick<ProjectSpec, "materials" | "install" | "pickup" | "far">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
   const k = area.kitchen;
   // a kitchen that follows a plan, or a cabinet list read from one, is priced as it is
   if (area.kind !== "kitchen" || !k || k.drawn || k.cabinets?.some((c) => c && c.width > 0)) return { cents: 0, install: 0 };
   const m = resolveMaterials(spec, area);
-  const van = handover(spec) !== "pickup";
+  const van = bringsIt(spec);
   const at = (l: Level) => l.cents + (!van ? 0 : lineSellCents({ key: "delivery-ea", tier: "", door: m.door, qty: deliveryTrips(restFeet + l.feet) }, table));
   const levels: Level[] = [];
   for (const s of smallerKitchens(k)) {
@@ -203,7 +203,7 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
   const how = handover(spec);
   const included = how === "install";
   const layouts = detail.layouts;
-  const lines = included ? detail.lines : detail.lines.filter((l) => l.key !== "install-lf" && !(how === "pickup" && l.key === "delivery-ea"));
+  const lines = included ? detail.lines : detail.lines.filter((l) => l.key !== "install-lf" && !(l.key === "delivery-ea" && !bringsIt(spec)));
   const areas = (spec.areas || []).filter(Boolean);
   const areaCents = areas.map(() => 0);
   const index = new Map(areas.map((a, i) => [a.id, i]));

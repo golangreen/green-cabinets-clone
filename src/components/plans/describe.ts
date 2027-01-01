@@ -1,14 +1,14 @@
 // Plain words for what is in a room: "Cabinets along 2 walls: 12 ft and 9 ft. Island: 8 ft."
 import type { Handover } from "@plans/area.ts";
-import type { Area, AreaKind, AreaLayout, DoorStyle, HardwareStyle, IslandAdvice, LeftOut, Materials, PriceGroupId } from "@plans/types.ts";
+import type { Area, AreaKind, AreaLayout, DoorStyle, HardwareStyle, IslandAdvice, LeftOut, Materials, PriceGroupId, ProjectSpec } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
-import { hasCounter } from "@plans/catalog.ts";
+import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
 import { formatLength } from "@/lib/plans/units";
 
 const NUM_WORDS = ["no", "1", "2", "3", "4", "5", "6"];
 
-function list(parts: string[]): string {
+export function list(parts: string[]): string {
   if (parts.length <= 1) return parts.join("");
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
@@ -135,6 +135,19 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
   { text: "Sales tax, if any" },
 ];
 
+/** Our stone in the rooms that have a counter: in all of them, in none, or in some (then each list names its rooms). */
+export type CounterIn = "picked" | "none" | { with: string[]; without: string[] };
+
+/** Undefined when no room of the job ever has a countertop. */
+export function counterIn(spec: ProjectSpec): CounterIn | undefined {
+  const rooms = spec.areas.filter((a) => hasCounter(a.kind));
+  if (!rooms.length) return undefined;
+  const ours = (a: Area) => !["none", "own"].includes(resolveMaterials(spec, a).counter);
+  const names = (some: Area[]) => [...new Set(some.map((a) => a.name.toLowerCase()))];
+  const [yes, no] = [names(rooms.filter(ours)), names(rooms.filter((a) => !ours(a)))];
+  return !no.length ? "picked" : !yes.length ? "none" : { with: yes, without: no };
+}
+
 /**
  * The same lists for this job: what they do not want from us (installation, delivery when they
  * pick it up) moves to "not included". `how`: true and false mean installed and delivered. A
@@ -142,10 +155,13 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
  * `kinds` are the rooms of the job (a closet says nothing about sinks); left out, all lines show.
  * `away`: it goes outside New York City, where the delivery price is told after we look at the distance.
  */
-export function includedFor(how: Handover | boolean, counter?: "picked" | "none", kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
-  const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
+export function includedFor(how: Handover | boolean, counter?: CounterIn, kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
+  const some = typeof counter === "object" ? counter : undefined;
+  const top = some ? `Countertop: ${list(some.with)}` : counter === "picked" ? "Countertop" : "";
+  const noTop = some ? `Countertop: ${list(some.without)}` : counter === "none" ? "Countertop" : "";
+  const included = top ? [...INCLUDED.slice(0, 2), top, ...INCLUDED.slice(2)] : INCLUDED;
   const rest = NOT_IN_PRICE.filter((t) => !kinds || !t.for || t.for.some((k) => kinds.includes(k))).map((t) => t.text);
-  const notIncluded = counter === "none" ? ["Countertop", ...rest] : rest;
+  const notIncluded = noTop ? [noTop, ...rest] : rest;
   if (how === true || how === "install") return { included, notIncluded };
   const pickup = how === "pickup";
   return {
@@ -202,19 +218,9 @@ export interface GroupLine {
   high: number;
 }
 
-/**
- * The estimate's groups by name. Outside New York City no line may promise a delivery:
- * design is then counted with the cabinets, and the total stays the sum of the lines.
- * `pickup`: that line holds no delivery, only the design.
- */
-export function groupLines(groups: Array<{ id: PriceGroupId; low: number; high: number }>, hardware: HardwareStyle[], away = false, pickup = false): GroupLine[] {
-  const design = away ? groups.find((g) => g.id === "delivery") : undefined;
-  return groups
-    .filter((g) => g !== design)
-    .map((g) => {
-      const join = design && g.id === "cabinets";
-      return { id: g.id, words: join ? "Cabinets and design" : pickup && g.id === "delivery" ? "Design and drawings" : groupWords(g.id, hardware), low: g.low + (join ? design.low : 0), high: g.high + (join ? design.high : 0) };
-    });
+/** The estimate's groups by name. `brought`: a delivery is in the price; without one that line is the design alone. */
+export function groupLines(groups: Array<{ id: PriceGroupId; low: number; high: number }>, hardware: HardwareStyle[], brought = true): GroupLine[] {
+  return groups.map((g) => ({ id: g.id, words: g.id === "delivery" && !brought ? "Design and drawings" : groupWords(g.id, hardware), low: g.low, high: g.high }));
 }
 
 /** Our homepage ranges are for cabinets alone; this tool prices the whole job. */

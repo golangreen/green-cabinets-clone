@@ -50,7 +50,7 @@ export const CHECKS = {
   scale: "No sizes were printed, so we measured the drawing.",
   guess: "We could not find printed sizes for this one.",
   twoSizes: "The drawings show two different sizes.",
-  noUppers: "Please check the wall cabinets. Your plan does not show any. If you want them, tap Check sizes and turn them on.",
+  noUppers: "Please check the wall cabinets. Your plan does not show any. If you want them, tap Edit sizes and turn them on.",
 };
 
 /** The check line for a piece built more than once ("TYP.", "(8) units", a unit schedule). */

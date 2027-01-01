@@ -87,6 +87,10 @@ body:has(.plan-wrap) header.fixed { background: #0E0D0C; -webkit-backdrop-filter
 .plan-bar { container: plan-bar / inline-size; }
 /* Large text: a bar that would cover too much of the screen waits at the end of the page. */
 .plan-bar[data-tall] { position: static; }
+/* Large letters: the main button goes to a line of its own before it covers the price. */
+.plan-bar-in { flex-wrap: wrap; row-gap: 8px; }
+.plan-bar-in > .plan-price { min-width: 6.5rem; }
+.plan-bar-in > .plan-next { flex-shrink: 1; margin-left: auto; }
 /* Little room for the words (a zoomed page, large text): the price has a line of its own. */
 @container plan-bar (max-width: 15.5rem) {
   .plan-bar-in { flex-wrap: wrap; row-gap: 8px; }
@@ -310,6 +314,8 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
 }
 
 @media (min-width: 768px) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 430.02px) {
+  /* Send with plans attached: a lower picture, so the price under it is whole on the left page. */
+  .plan-wrap .plan-stay > p ~ .plan-summary > div:first-child:not(:last-child) { aspect-ratio: 5 / 2; }
   /* A sheet without a picture sits wholly on the right page. */
   .plan-sheet.plan-sheet:not([data-pages]) {
     left: calc(50% + 12px);
@@ -415,8 +421,10 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-left:has(+ #plan-send-form) { min-height: calc(50svh - 9.9rem); }
   /* Thank you: what happens next and its one button stay on the top page. */
   .plan-wrap .plan-sent-head { margin-bottom: 24px; }
-  /* A third line there is more than the top page holds: the button starts under the fold. */
-  .plan-wrap .plan-sent-next > ol:has(> li:nth-child(3)) { min-height: calc(50svh - 12.5rem); }
+  /* A third line there is more than the top page holds: two lines fill it, the rest starts under the fold. */
+  .plan-wrap .plan-sent-next > ol:has(> li:nth-child(3)) { display: grid; grid-template-columns: 0 minmax(0, 1fr); }
+  .plan-wrap .plan-sent-next > ol:has(> li:nth-child(3))::before { content: ""; grid-area: 1 / 1 / span 2; height: calc(50svh - 14.5rem); }
+  .plan-wrap .plan-sent-next > ol:has(> li:nth-child(3)) > li { grid-column: 2; }
   .plan-wrap .plan-sent-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
   .plan-wrap .plan-sent-go > a { flex-shrink: 0; }
   .plan-wrap .plan-sent-go > p { flex: 1 1 12rem; margin-top: 0; }

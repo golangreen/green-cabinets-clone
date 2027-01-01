@@ -94,6 +94,18 @@ describe("installed, delivered or picked up", () => {
     expect(picked).toEqual(["pickup"]);
   });
 
+  it("for one room's own choices, says that this one is for the whole job", () => {
+    S().addArea("kitchen");
+    const { id } = S().addArea("closet");
+    S().setActiveArea(id);
+    const words = "For the whole job, not one room.";
+    page(<MaterialsStep focus={false} />).unmount();
+    expect(screen.queryByText(words)).toBeNull();
+    S().setAreaMaterials(id, {});
+    page(<MaterialsStep focus={false} />);
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
   it("is kept in the design, and a pick up needs no place to deliver to", () => {
     S().addArea("kitchen");
     S().setPlace("away");
@@ -109,7 +121,7 @@ describe("installed, delivered or picked up", () => {
     const l = includedFor("pickup", "picked", ["kitchen"]);
     expect(l.included).toEqual(["Design and drawings", "Building your cabinets", "Countertop"]);
     expect(l.notIncluded.slice(0, 2)).toEqual(["Delivery", "Installation"]);
-    expect(groupLines([{ id: "delivery", low: 1, high: 2 }], [], false, true).map((g) => g.words)).toEqual(["Design and drawings"]);
+    expect(groupLines([{ id: "delivery", low: 1, high: 2 }], [], false).map((g) => g.words)).toEqual(["Design and drawings"]);
   });
 
   it("Send says where to pick up instead of asking where it goes, and the shop is told first", async () => {
@@ -124,6 +136,18 @@ describe("installed, delivered or picked up", () => {
     await waitFor(() => expect(S().sent?.pickup).toBe(true));
     expect(leadNotes(S().spec, S().contact)).toMatch(/^PICK UP/);
     expect(leadNotes(S().spec, S().contact)).not.toMatch(/OUTSIDE/);
+  });
+
+  it("the city card keeps what they chose before \"somewhere else\"", () => {
+    S().addArea("kitchen");
+    S().setHandover("deliver");
+    const city = () => screen.getByRole("radio", { name: /^In New York City/ }).textContent;
+    page(<SendStep focus={false} />);
+    expect(city()).toMatch(/^In New York City, delivery only/);
+    fireEvent.click(screen.getByRole("radio", { name: /^Somewhere else/ }));
+    expect(city()).toMatch(/^In New York City, delivery only/);
+    fireEvent.click(screen.getByRole("radio", { name: /^In New York City/ }));
+    expect(handover(S().spec)).toBe("deliver");
   });
 
   it("the thank you screen repeats it", () => {

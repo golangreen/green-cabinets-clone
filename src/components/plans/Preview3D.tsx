@@ -74,7 +74,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
         setDrawn(true);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, area, materials.door, materials.finish, materials.counter, materials.hardware]);
+  }, [ready, area, materials.door, materials.finish, materials.counter, materials.splash, materials.hardware]);
 
   useEffect(() => {
     setSlow(false);

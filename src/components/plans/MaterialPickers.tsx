@@ -450,12 +450,12 @@ export function HandleDrawing({ id, hex, className }: { id: HardwareStyle; hex: 
 }
 
 /** How the customer gets it: we install it, we deliver it, or they pick it up. Each card says what it does to the price. */
-export function HandoverPicker({ value, onChange, change }: { value: Handover; onChange: (v: Handover) => void; change?: Change<Handover> }) {
+export function HandoverPicker({ value, note, onChange, change }: { value: Handover; note?: string; onChange: (v: Handover) => void; change?: Change<Handover> }) {
   const id = useId();
   const hint = (v: Handover, words: string) => withMore(words, v === value ? undefined : change?.(v));
   return (
     <section aria-labelledby={id}>
-      <SectionTitle id={id}>Delivery and installation</SectionTitle>
+      <SectionTitle id={id} hint={note}>Delivery and installation</SectionTitle>
       <ChoiceGroup<Handover>
         labelledBy={id}
         value={value}
