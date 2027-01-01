@@ -67,7 +67,7 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
   if (!draft) return null;
   const sample = before.current && isSampleArea(before.current) ? before.current : undefined;
   const startPage = draft.sources?.[0]?.page;
-  const editor = <AreaEditor area={draft} onChange={change} sample={sample} drawing={!pages} />;
+  const editor = <AreaEditor area={draft} onChange={change} sample={sample} drawing={!pages} hasPlans={hasPlans} />;
   const picture = !pages ? undefined : hasPlans ? <PlanPeek startPage={startPage} className="h-full" /> : <Outline area={draft} note={sample && SAMPLE_WORDS} />;
   return (
     <ResponsiveSheet

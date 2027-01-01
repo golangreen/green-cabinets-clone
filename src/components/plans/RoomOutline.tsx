@@ -1,7 +1,7 @@
 // The room from above, nothing but its outline and the lengths the person
 // typed: big words, easy to read on a phone while the sizes change.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Area, AreaLayout, Run } from "@plans/types.ts";
+import type { Area, AreaLayout, PieceKind, Run } from "@plans/types.ts";
 import { formatLength } from "@/lib/plans/units";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,11 @@ interface Shape {
   at: [number, number];
   out: [number, number];
   island: boolean;
+  /** A kitchen matched to its plan: every piece on the floor, with the sink, the stove and the fridge marked. */
+  pieces: Array<{ id: string; points: Array<[number, number]>; mark?: "sink" | "range" | "fridge"; inner: Array<[number, number]> }>;
 }
+
+const MARKS: Partial<Record<PieceKind, "sink" | "range" | "fridge">> = { "sink-base": "sink", range: "range", fridge: "fridge" };
 
 /** The length the person typed for a run (walls are measured to the corner), not what is left after it. */
 function typedLength(area: Area, run: Run, i: number): number {
@@ -42,6 +46,14 @@ function shapesOf(area: Area, layout: AreaLayout): Shape[] {
       at: island ? p(run.length / 2, depth / 2) : p(run.length / 2, 0),
       out: island ? [0, 0] : [-into[0], -into[1]],
       island,
+      pieces: !area.kitchen?.drawn
+        ? []
+        : run.pieces
+            .filter((q) => !q.elevation && q.kind !== "filler" && q.kind !== "end-panel")
+            .map((q) => {
+              const [l, r, d, m] = [q.x, q.x + q.width, Math.min(q.depth, depth), Math.min(6, q.width / 5)];
+              return { id: q.id, mark: MARKS[q.kind], points: [p(l, 0), p(r, 0), p(r, d), p(l, d)], inner: [p(l + m, m), p(r - m, m), p(r - m, d - m), p(l + m, d - m)] };
+            }),
     };
   });
 }
@@ -100,6 +112,20 @@ export function RoomOutline({ area, layout, className }: { area: Area; layout: A
               strokeLinejoin="round"
             />
           ))}
+          {shapes.flatMap((s) =>
+            s.pieces.map((q) => {
+              const line = (pts: Array<[number, number]>) => pts.map((p) => at(p).map((v) => v.toFixed(1)).join(",")).join(" ");
+              const [a, b, c, d] = q.inner.map(at);
+              return (
+                <g key={q.id} fill="none" stroke="#F2ECE2" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round">
+                  <polygon points={line(q.points)} strokeOpacity="0.28" />
+                  {q.mark === "sink" && <polygon points={line(q.inner)} strokeWidth="1.4" strokeOpacity="0.8" />}
+                  {q.mark === "fridge" && <path d={`M${a} L${c} M${b} L${d}`} />}
+                  {q.mark === "range" && q.inner.map((p, i) => <circle key={i} cx={(at(p)[0] * 3 + (a[0] + c[0]) / 2) / 4} cy={(at(p)[1] * 3 + (a[1] + c[1]) / 2) / 4} r={Math.max(1.6, scale * 3)} strokeOpacity="0.8" />)}
+                </g>
+              );
+            }),
+          )}
           {shapes.map((s) => {
             const [x, y] = at(s.at);
             const [dx, dy] = s.out;

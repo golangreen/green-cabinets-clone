@@ -9,12 +9,14 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Area, AreaKind, AreaLayout, BarSpec, BuiltinSpec, ClosetSpec, KitchenShape, KitchenSpec, PanelingSpec, VanitySpec } from "@plans/types.ts";
+import { syncDrawn } from "@plans/drawn.ts";
 import { islandAdvice, layoutArea } from "@plans/layout.ts";
 import { withBuiltinType } from "@/lib/plans/areas";
 import { completeArea, type CountedArea } from "@/lib/plans/store";
 import { formatLength } from "@/lib/plans/units";
 import { cn } from "@/lib/utils";
 import { BUILTIN_WORDS, DEPTH_WORDS, HEIGHT_CHOICES, PENINSULA_WORDS, checkWords, islandWords, leftOutOf, tightWords } from "./describe";
+import { MatchPlan } from "./MatchPlan";
 import { RoomOutline } from "./RoomOutline";
 import { ChoiceGroup, LengthField, Note, Stepper, YesNo } from "./ui";
 
@@ -27,6 +29,8 @@ export interface AreaEditorProps {
   nameField?: boolean;
   /** The sizes we started the room with: a size that is still ours says "Sample size". */
   sample?: Area;
+  /** Their plan is on this device: the kitchen is matched to it. */
+  hasPlans?: boolean;
   className?: string;
 }
 
@@ -43,7 +47,7 @@ function isTyping(el: Element | null): boolean {
   return el instanceof HTMLInputElement && !["button", "checkbox", "radio", "range", "submit"].includes(el.type);
 }
 
-export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, sample, className }: AreaEditorProps) {
+export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, sample, hasPlans, className }: AreaEditorProps) {
   const area = useMemo(() => completeArea(input), [input]);
   const layout = useMemo(() => {
     try {
@@ -73,7 +77,7 @@ export function AreaEditor({ area: input, onChange, drawing = true, nameField = 
         </div>
       )}
       {area.check && checkNote(area)}
-      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen) => onChange({ ...area, kitchen })} area={area} layout={layout} sample={sample?.kitchen} />}
+      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen) => onChange({ ...area, kitchen })} area={area} layout={layout} sample={sample?.kitchen} hasPlans={hasPlans} />}
       {area.kind === "vanity" && <VanityFields v={area.vanity!} set={(vanity) => onChange({ ...area, vanity })} sample={sample?.vanity} />}
       {area.kind === "closet" && <ClosetFields c={area.closet!} set={(closet) => onChange({ ...area, closet })} sample={sample?.closet} />}
       {area.kind === "paneling" && <PanelingFields p={area.paneling!} set={(paneling) => onChange({ ...area, paneling })} sample={sample?.paneling} />}
@@ -266,17 +270,27 @@ function topDepth(seats: boolean): number {
 
 function KitchenFields({
   k,
-  set,
+  set: save,
   area,
   layout,
   sample,
+  hasPlans,
 }: {
   k: KitchenSpec;
   set: (k: KitchenSpec) => void;
   area: Area;
   layout: AreaLayout | null;
   sample?: KitchenSpec;
+  hasPlans?: boolean;
 }) {
+  const [moved, setMoved] = useState("");
+  // A size or an answer changed: what stands where changes with it, or we say that it could not.
+  const set = (next: KitchenSpec) => {
+    if (!next.drawn) return save(next);
+    const s = syncDrawn(next, k);
+    setMoved(s.text || "");
+    save(s.kitchen);
+  };
   const shapeId = useId();
   const upperId = useId();
   const stopsId = useId();
@@ -422,8 +436,15 @@ function KitchenFields({
         </div>
       )}
 
+      {moved && (
+        <Note role="status">
+          {moved}
+        </Note>
+      )}
+      <MatchPlan area={area} k={k} set={save} names={names} hasPlans={hasPlans} />
+
       <div className="space-y-5">
-        <YesNo label="Cabinets on the wall above the counter?" value={k.uppers} onChange={(uppers) => set({ ...k, uppers })} />
+        {!k.drawn && <YesNo label="Cabinets on the wall above the counter?" value={k.uppers} onChange={(uppers) => set({ ...k, uppers })} />}
         {k.uppers && (
           <>
             <div>
@@ -443,12 +464,12 @@ function KitchenFields({
             <CeilingField k={k} set={set} />
           </>
         )}
-        <YesNo
+        {!k.drawn && <YesNo
           label="Is there a window above the counter?"
           value={Boolean(k.window)}
           onChange={(on) => set({ ...k, window: on ? k.window || { wall: main, width: 36 } : undefined })}
-        />
-        {k.window && (
+        />}
+        {!k.drawn && k.window && (
           <>
             {walls.length > 1 && (
               <ChoiceGroup
@@ -474,16 +495,17 @@ function KitchenFields({
         )}
       </div>
 
-      <Stepper
+      {!k.drawn && <Stepper
         label="Tall pantry units"
         value={k.tallUnits || 0}
         min={0}
         max={4}
         onChange={(tallUnits) => set({ ...k, tallUnits })}
         format={(v) => (v === 0 ? "None" : String(v))}
-      />
+      />}
 
-      <div>
+      {k.drawn && app.range && <YesNo label="A hood over the stove?" value={app.hood} onChange={(hood) => set({ ...k, appliances: { ...app, hood } })} />}
+      {!k.drawn && <div>
         <p className="mb-3 font-display text-[0.95rem] text-ivory">In the kitchen</p>
         <div className="flex flex-wrap gap-2">
           {(
@@ -506,13 +528,13 @@ function KitchenFields({
             {tight}
           </Note>
         )}
-      </div>
+      </div>}
 
       <More>
-        {app.range && (
+        {!k.drawn && app.range && (
           <WidthChoice label="Stove width" value={app.rangeWidth || 30} onChange={(rangeWidth) => set({ ...k, appliances: { ...app, rangeWidth } })} />
         )}
-        {app.fridge && (
+        {!k.drawn && app.fridge && (
           <WidthChoice label="Fridge width" value={app.fridgeWidth || 36} onChange={(fridgeWidth) => set({ ...k, appliances: { ...app, fridgeWidth } })} />
         )}
         {!k.uppers && <CeilingField k={k} set={set} />}
