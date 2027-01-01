@@ -10,7 +10,7 @@ import { planDrawing, type PlanOptions } from "./plan";
 export { formatFtIn, formatIn, formatSize, plainLength } from "./format";
 export { markPage, cropArea, boxToRect, cropRect, placeTags, tagSize, fadeGray, fitSize, kindColor, KIND_COLORS } from "./markup";
 export type { Mark, NormBox, Rect, MarkPageOptions, CropOptions } from "./markup";
-export { runLetter, runTitle, materialNote, codeKey } from "./words";
+export { runLetter, runTitle, drawingTitle, materialNote, codeKey } from "./words";
 export { planDrawing, type PlanOptions, type Drawing } from "./plan";
 export { elevationDrawing, type ElevationOptions } from "./elevation";
 export type { Theme } from "./svg";

@@ -426,19 +426,18 @@ describe("8. hood", () => {
 });
 
 describe("9. walk-in closets", () => {
-  it("corner sections are shelves, never hanging or drawers", () => {
+  it("the corner sections of the back wall are open: shelves or hanging, never drawers and never doors", () => {
     for (const walls of [[84, 120, 84], [72, 96, 72], [96, 60]]) {
-      const l = layoutArea({ id: "c", kind: "closet", name: "Closet", closet: { type: "walk-in", walls, height: 84, doors: false } });
+      const l = layoutArea({ id: "c", kind: "closet", name: "Closet", closet: { type: "walk-in", walls, height: 84, doors: true } });
       const sections = (run: Run) => floor(run).filter((p) => p.kind.startsWith("closet"));
       const corners: Piece[] = [];
       if (walls.length === 3) {
-        const [left, top, right] = l.runs;
-        corners.push(sections(left).at(-1)!, sections(top)[0], sections(top).at(-1)!, sections(right)[0]);
-      } else {
-        const [top, left] = l.runs;
-        corners.push(sections(top)[0], sections(left).at(-1)!);
+        corners.push(sections(l.runs[1])[0], sections(l.runs[1]).at(-1)!);
+      } else corners.push(sections(l.runs[0])[0]);
+      for (const p of corners) {
+        expect(["closet-shelves", "closet-hang"], `${walls} ${p.label}`).toContain(p.kind);
+        expect(p.doors + p.drawers, `${walls} ${p.label}`).toBe(0);
       }
-      for (const p of corners) expect(p.kind, `${walls} ${p.label}`).toBe("closet-shelves");
       expect(l.runs.flatMap((r) => r.pieces).some((p) => p.kind === "closet-hang")).toBe(true);
     }
   });
@@ -689,12 +688,12 @@ describe("14. walk-in closets: half hanging, drawers, corner shelves, and the ro
     return all.filter((p) => p.kind === kind).reduce((s, p) => s + p.width, 0) / all.reduce((s, p) => s + p.width, 0);
   };
 
-  it("a 5 by 6 ft walk-in hangs right into its side corners to keep half the length hanging; the blind corners stay shelves", () => {
+  it("a 5 by 6 ft walk-in hangs into one corner to keep half the length hanging and still has drawers; the other corner is shelves", () => {
     const l = closet("walk-in", [60, 72, 60]);
     expect(share(l, "closet-hang")).toBeGreaterThanOrEqual(0.5);
     const top = floor(l.runs[1]);
-    expect(top[0].kind).toBe("closet-shelves");
-    expect(top.at(-1)!.kind).toBe("closet-shelves");
+    expect([top[0].kind, top.at(-1)!.kind].sort()).toEqual(["closet-hang", "closet-shelves"]);
+    expect(sections(l).filter((p) => p.kind === "closet-drawers")).toHaveLength(1);
     noOverlaps(l);
   });
 
@@ -702,8 +701,8 @@ describe("14. walk-in closets: half hanging, drawers, corner shelves, and the ro
     const l = closet("walk-in", [72, 96, 72]);
     expect(share(l, "closet-hang")).toBeGreaterThanOrEqual(0.5);
     expect(sections(l).filter((p) => p.kind === "closet-drawers").length).toBeGreaterThanOrEqual(1);
-    const [left, top, right] = l.runs.map((r) => floor(r).filter((p) => p.kind.startsWith("closet")));
-    for (const p of [left.at(-1)!, top[0], top.at(-1)!, right[0]]) expect(p.kind, p.label).toBe("closet-shelves");
+    const top = floor(l.runs[1]).filter((p) => p.kind.startsWith("closet"));
+    for (const p of [top[0], top.at(-1)!]) expect(p.kind, p.label).toBe("closet-shelves");
     noOverlaps(l);
   });
 

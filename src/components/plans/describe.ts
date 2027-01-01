@@ -150,6 +150,9 @@ export function includedFor(install: boolean, counter?: "picked" | "none", kinds
   };
 }
 
+/** Under "Included", before they say where it goes. */
+export const PLACE_WORDS = "We deliver and install in New York City. Somewhere else in the USA we deliver only, after a check with us.";
+
 /** In the "not included" list of a job outside the city. */
 export const AWAY_DELIVERY = "Delivery outside New York City, we tell you its price first";
 
@@ -176,6 +179,28 @@ export function groupWords(id: PriceGroupId, hardware: HardwareStyle[]): string 
   const push = hardware.includes("push");
   if (id !== "handles" || !push) return GROUP_WORDS[id];
   return hardware.every((h) => h === "push") ? "Push to open hardware" : "Handles and push to open";
+}
+
+/** One line of the estimate's groups. */
+export interface GroupLine {
+  id: PriceGroupId;
+  words: string;
+  low: number;
+  high: number;
+}
+
+/**
+ * The estimate's groups by name. Outside New York City no line may promise a delivery:
+ * design is then counted with the cabinets, and the total stays the sum of the lines.
+ */
+export function groupLines(groups: Array<{ id: PriceGroupId; low: number; high: number }>, hardware: HardwareStyle[], away = false): GroupLine[] {
+  const design = away ? groups.find((g) => g.id === "delivery") : undefined;
+  return groups
+    .filter((g) => g !== design)
+    .map((g) => {
+      const join = design && g.id === "cabinets";
+      return { id: g.id, words: join ? "Cabinets and design" : groupWords(g.id, hardware), low: g.low + (join ? design.low : 0), high: g.high + (join ? design.high : 0) };
+    });
 }
 
 /** Our homepage ranges are for cabinets alone; this tool prices the whole job. */

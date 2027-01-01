@@ -116,6 +116,13 @@ describe("pieces stand where the plan has them", () => {
     const p = lay(drawnKitchen("one-wall", [120], ["fridge:36 base:36 base:6 corner:42"], { peninsula: { length: 66, depth: 36, seats: true } }, { peninsula: floor("filler:3 range:30 drawers:33") }));
     expect(floorOf(p, 1)).toBe("F3@24 R30@27 DB33@57");
   });
+  it("has seats at the island and the peninsula only when the plan shows them", () => {
+    const seated = (l: AreaLayout) => l.runs.filter((r) => r.seats).map((r) => (r.peninsula ? "peninsula" : "island"));
+    const k = (seats: boolean) => drawnKitchen("one-wall", [180], ["fridge:36 base:36 sink:36 base:36 range:36"], { island: { length: 72, depth: 40, seats } }, { island: floor("base:36 base:36") });
+    expect([seated(lay(k(true))), seated(lay(k(false)))]).toEqual([["island"], []]);
+    const pen = (seats: boolean, end?: "left") => drawnKitchen("one-wall", [120], [end ? "corner:42 base:6 base:36 fridge:36" : "fridge:36 base:36 base:6 corner:42"], { peninsula: { length: 66, depth: 36, seats } }, { peninsula: floor("filler:3 range:30 drawers:33"), ...(end ? { peninsulaEnd: end } : {}) });
+    expect([seated(lay(pen(true))), seated(lay(pen(true, "left"))), seated(lay(pen(false)))]).toEqual([["peninsula"], ["peninsula"], []]);
+  });
   it("a peninsula on the left is the mirror of one on the right", () => {
     const right = drawnKitchen("L", [132, 99], ["corner:42 sink:36 dishwasher:12 corner:42", "fridge:36 base:36 filler:3 corner:24"], { peninsula: { length: 60, depth: 36, seats: true } }, { peninsula: floor("filler:3 base:24 base:33") });
     const left = drawnKitchen("L", [132, 99], ["corner:42 dishwasher:12 sink:36 corner:42", "corner:24 filler:3 base:36 fridge:36"], { peninsula: { length: 60, depth: 36, seats: true } }, { peninsula: floor("filler:3 base:24 base:33"), peninsulaEnd: "left" });

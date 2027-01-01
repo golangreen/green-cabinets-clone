@@ -95,19 +95,27 @@ export function SendStep({ focus }: { focus: boolean }) {
   const errors: Errors = Object.fromEntries(BOXES.filter((k) => asked[k] && wrong[k]).map((k) => [k, wrong[k]]));
   const tried = useRef(false);
   const leaving = useRef<number>();
+  const justLeft = useRef(new Set<Box>());
   useEffect(() => () => window.clearTimeout(leaving.current), []);
   /** A moment after leaving a box, so a new line never moves the button a finger is on. */
   const left = (k: Box) => {
     window.clearTimeout(leaving.current);
+    // Two quick Tabs leave two boxes: both are looked at.
+    justLeft.current.add(k);
     leaving.current = window.setTimeout(() => {
       const c = usePlanFlow.getState().contact;
-      if (k === "email") setEmailLeft(true);
-      if (validateContact(c)[k] && (c[k].trim() || tried.current)) setAsked((a) => ({ ...a, [k]: true }));
+      const problems = validateContact(c);
+      const boxes = [...justLeft.current];
+      justLeft.current.clear();
+      if (boxes.includes("email")) setEmailLeft(true);
+      const bad = boxes.filter((b) => problems[b] && (c[b].trim() || tried.current));
+      if (bad.length) setAsked((now) => ({ ...now, ...Object.fromEntries(bad.map((b) => [b, true])) }));
     }, 250);
   };
   const type = (k: Box, v: string) => {
     setContact({ [k]: v });
     // They are fixing it: calm until they leave the box again.
+    justLeft.current.delete(k);
     setAsked((a) => (a[k] ? { ...a, [k]: false } : a));
   };
   const [progress, setProgress] = useState<SendProgress | null>(null);
@@ -304,7 +312,10 @@ export function SendStep({ focus }: { focus: boolean }) {
               autoCapitalize="none"
               spellCheck={false}
               value={contact.email}
-              onFocus={() => setEmailLeft(false)}
+              onFocus={() => {
+                justLeft.current.delete("email");
+                setEmailLeft(false);
+              }}
               onBlur={() => left("email")}
               onChange={(e) => type("email", e.target.value)}
             />

@@ -4,8 +4,9 @@
 // (layout.ts measures piece x the same way), z is the height above the floor.
 // Drawn in output px; text keeps a fixed size so it stays legible.
 
-import { AREA_WORDS } from "@plans/catalog.ts";
-import { deskLegs } from "@plans/layout.ts";
+import { AREA_WORDS, DEFAULT_MATERIALS } from "@plans/catalog.ts";
+import { closetSide, deskLegs, hingeSide } from "@plans/layout.ts";
+import { splashCells, splashShown } from "@plans/splash.ts";
 import { openSides, standsThrough } from "@plans/spans.ts";
 import type { Area, AreaLayout, DoorStyle, Materials, Piece, Run } from "@plans/types.ts";
 import { isOvenTower, ovenZone } from "../ovenTower";
@@ -33,9 +34,10 @@ import {
   type TextSpec,
   type Theme,
 } from "./svg";
-import { APPLIANCE_WORDS, hardwareHex, materialNote, plainLabel, runLetter, runTitle, type LabelMode } from "./words";
+import { APPLIANCE_WORDS, drawingTitle, hardwareHex, materialNote, plainLabel, runLetter, runTitle, type LabelMode } from "./words";
 import { counterSegments, type SinkCut } from "../render3d/counters";
-import { REVEAL, TOE_SET, doorColumns, hangOf, rodHeights, splitFronts } from "../render3d/fronts";
+import { REVEAL, TOE_SET, doorColumns, hingeToward, pullFor, splitFronts } from "../render3d/fronts";
+import { tallFronts } from "../render3d/doors";
 
 export interface ElevationOptions {
   theme?: Theme;
@@ -50,6 +52,8 @@ export interface ElevationOptions {
 }
 
 const UPPER_MIN_ELEVATION = 12;
+/** Inches written into the drawing for tests and tools (data-shelf, data-rod ...). */
+const mark = (v: number) => Math.round(v * 100) / 100;
 
 function isFloor(p: Piece): boolean {
   return p.kind === "vanity" || p.elevation < UPPER_MIN_ELEVATION;
@@ -62,13 +66,15 @@ function toeFor(layout: AreaLayout, p: Piece): number {
     case "closet-hang":
     case "closet-shelves":
     case "closet-drawers":
-      // the 3D view's closet kick
+    case "bench":
+      // the 3D view's closet and bench kick
       return TOE_SET;
     case "panel":
     case "desk":
       return 0;
     case "filler":
-      return p.height <= 40 ? 4.5 : layout.kind === "closet" ? 4 : 4.5;
+      // a closet filler is a strip down to the floor
+      return layout.kind === "closet" ? 0 : 4.5;
     default:
       return 4.5;
   }
@@ -94,7 +100,8 @@ export function elevationDrawing(layout: AreaLayout, runIndex: number, opts: Ele
 
   const tops = run.pieces.map((p) => p.elevation + p.height);
   const pieceTop = Math.max(36, ...tops);
-  const showCeiling = !run.island && layout.ceiling > 0 && layout.ceiling - pieceTop <= 18 && layout.ceiling >= pieceTop;
+  // a hood's pipe ends at the ceiling, however high
+  const showCeiling = !run.island && layout.ceiling > 0 && layout.ceiling >= pieceTop && (layout.ceiling - pieceTop <= 18 || run.pieces.some((p) => p.kind === "hood"));
   const cuts = counterSegments(layout).filter((g) => g.run === runIndex).flatMap((g) => g.sinks);
   const sinks = cuts.length ? cuts.map((c) => c.cx) : sinkCenters(layout, run, opts.area);
   const counterTop = counterTopOf(run);
@@ -145,7 +152,7 @@ export function elevationDrawing(layout: AreaLayout, runIndex: number, opts: Ele
     sh.text({ x: left, y: noteY, text: "DW is the dishwasher.", size: 10 * k, fill: pal.ink2, anchor: "start" });
   }
   const areaName = opts.area?.name || AREA_WORDS[layout.kind]?.one || "Area";
-  const { svg, height } = wrapSvg(sh, W, pal, { pad, title: `${areaName}, ${runTitle(layout, runIndex)}, front view`, defs, cx });
+  const { svg, height } = wrapSvg(sh, W, pal, { pad, title: `${drawingTitle(areaName, runTitle(layout, runIndex))}, front view`, defs, cx });
   return { svg, width: W, height, texts: sh.texts };
 }
 
@@ -208,7 +215,7 @@ function drawElevation(
     if (!hw) return;
     const w = vertical ? pullW : len;
     const h = vertical ? len : pullW;
-    sh.push(rect(X(cx - w / 2), Y(cz + h / 2), w * sc, h * sc, `rx="${n(Math.min(w, h) * sc * 0.5)}" fill="${hw}" stroke="${pal.ink}" stroke-width="0.5"`));
+    sh.push(rect(X(cx - w / 2), Y(cz + h / 2), w * sc, h * sc, `data-pull="${mark(cx)},${mark(cz)}" rx="${n(Math.min(w, h) * sc * 0.5)}" fill="${hw}" stroke="${pal.ink}" stroke-width="0.5"`));
     // labels keep clear of every pull
     sh.blocks.push({ x0: X(cx - w / 2) - 1, y0: Y(cz + h / 2) - 1, x1: X(cx + w / 2) + 1, y1: Y(cz - h / 2) + 1 });
   };
@@ -242,7 +249,7 @@ function drawElevation(
     pull(px, cz, len, true);
   };
 
-  const sideToward = (p: Piece): "left" | "right" => (p.x + p.width / 2 < L / 2 ? "right" : "left");
+  const sideToward = (p: Piece): "left" | "right" => (hingeSide(run, p) === "left" ? "right" : "left");
 
   /** A row of doors across [x, x+w] from z0 to z0+h, with pulls. */
   const doors = (p: Piece, x: number, w: number, z0: number, h: number, count: number, where: "top" | "bottom" | number) => {
@@ -269,38 +276,31 @@ function drawElevation(
 
   const hatch = (x: number, z0: number, w: number, h: number) => box(x, z0, w, h, `fill="url(#${hatchId})" stroke="${pal.ink2}" stroke-width="0.8"`);
 
-  // ------------------------------------------------ backdrop: backsplash zone, window, ceiling
+  // ------------------------------------------------ backdrop: the stone on the wall, window, ceiling
   const win = layout.window?.run === runIndex ? layout.window : undefined;
   // bare floor the plan leaves between the cabinets
   const bare = (run.gaps || []).map(([a, b]) => ({ x: a, width: b - a }));
   const uppers = upperPieces.filter((p) => p.kind !== "hood");
   const upperBottom = uppers.reduce((m, p) => Math.min(m, p.elevation), Infinity);
-  if (run.counter && !run.island && ext.counterTop && (layout.kind === "kitchen" || layout.kind === "bar")) {
-    const zTop = Number.isFinite(upperBottom) ? upperBottom : ext.counterTop + 18;
-    const blocked: Array<Pick<Piece, "x" | "width">> = [...floorPieces.filter((p) => p.kind === "tall" || p.kind === "fridge"), ...bare].sort((a, b) => a.x - b.x);
-    let x = run.counter.from;
-    const spans: Array<[number, number]> = [];
-    for (const b of blocked) {
-      if (b.x > x + 0.1 && x < run.counter.to) spans.push([x, Math.min(b.x, run.counter.to)]);
-      x = Math.max(x, b.x + b.width);
-    }
-    if (x < run.counter.to - 0.1) spans.push([x, run.counter.to]);
-    for (const [a, b] of spans) box(a, ext.counterTop, b - a, zTop - ext.counterTop, `fill="${pal.splash}" stroke="none"`);
-    const hood = upperPieces.find((p) => p.kind === "hood");
-    if (hood) {
-      const r = floorPieces.find((p) => p.kind === "range");
-      if (r) box(r.x, ext.counterTop, r.width, hood.elevation - ext.counterTop, `fill="${pal.splash}" stroke="none"`);
-    }
-    // a quiet word in the widest clear stretch, beside the window
-    const clear = win ? spans.flatMap(([a, b]): Array<[number, number]> => [[a, Math.min(b, win.from)], [Math.max(a, win.to), b]]) : spans;
-    const widest = clear.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
-    if (widest && Number.isFinite(upperBottom)) {
-      const faucetXs = ext.sinks;
+  // exactly the stone that is priced (splash.ts); without materials the drawing shows the standard strip
+  const splash = splashShown(opts.materials ?? DEFAULT_MATERIALS, layout.kind);
+  const stone = splashCells(layout, runIndex, splash);
+  for (const c of stone) {
+    box(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0, `data-splash="${splash}" fill="${pal.splash}" stroke="${pal.faint}" stroke-width="0.7"`);
+  }
+  if (stone.length) {
+    // a quiet word in the widest clear stretch, beside the window and the faucets
+    const text = splash === "full" ? "Stone" : "4 in stone";
+    const room = Number.isFinite(upperBottom) ? upperBottom : ext.counterTop + 18;
+    const low = splash === "full" ? ext.counterTop : stone[0].y1;
+    const spans = stone.filter((c) => splash === "low" || c.y1 >= Math.min(room, 50)).flatMap((c): Array<[number, number]> => (win ? [[c.x0, Math.min(c.x1, win.from)], [Math.max(c.x0, win.to), c.x1]] : [[c.x0, c.x1]]));
+    const widest = spans.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
+    if (widest && widest[1] > widest[0]) {
       let cx = (widest[0] + widest[1]) / 2;
-      if (faucetXs.some((f) => Math.abs(f - cx) < 10)) cx = widest[0] + (widest[1] - widest[0]) * 0.22;
-      const t: TextSpec = { x: X(cx), y: Y((ext.counterTop + zTop) / 2), text: "Backsplash", size: F.word, fill: pal.faint, italic: true };
+      if (ext.sinks.some((f) => Math.abs(f - cx) < 10)) cx = widest[0] + (widest[1] - widest[0]) * 0.22;
+      const t: TextSpec = { x: X(cx), y: Y((low + room) / 2), text, size: F.word, fill: pal.faint, italic: true };
       const b = textBox(t);
-      if (b.x0 > X(widest[0]) && b.x1 < X(widest[1]) && (zTop - ext.counterTop) * sc > F.word * 1.6) sh.text(t);
+      if (b.x0 > X(widest[0]) && b.x1 < X(widest[1]) && (room - low) * sc > F.word * 1.6) sh.text(t);
     }
   }
   // the window over the counter (no wall cabinets there)
@@ -338,7 +338,6 @@ function drawElevation(
   }
 
   // ------------------------------------------------ pieces
-  const media = opts.area?.kind === "builtin" && opts.area.builtin?.type === "media" ? mediaBays(upperPieces.filter((p) => p.kind === "bookcase")) : [];
   const labels: Array<{ p: Piece; zone: [number, number, number, number]; halo: string; words?: string }> = [];
   const panelStyle = opts.area?.kind === "paneling" ? opts.area.paneling?.style || "flat" : "flat";
 
@@ -405,8 +404,7 @@ function drawElevation(
         labels.push({ p, zone: [x, 5, w, Math.min(h - 7, 30)], halo: fill });
         break;
       case "bookcase":
-        drawShelves(p, media.includes(p));
-        if (!media.includes(p)) labels.push({ p, zone: [x + 1, z0 + 1, w - 2, Math.min(h - 2, 14)], halo: pal.splash });
+        drawShelves(p);
         break;
       case "wall":
       case "corner-wall":
@@ -428,18 +426,13 @@ function drawElevation(
           labels.push({ p, zone: [x + 3.5, z0 + o.from + 4, w - 7, o.to - o.from - 14], halo: pal.toe, words: "Oven" });
           break;
         }
-        // a narrow pantry has one door over another
-        const stacked = p.doors >= 4 || (layout.drawn && p.doors === 2 && w < 24);
-        const per = p.doors >= 4 ? 2 : stacked ? 1 : Math.max(1, p.doors);
-        if (stacked) {
-          const split = zb + (zt - zb) * 0.55;
-          doors(p, x, w, zb, split - zb, per, "top");
-          doors(p, x, w, split, zt - split, per, "bottom");
-          labels.push({ p, zone: [x, zb + 4, w, split - zb - 16], halo: fill });
-        } else {
-          doors(p, x, w, zb, zt - zb, per, 40);
-          labels.push({ p, zone: [x, zb + 4, w, zt - zb - 8], halo: fill });
+        // the same doors and handles as in the 3D view
+        for (const f of hingeToward(tallFronts(p, toe), hingeSide(run, p))) {
+          front(x + f.x - REVEAL / 2, z0 + f.y - REVEAL / 2, f.w + REVEAL, f.h + REVEAL);
+          const pl = pullFor(f, p);
+          if (pl) pull(x + f.x + pl.x, z0 + f.y + pl.y, pl.length, true);
         }
+        labels.push({ p, zone: [x, zb + 4, w, 24], halo: fill });
         break;
       }
       case "filler":
@@ -484,11 +477,14 @@ function drawElevation(
       return;
     }
     let top = 0;
-    if (p.kind === "sink-base") {
-      top = Math.min(6, h * 0.22);
+    if (p.kind === "sink-base" || p.fixedFront) {
+      // the bowl is behind it: a front that does not open, no handle
+      top = Math.min(6.5, h * 0.22);
+      sh.push('<g data-fixed="1">');
       front(x, zt - top, w, top);
+      sh.push("</g>");
     } else if (N > 0) {
-      top = Math.min(6, h * 0.22);
+      top = Math.min(6.5, h * 0.22);
       const per = N === 1 ? 1 : Math.min(N, D);
       const dw = w / per;
       for (let i = 0; i < per; i++) {
@@ -536,6 +532,8 @@ function drawElevation(
     const w = x1 - x0;
     const z0 = p.elevation;
     const z1 = p.elevation + p.height;
+    // the pipe goes up to the ceiling, as in the 3D view
+    const pipe = Math.max(z1, ext.showCeiling ? layout.ceiling : z1);
     const band = Math.min(3.5, p.height * 0.18);
     const neckZ = z0 + band + (z1 - z0 - band) * 0.42;
     const cw = Math.max(9, w * 0.4);
@@ -548,7 +546,7 @@ function drawElevation(
       [X(cx - cw / 2), Y(neckZ)],
     ];
     sh.push(`<polygon points="${pts.map(([a, b]) => `${n(a)},${n(b)}`).join(" ")}" fill="${pal.appliance}" stroke="${pal.ink}" stroke-width="${lw}"/>`);
-    box(cx - cw / 2, neckZ, cw, z1 - neckZ, `fill="${pal.appliance}" stroke="${pal.ink}" stroke-width="${lw}"`);
+    box(cx - cw / 2, neckZ, cw, pipe - neckZ, `data-pipe="${mark(pipe)}" fill="${pal.appliance}" stroke="${pal.ink}" stroke-width="${lw}"`);
     labels.push({ p, zone: [cx - cw / 2, neckZ + 1, cw, z1 - neckZ - 2], halo: pal.appliance, words: undefined });
   }
 
@@ -570,17 +568,15 @@ function drawElevation(
       labels.push({ p, zone: [x, top + (stack.length ? 14 : 6), w, 24], halo: fill });
       return;
     }
-    const shelf = (z: number) => box(x + 0.5, z - 0.75, w - 1, 0.75, `fill="${pal.ink2}" stroke="none"`);
+    for (const z of p.shelves || []) shelfLine(x + 0.5, p.elevation + z, w - 1);
     if (p.kind === "closet-hang") {
-      // single or double hang, the same as the 3D view (the layout's hang field when it has one)
-      const hang = hangOf(layout, run, p);
-      const rods = rodHeights(p.height, hang).map((r) => p.elevation + r);
+      const rods = (p.rods || []).map((r) => p.elevation + r);
       let below = zb;
       rods.forEach((rz, ri) => {
-        shelf(rz + 2.5);
-        sh.push(line(X(x + 1), Y(rz), X(x + w - 1), Y(rz), pal.ink, Math.max(1.4, 0.9 * sc)));
-        const floorOf = ri < rods.length - 1 ? rods[ri + 1] + 3.5 : zb;
-        const len = Math.max(6, Math.min(hang === "double" ? 28 : 30, rz - floorOf - 7));
+        sh.push(line(X(x + 1), Y(rz), X(x + w - 1), Y(rz), pal.ink, Math.max(1.4, 0.9 * sc), `data-rod="${mark(rz)}"`));
+        // clothes stop above the hangers of the rod under them, or above the floor board
+        const floorOf = ri < rods.length - 1 ? rods[ri + 1] + 2 : zb;
+        const len = Math.max(6, Math.min(p.hang === "double" ? 28 : 34, rz - floorOf - 5));
         const count = Math.max(2, Math.floor(w / 8.5));
         for (let i = 0; i < count; i++) {
           const hx = x + (w * (i + 0.5)) / count;
@@ -588,23 +584,20 @@ function drawElevation(
           const path = `M${n(X(hx))},${n(Y(rz))} L${n(X(hx + hw2))},${n(Y(rz - 3.5))} L${n(X(hx - hw2))},${n(Y(rz - 3.5))} Z`;
           sh.push(`<path d="${path}" fill="none" stroke="${pal.faint}" stroke-width="0.8"/>`);
           // garment outline
-          sh.push(rect(X(hx - hw2 * 0.92), Y(rz - 3.5), hw2 * 1.84 * sc, len * sc, `fill="none" stroke="${pal.faint}" stroke-width="0.6" stroke-dasharray="2 2"`));
+          sh.push(rect(X(hx - hw2 * 0.92), Y(rz - 3.5), hw2 * 1.84 * sc, (len - 3.5) * sc, `fill="none" stroke="${pal.faint}" stroke-width="0.6" stroke-dasharray="2 2"`));
         }
-        below = rz - 3.5 - len;
+        below = rz - len;
       });
-      const words = hang === "double" ? "Double hanging" : "Hanging";
-      labels.push({ p, zone: [x, zb + 1, w, Math.max(8, below - zb - 2)], halo: pal.splash, words });
+      // between the two rows of clothes there is no room for words: they go on the lower row
+      const words = p.hang === "double" ? "Double hanging" : "Hanging";
+      const free = below - zb - 2;
+      labels.push({ p, zone: [x, zb + 1, w, free >= 8 ? free : 24], halo: pal.splash, words });
     } else if (p.kind === "closet-shelves") {
-      const count = Math.max(2, Math.round((zt - zb) / 12));
-      for (let i = 1; i < count; i++) shelf(zb + ((zt - zb) * i) / count);
-      labels.push({ p, zone: [x, zb + (zt - zb) / count + 1, w, (zt - zb) / count - 2], halo: pal.splash, words: "Shelves" });
+      const first = p.shelves?.[0] ?? zt - zb;
+      labels.push({ p, zone: [x, zb + 1, w, first - (zb - p.elevation) - 2], halo: pal.splash, words: "Shelves" });
     } else {
-      // open shelves over the drawers, spaced as in the 3D view
-      shelf(top + 0.75);
-      const count = Math.max(2, Math.round((zt - top - 0.75) / 13));
-      const gap = (zt - 0.75 - top) / count;
-      for (let i = 1; i < count; i++) shelf(top + i * gap + 0.75);
-      labels.push({ p, zone: [x, top + 1.75, w, gap - 2.75], halo: pal.splash, words: "Drawers" });
+      const over = (p.shelves || []).map((v) => p.elevation + v).filter((v) => v > top + 1)[0] ?? zt;
+      labels.push({ p, zone: [x, top + 1.75, w, over - top - 2.75], halo: pal.splash, words: "Drawers" });
     }
   }
 
@@ -630,14 +623,47 @@ function drawElevation(
     }
   }
 
-  function drawShelves(p: Piece, tv: boolean) {
+  /** A shelf board with its underside at `z` over the floor. */
+  function shelfLine(x: number, z: number, w: number, t = 0.75) {
+    box(x, z, w, t, `data-shelf="${mark(z)}" fill="${pal.ink2}" stroke="none"`);
+  }
+
+  /** Open shelves, a mudroom's open back with hooks, the place for a TV, the two shelves of a back bar: what the layout says. */
+  function drawShelves(p: Piece) {
     const { x, width: w, height: h, elevation: z0 } = p;
-    box(x, z0, w, h, `fill="${pal.splash}" stroke="${pal.ink}" stroke-width="${lw}"`);
-    const t = 0.75;
-    box(x, z0 + h - t, w, t, `fill="${pal.ink2}" stroke="none"`);
-    if (tv) return;
-    const count = Math.max(2, Math.round(h / 13));
-    for (let i = 1; i < count; i++) box(x + 0.4, z0 + (h * i) / count - t / 2, w - 0.8, t, `fill="${pal.ink2}" stroke="none"`);
+    const shelves = p.shelves || [];
+    if (layout.kind === "bar") {
+      // two thick shelves on the wall, no case around them
+      for (const z of shelves) shelfLine(x, z0 + z, w, 1.75);
+      labels.push({ p, zone: [x + 1, z0 + 4, w - 2, 10], halo: pal.bg });
+      return;
+    }
+    const inner = `fill="${pal.splash}" stroke="none"`;
+    if (p.hooks) {
+      // an open back: side by side units are one place to sit, with uprights only between the shelves
+      const row = run.pieces.filter((q) => q.hooks);
+      const first = Math.min(...row.map((q) => q.x)) >= x - 0.1;
+      const last = Math.max(...row.map((q) => q.x + q.width)) <= x + w + 0.1;
+      const low = shelves[0] ?? h;
+      box(x, z0, w, h, inner);
+      for (const [edge, on] of [[x, first], [x + w, last]] as Array<[number, boolean]>) sh.push(line(X(edge), Y(z0 + (on ? 0 : low)), X(edge), Y(z0 + h), pal.ink, lw));
+      box(x, z0 + p.hooks.at - 1.5, w, 3, `fill="${fill}" stroke="${pal.ink2}" stroke-width="0.6"`);
+      for (let i = 0; i < p.hooks.count; i++) {
+        const hx = x + (w * (i + 0.5)) / p.hooks.count;
+        const d = `M${n(X(hx))},${n(Y(z0 + p.hooks.at + 1))} L${n(X(hx))},${n(Y(z0 + p.hooks.at - 2))} Q${n(X(hx))},${n(Y(z0 + p.hooks.at - 3.6))} ${n(X(hx + 1.5))},${n(Y(z0 + p.hooks.at - 2.6))}`;
+        sh.push(`<path d="${d}"${i ? "" : ` data-hooks="${mark(z0 + p.hooks.at)}"`} fill="none" stroke="${pal.ink}" stroke-width="${n(Math.max(1.1, 0.5 * sc))}" stroke-linecap="round"/>`);
+      }
+      labels.push({ p, zone: [x + 1, z0 + p.hooks.at - 20, w - 2, 14], halo: pal.splash });
+    } else box(x, z0, w, h, `fill="${pal.splash}" stroke="${pal.ink}" stroke-width="${lw}"`);
+    box(x, z0 + h - 0.75, w, 0.75, `fill="${pal.ink2}" stroke="none"`);
+    for (const z of shelves) shelfLine(p.hooks ? x : x + 0.4, z0 + z, p.hooks ? w : w - 0.8);
+    for (const d of p.dividers || []) if (shelves.length) box(x + d - 0.375, z0 + shelves[0], 0.75, h - shelves[0], `fill="${pal.ink2}" stroke="none"`);
+    if (p.tv) {
+      const { w: tw, h: th, z } = p.tv;
+      const cx = x + w / 2;
+      box(cx - tw / 2, z0 + z, tw, th, `data-tv="${p.tv.inches}" rx="${n(0.6 * sc)}" fill="none" stroke="${pal.ink2}" stroke-width="1" stroke-dasharray="5 3"`);
+      labels.push({ p, zone: [cx - tw / 2, z0 + z, tw, th], halo: pal.splash, words: "TV" });
+    } else if (!p.hooks) labels.push({ p, zone: [x + 1, z0 + 1, w - 2, Math.min(h - 2, (shelves[0] ?? 14) - 1)], halo: pal.splash });
   }
 
   // a desk's top board, and the side panels it stands on beside an open bay
@@ -647,20 +673,13 @@ function drawElevation(
     box(0, deskTop, L, 0.75, `fill="${fill}" stroke="${pal.ink}" stroke-width="${lw}"`);
   }
 
-  // TV across the media bays
-  if (media.length) {
-    const x0 = Math.min(...media.map((p) => p.x));
-    const x1 = Math.max(...media.map((p) => p.x + p.width));
-    const z0 = Math.min(...media.map((p) => p.elevation));
-    const top = Math.max(...media.map((p) => p.elevation + p.height));
-    box(x0 + 0.4, z0 + 0.4, x1 - x0 - 0.8, top - z0 - 0.75 - 0.4, `fill="${pal.splash}" stroke="none"`);
-    const tw = Math.min(x1 - x0 - 6, 57);
-    const th = (tw * 9) / 16;
-    const cz = Math.min(Math.max(z0 + 6 + th / 2, 50), top - th / 2 - 4);
-    const cx = (x0 + x1) / 2;
-    box(cx - tw / 2, cz - th / 2, tw, th, `rx="${n(0.6 * sc)}" fill="none" stroke="${pal.ink2}" stroke-width="1" stroke-dasharray="5 3"`);
-    const t: TextSpec = { x: X(cx), y: Y(cz), text: "TV", size: F.label, fill: pal.ink2, bold: true, halo: pal.splash };
-    if (sh.free(textBox(t))) sh.text(t);
+  // a walk-in's corner: the other wall's units stand in front of this much of the wall
+  const beside = closetSide(layout, run);
+  for (const [from, to] of [[0, beside.lo], [L - beside.hi, L]]) {
+    if (to - from < 1) continue;
+    const top = Math.max(...floorPieces.map((p) => p.elevation + p.height));
+    const at = from === 0 ? to : from;
+    sh.push(line(X(at), Y(0), X(at), Y(top), pal.ink, 1.1, `data-beside="${mark(to - from)}" stroke-dasharray="6 4"`));
   }
 
   // ------------------------------------------------ countertop band, faucets, end panels
@@ -796,22 +815,6 @@ function placeLines(sh: Sheet, box: Box, lines: Array<{ text: string; size: numb
     }
   }
   return false;
-}
-
-/** Central bookcase bays wide enough for a TV (about 50 in or more). */
-function mediaBays(cases: Piece[]): Piece[] {
-  if (!cases.length) return [];
-  const sorted = [...cases].sort((a, b) => a.x - b.x);
-  const total = sorted[sorted.length - 1].x + sorted[sorted.length - 1].width - sorted[0].x;
-  const mid = sorted[0].x + total / 2;
-  const byDist = [...sorted].sort((a, b) => Math.abs(a.x + a.width / 2 - mid) - Math.abs(b.x + b.width / 2 - mid));
-  const pick: Piece[] = [];
-  for (const p of byDist) {
-    pick.push(p);
-    const w = Math.max(...pick.map((q) => q.x + q.width)) - Math.min(...pick.map((q) => q.x));
-    if (w >= 48) break;
-  }
-  return pick.length < sorted.length || sorted.length === 1 ? pick : pick.slice(0, Math.max(1, pick.length - 1));
 }
 
 function heightLadder(

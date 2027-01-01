@@ -34,7 +34,9 @@ export function garment(g: THREE.Object3D, fabric: THREE.Material, wood: THREE.M
   geo.rotateY(-Math.PI / 2); // shape x -> Z, extrusion -> -X
   geo.computeVertexNormals();
   const top = rodY - 1.4;
-  g.add(mesh(geo, fabric, x + thick / 2, top, rodZ));
+  const cloth = mesh(geo, fabric, x + thick / 2, top, rodZ);
+  cloth.name = "garment";
+  g.add(cloth);
   // hanger bar and hook
   g.add(boxMesh(wood, x - 0.2, top - 0.9, rodZ - W * 0.85, x + 0.2, top - 0.4, rodZ + W * 0.85, { r: 0.12 }));
   g.add(rod(wood, new THREE.Vector3(x, top - 0.4, rodZ), new THREE.Vector3(x, rodY + 0.7, rodZ), 0.09, 6));
@@ -162,7 +164,9 @@ export function stool(g: THREE.Object3D, lib: MaterialLib, x: number, z: number,
     new THREE.Vector2(r - e, T),
     new THREE.Vector2(0, T + 0.08),
   ];
-  g.add(mesh(new THREE.LatheGeometry(prof, 44), seat, x, seatH - T, z));
+  const cushion = mesh(new THREE.LatheGeometry(prof, 44), seat, x, seatH - T, z);
+  cushion.name = "stool";
+  g.add(cushion);
   // a slim ring under the seat ties the legs together
   const top = seatH - T;
   const apron = new THREE.Mesh(new THREE.TorusGeometry(r - 2.4, 0.22, 8, 40), metal);

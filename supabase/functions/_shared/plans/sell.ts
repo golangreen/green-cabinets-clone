@@ -6,8 +6,9 @@
 // the price on screen is exactly the price the server computes. Nothing in
 // here knows hours, labor rates, overhead or profit.
 
-import type { AreaLayout, CustomerPrice, Line, LineKey, PriceGroupId, ProjectSpec } from "./types.ts";
-import { areaCount, takeoffDetail } from "./takeoff.ts";
+import type { Area, AreaLayout, CustomerPrice, KitchenSpec, Line, LineKey, Materials, PriceGroupId, ProjectSpec } from "./types.ts";
+import { areaCount, areaLines, cabinetFeet, deliveryTrips, takeoffDetail } from "./takeoff.ts";
+import { resolveMaterials } from "./catalog.ts";
 import { layoutArea } from "./layout.ts";
 
 export interface SellTable {
@@ -108,6 +109,91 @@ const GROUP_OF: Partial<Record<LineKey, PriceGroupId>> = {
 };
 const GROUP_IDS: PriceGroupId[] = ["cabinets", "counter", "handles", "install", "delivery"];
 
+// ---------------------------------------------------------------- a bigger kitchen never costs less
+
+/**
+ * A few inches more can make a kitchen work better with less in it: on a 9 ft wall the stove gets
+ * counter on both sides and the corner cabinet goes, a full size stove takes the place of a small
+ * one and some drawers, a pantry takes the place of a base, a wall cabinet and the stone on top.
+ * Those are the right layouts, and no customer should pay less for the bigger kitchen, so its price
+ * is held at the level of the same kitchen with walls a little shorter, or with one pantry less.
+ */
+const HOLD_STEP = 6;
+/** With more cabinet run than this (inches, each corner once) everything asked for has its best place, and the price only grows. */
+const HOLD_RUN: Record<KitchenSpec["shape"], number> = { "one-wall": 168, galley: 288, L: 288, U: 336 };
+/** A wall is never looked at shorter than this (the shortest the screens offer), inches. */
+const HOLD_MIN = 60;
+
+/** How many steps back to look, over all walls together. */
+function holdBack(k: KitchenSpec): number {
+  // without wall cabinets each foot adds less, and big appliances take more room: it takes longer to catch up
+  const big = (k.appliances?.rangeWidth || 30) > 30 || (k.appliances?.fridgeWidth || 36) > 36;
+  // a U with a short leg gives up a corner cabinet for a sink or a stove, and takes longer to win it back
+  const shortLeg = k.shape === "U" && Math.min(...k.walls.slice(0, 3)) < 96;
+  return 4 + (k.uppers ? 0 : 1) + (big ? (k.shape === "U" ? 1 : 2) : 0) + (shortLeg ? 3 : 0);
+}
+
+/** The same kitchen a little smaller: every mix of shorter walls, with the pantries asked for or fewer. */
+function smallerKitchens(k: KitchenSpec): KitchenSpec[] {
+  const walls = (k.walls || []).slice(0, k.shape === "one-wall" ? 1 : k.shape === "U" ? 3 : 2);
+  const run = walls.reduce((t, w) => t + w, 0) - 24 * (k.shape === "L" ? 1 : k.shape === "U" ? 2 : 0);
+  let mixes: Array<{ walls: number[]; left: number }> = [{ walls: [], left: run > HOLD_RUN[k.shape] ? 0 : holdBack(k) }];
+  for (const w of walls)
+    mixes = mixes.flatMap((m) =>
+      Array.from({ length: m.left + 1 }, (_, i) => ({ walls: [...m.walls, w - i * HOLD_STEP], left: m.left - i })).filter((x, i) => i === 0 || x.walls[x.walls.length - 1] >= HOLD_MIN),
+    );
+  const out: KitchenSpec[] = [];
+  for (let t = Math.max(0, Math.min(4, Math.round(Number(k.tallUnits) || 0))); t >= 0; t--)
+    for (const m of mixes) out.push({ ...k, walls: m.walls, tallUnits: t });
+  return out.slice(1); // the first one is the kitchen itself
+}
+
+/** What a kitchen's own lines cost, cents: installation apart, and its feet of cabinets for delivery. */
+interface Level {
+  cents: number;
+  install: number;
+  feet: number;
+}
+
+function levelFrom(lines: Line[], table: SellTable): Level {
+  const v: Level = { cents: 0, install: 0, feet: cabinetFeet(lines) };
+  for (const l of lines) v[l.key === "install-lf" ? "install" : "cents"] += lineSellCents(l, table);
+  return v;
+}
+
+/** Layouts of the smaller kitchens: the same few come back with every choice of color. Null when we would not put a price on it. */
+const SMALLER = new Map<string, AreaLayout | null>();
+
+function smallerLayout(area: Area, k: KitchenSpec): AreaLayout | null {
+  const key = JSON.stringify(k);
+  let v = SMALLER.get(key);
+  if (v === undefined) {
+    const layout = layoutArea({ ...area, kitchen: k });
+    v = impossibleLayout(layout) || missingMain(layout) ? null : layout;
+    if (SMALLER.size >= 400) SMALLER.delete(SMALLER.keys().next().value as string);
+    SMALLER.set(key, v);
+  }
+  return v;
+}
+
+/** What holds a kitchen at the level of the same kitchen a little smaller, cents (usually 0). `restFeet`: cabinets in the other rooms. */
+function heldCents(spec: Pick<ProjectSpec, "materials">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
+  const k = area.kitchen;
+  // a kitchen that follows a plan, or a cabinet list read from one, is priced as it is
+  if (area.kind !== "kitchen" || !k || k.drawn || k.cabinets?.some((c) => c && c.width > 0)) return { cents: 0, install: 0 };
+  const m = resolveMaterials(spec, area);
+  const at = (l: Level) => l.cents + lineSellCents({ key: "delivery-ea", tier: "", door: m.door, qty: deliveryTrips(restFeet + l.feet) }, table);
+  const levels: Level[] = [];
+  for (const s of smallerKitchens(k)) {
+    const layout = smallerLayout(area, s);
+    if (layout) levels.push(levelFrom(areaLines({ materials: m }, { ...area, kitchen: s, materials: m }, layout), table));
+  }
+  return {
+    cents: levels.reduce((most, l) => Math.max(most, at(l)), at(own)) - at(own),
+    install: levels.reduce((most, l) => Math.max(most, l.install), own.install) - own.install,
+  };
+}
+
 /** The pieces of a customer price in whole cents (shared with the server's cost report). */
 export function priceCents(spec: ProjectSpec, table: SellTable) {
   // one takeoff with installation, so the price can say what installation adds either way
@@ -129,8 +215,22 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
     if (i === undefined) projectCents += c;
     else areaCents[i] += c;
   }
+  // a bigger kitchen never costs less than the same one a little smaller
+  const own = areas.map((a) => levelFrom(detail.lines.filter((l) => l.areaId === a.id), table));
+  const allFeet = own.reduce((t, l) => t + l.feet, 0);
+  const held = areas.map((a, i) => (impossibleLayout(layouts[i]) || missingMain(layouts[i]) ? { cents: 0, install: 0 } : heldCents(spec, a, own[i], allFeet - own[i].feet, table)));
+  let heldAdded = 0;
+  held.forEach((h, i) => {
+    const more = h.cents + (included ? h.install : 0);
+    areaCents[i] += more;
+    heldAdded += more;
+    groupCents[GROUP_IDS.indexOf("cabinets")] += h.cents;
+    if (!included) return;
+    installCents += h.install;
+    groupCents[GROUP_IDS.indexOf("install")] += h.install;
+  });
   // installation priced whether or not it is chosen, with the smallest install applied
-  const installRaw = included ? installCents : detail.lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + lineSellCents(l, table), 0);
+  const installRaw = included ? installCents : detail.lines.filter((l) => l.key === "install-lf").reduce((s, l) => s + lineSellCents(l, table), 0) + held.reduce((t, h) => t + h.install, 0);
   const installTopUp = installRaw > 0 ? Math.max(0, toCents(table.installMinimum || 0) - installRaw) : 0;
   const installMinimumAdded = included ? installTopUp : 0;
   // a short install is topped up to the smallest one (whole-project money, spread over the rooms)
@@ -159,6 +259,7 @@ export function priceCents(spec: ProjectSpec, table: SellTable) {
     installCents,
     installMinimumAdded,
     installAdds,
+    heldAdded,
     subtotal,
     minimumAdded: raised - subtotal,
     rounding: total - raised,
@@ -231,6 +332,11 @@ export function impossibleLayout(layout: AreaLayout): boolean {
   });
 }
 
+/** True when a room has no space for the sink, stove or fridge that was asked for. */
+function missingMain(layout: AreaLayout): boolean {
+  return !!layout.leftOut?.some((x) => x === "sink" || x === "range" || x === "fridge");
+}
+
 /**
  * Jobs too big or too custom for an instant range. Deterministic from the spec
  * (its lines, layouts and computed total); the reason is in customer words.
@@ -252,7 +358,7 @@ export function handPricedReason(spec: ProjectSpec, lines: Line[], totalDollars:
   if (lays.some((l) => (l.checks || []).some((c) => !c.ok && (c.id === "island" || c.id === "peninsula")))) return HAND_REASONS.island;
   if (lays.some(impossibleLayout)) return HAND_REASONS.sizes;
   // never price a room without the sink, stove or fridge that was asked for
-  const lost = lays.find((l) => l.leftOut?.some((x) => x === "sink" || x === "range" || x === "fridge"));
+  const lost = lays.find(missingMain);
   if (lost) return lost.kind === "vanity" ? HAND_REASONS.twoSinks : HAND_REASONS.tight;
   if (areas.some((a) => areaCount(a) > HAND_PRICE_COUNT)) return HAND_REASONS.copies;
   if (areas.reduce((s, a) => s + areaCount(a), 0) > HAND_PRICE_AREAS) return HAND_REASONS.areas;

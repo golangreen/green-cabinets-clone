@@ -1,6 +1,7 @@
 // Price my plans 3D: shared build context, fronts (slab / slim shaker / shaker) and handles.
 import * as THREE from "three";
 import type { AreaLayout, DoorStyle, HardwareStyle } from "@plans/types.ts";
+import type { SplashKind } from "@plans/splash.ts";
 import { boxMesh, shadeEdges, type Axis } from "./geom";
 import { FRONT_T, frameWidth, type FrontRect, type PullSpec } from "./fronts";
 import type { MaterialLib, Surface } from "./materials";
@@ -15,6 +16,8 @@ export interface Ctx {
   faucet: THREE.Material;
   door: DoorStyle;
   layout: AreaLayout;
+  /** The stone on the wall behind the counter (splashShown in @plans/splash.ts). */
+  splash?: SplashKind;
   rand: () => number;
   /** Makes a live mirror of w x h inches facing +Z (a planar reflector), when the renderer supports it. */
   mirror?: (w: number, h: number) => THREE.Object3D;

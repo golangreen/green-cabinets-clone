@@ -71,6 +71,15 @@ describe("red lines on Send", () => {
     expect(await screen.findByText("ruth@gmail.com")).toBeInTheDocument();
   });
 
+  it("two boxes left in a row are both looked at", async () => {
+    open();
+    type("email", "ruth@gmial.com");
+    fireEvent.blur(box("email"));
+    type("address", "11");
+    fireEvent.blur(box("address"));
+    expect(await screen.findByText("ruth@gmail.com")).toBeInTheDocument();
+  });
+
   it("a broken email is said on leaving the box, and is calm while it is being fixed", async () => {
     open();
     type("email", "ruth@");

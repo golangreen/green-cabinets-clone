@@ -15,6 +15,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import type { AreaLayout, Materials } from "@plans/types.ts";
 import { hasCounter } from "@plans/catalog.ts";
+import { splashShown } from "@plans/splash.ts";
 import { softShadowsWork } from "@/lib/softShadows";
 import { buildArea, buildRoom } from "./build";
 import { MIRROR_LAYER } from "./dressing";
@@ -619,6 +620,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       hwStyle: materials.hardware,
       faucet: lib.faucet(materials.hardware),
       door: materials.door,
+      splash: splashShown(materials, layout.kind),
       layout,
       rand: seeded(hashString(`${layout.areaId}|${materials.finish}`)),
       mirror: !progressive.averages ? undefined : (w, h) => {

@@ -23,6 +23,9 @@ export const sampleSizes = (area: Area): string => each(mainSizes(area).filter((
 /** Every room that still has a sample size in it. */
 export const sampleRooms = (areas: Area[]): Area[] => areas.filter((a) => mainSizes(a).some((s) => s.ours));
 
+/** How a sent room says it: the shop and the design page read it in the room's check. */
+export const SAMPLE_CHECK = "Our sample sizes, not changed yet";
+
 /** One line per such room for the shop, in words they can act on. */
 export function sampleLeads(areas: Area[]): string[] {
   return sampleRooms(areas).map((a) => {

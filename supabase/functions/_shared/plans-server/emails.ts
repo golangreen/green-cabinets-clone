@@ -10,6 +10,7 @@
 import { resendAuthHeaders, RESEND_GATEWAY_URL } from "../resendGateway.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../plans/types.ts";
 import { needsDeliveryCheck } from "../plans/area.ts";
+import { handPricedWords } from "../plans/hand.ts";
 import type { Flag } from "./flags.ts";
 import { designCredit, feeWords, type Payment } from "../plans/paywall.ts";
 import { redact } from "./http.ts";
@@ -31,12 +32,6 @@ export function customerPageUrl(id: string, viewToken: string): string {
 
 export function reviewPageUrl(id: string, adminToken: string): string {
   return `${siteUrl()}/price-my-plans/review/${id}#k=${adminToken}`;
-}
-
-/** Why there is no price on screen, in the customer's own case: plans alone, a business, or a very big job. */
-export function handPricedWords(spec: Pick<ProjectSpec, "areas" | "projectType">): string {
-  const what = !spec.areas.length ? "your plans" : spec.projectType === "business" ? "business projects" : "projects this size";
-  return `We price ${what} by hand. You will hear from us within 1 business day.`;
 }
 
 /** Test mode: a customer at @resend.dev sends the owner report to Resend's test inbox. */

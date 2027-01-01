@@ -805,6 +805,7 @@ function standIsland(g: KGeo, runs: Run[], length: number, across?: number): Run
   const fit = placeIsland({ ...g, island: spec }, runs).run;
   const run: Run = { id: `r${runs.length}`, index: runs.length, length: round2(length), origin: [0, 0], angle: 180, pieces: [], finishedEnds: ["start", "end"], island: true };
   run.counter = { from: 0, to: run.length, depth: spec.depth };
+  if (spec.seats) run.seats = true;
   let cx: number;
   let y: number;
   if (fit && Math.abs(fit.length - length) <= 1) {

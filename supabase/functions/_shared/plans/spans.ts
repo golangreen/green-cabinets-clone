@@ -64,11 +64,14 @@ export function openSides(run: Run): OpenSide[] {
   return out;
 }
 
-/** The runs of a kitchen that follows a plan, once for every stretch of countertop. Any other layout: its runs as they are. */
-export function topRuns(layout: AreaLayout): Run[] {
-  if (!layout.drawn) return layout.runs;
-  return layout.runs.flatMap((run) => {
+/**
+ * Every countertop of a room with the run it belongs to (`of`, its index in layout.runs): a kitchen that
+ * follows a plan has one for every stretch of counter. Any other layout: its runs as they are.
+ */
+export function tops(layout: AreaLayout): Array<{ run: Run; of: number }> {
+  return layout.runs.flatMap((run, of) => {
+    if (!layout.drawn) return [{ run, of }];
     const spans = counterSpans(run);
-    return spans.length ? spans.map(([from, to]) => ({ ...run, counter: { from, to, depth: run.counter!.depth } })) : [{ ...run, counter: undefined }];
+    return spans.length ? spans.map(([from, to]) => ({ of, run: { ...run, counter: { from, to, depth: run.counter!.depth } } })) : [{ of, run: { ...run, counter: undefined } }];
   });
 }
