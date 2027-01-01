@@ -3,7 +3,8 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { AlertCircle, Check } from "lucide-react";
 import type { Area, ProjectSpec } from "@plans/types.ts";
 import { layoutArea } from "@plans/layout.ts";
-import { AREA_WORDS } from "@plans/catalog.ts";
+import { AREA_WORDS, resolveMaterials } from "@plans/catalog.ts";
+import { CLOSE_WORDS, exactColors } from "./describe";
 import { SHOT_POSITION, areaFacts, copiesMark, copiesOf, materialRows, pictureFor, type PictureShape, type RoomImages, type Shot } from "./ProposalFormat";
 import { MaterialsList } from "./ProposalMaterials";
 import { AreaDrawings } from "./ProposalDrawings";
@@ -50,6 +51,7 @@ export function ProposalRoom({ index, area, spec, priceLabel, price, images }: P
   const notes = useMemo(() => customerLayoutNotes(area), [area]);
   const hero = images.hero;
   const heroIsPhoto = hero?.kind === "photo";
+  const exact = exactColors(resolveMaterials(spec, area), area.kind);
   const views = images.more.slice(0, 3);
   // One extra view sits beside the materials, so no half-empty row is left.
   const pair = views.length === 1;
@@ -91,8 +93,12 @@ export function ProposalRoom({ index, area, spec, priceLabel, price, images }: P
           </div>
           <figcaption className="mt-3 font-display text-[0.85rem] text-muted-foreground print:mt-1.5 print:text-center print:text-[8pt]">
             {heroIsPhoto
-              ? "Photo look, made from your 3D design and the real finish photos. Your built room follows the approved drawings."
-              : "3D view in the exact finish, countertop and handles you picked."}
+              ? exact
+                ? "Photo look, made from your 3D design and the real finish photos. Your built room follows the approved drawings."
+                : `Photo look, made from your 3D design. ${CLOSE_WORDS} Your built room follows the approved drawings.`
+              : exact
+                ? "3D view in the exact finish, countertop and handles you picked."
+                : `3D view of what you picked. ${CLOSE_WORDS}`}
           </figcaption>
         </figure>
       )}

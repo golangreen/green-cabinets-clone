@@ -8,17 +8,21 @@
 // Kitchens follow the NKBA planning guidelines the owner asked for. The sink,
 // dishwasher, range, fridge and tall units are placed together by a scored
 // search over every run: sink landing 24 in and 18 in, dishwasher next to the
-// sink with 21 in of standing room to a corner and never at an open run end,
-// range landing 15 in and 12 in (on another wall than the sink when one has
+// sink with 21 in of standing room to a corner and (when there is room) not at
+// an open run end, range landing 15 in and 12 in (on another wall than the sink when one has
 // room), fridge at an open run end with 15 in of landing, a short work
 // triangle. Corners get a blind corner base (BBC42, with a 3 in filler on the
-// return run) or a lazy susan (LS36) when both walls are long. Wall cabinets
-// sit 18 in above the counter, the hood is as wide as the range with a 1 in
-// filler each side. Islands and peninsulas keep a 42 in walkway to every
+// return run) or a lazy susan (LS36) when both walls are long. In a tight room
+// the corner is closed instead: counter on top, no cabinet, 27 in of each wall.
+// Wall cabinets sit 18 in above the counter and line up with the cabinets below,
+// the hood is as wide as the range with the same filler (1 to 3 in) each side.
+// A window keeps its wall free above the counter and the sink centers on it. An
+// end against a side wall gets a filler in place of the end panel. Islands and peninsulas keep a 42 in walkway to every
 // counter and appliance face; with an island the sink faces it (on the island's
 // center line). In a long kitchen (main run over 14 ft) a triangle leg over 9 ft
 // costs less in the search, so the sink can face the island. Under 11 ft of run
-// an 18 in dishwasher and a 24 in range may be used (a check says so). Sizes
+// an 18 in dishwasher and a 24 in range may be used, and a smaller fridge when
+// the sink, stove and fridge do not fit any other way (a check says so). Sizes
 // that cannot work together (counters closer than 30 in, or cabinets of two runs
 // overlapping) fail the "fit" check. The checks are reported in plain words,
 // honestly, failed ones say why.
@@ -29,7 +33,9 @@ import type {
   BarSpec,
   BuiltinSpec,
   ClosetSpec,
+  IslandAdvice,
   KitchenSpec,
+  LeftOut,
   NkbaCheck,
   PanelingSpec,
   Piece,
@@ -53,6 +59,12 @@ export const PANEL_T = 0.75;
 /** Range and fridge widths the layout knows; other sizes snap to the nearest. */
 export const RANGE_WIDTHS = [24, 30, 36, 48];
 export const FRIDGE_WIDTHS = [24, 30, 36, 42, 48];
+/** A fridge needs its own width plus this much to slide in. */
+export const FRIDGE_GAP = 0.5;
+/** Counters hang over a finished end this much (drawings, 3D and walkways all count it). */
+export const END_OVERHANG = 1.5;
+/** Filler against a side wall, so the last door and drawer can open. */
+export const STOP_FILLER = 1.5;
 /** Sink base widths. A 24 in sink base is used only on a very short run, and then a check fails. */
 export const SINK_WIDTHS = [36, 33, 30];
 /** NKBA: 21 in of standing room between an open dishwasher door and a counter at a right angle. */
@@ -70,6 +82,15 @@ export const RANGE_SLIM = 24;
 export const COMPACT_RUN = 132;
 /** Counters or cabinet faces closer than this cannot be a kitchen: the "fit" check fails. */
 export const FIT_MIN = 30;
+/** Room behind an island without seats (with seats: AISLE). */
+export const ISLAND_BACK = 36;
+/** A window over the counter: sill and top, above the floor. */
+export const WINDOW_SILL = 42;
+export const WINDOW_HEAD = 84;
+/** Above this the wall cabinets stop well short of the ceiling (8 ft 6 in). */
+export const TALL_CEILING = 102;
+/** Two vanity sinks need at least this much cabinet. */
+export const TWO_SINKS = 60;
 /** The narrowest walkway a walk-in closet can have between its facing units. */
 export const CLOSET_FIT_MIN = 24;
 
@@ -125,47 +146,35 @@ function baseLabel(kind: PieceKind, w: number) {
 }
 
 /**
- * Fill [from, to) of a run with base cabinets. Drawer bases next to the range. `corner` puts a
- * filler at that end, beside a blind corner cabinet: 3 in or 2 in (whichever leaves the widest
- * cabinets, 3 in on a tie), plus whatever is left over. A 35 1/4 in gap is a B33 and 2 1/4 in,
- * not a B30 and 5 1/4 in.
+ * Filler at a run end beside a blind corner cabinet: 3 in, or 2 in when that leaves wider cabinets
+ * (3 in on a tie). 1.5 in only when no cabinet fits beside it otherwise.
  */
-function fillBase(run: Run, from: number, to: number, opts: { drawerNear?: number[]; corner?: "start" | "end" | "both"; restAtStart?: boolean } = {}) {
+const RET_FILL = [3, 2];
+const FILL_LAST = 1.5;
+/** Filler at a run end against a side wall. */
+const STOP_FILL = [STOP_FILLER];
+
+/**
+ * Fill [from, to) of a run with base cabinets. Drawer bases next to the range. `lead` and `trail`
+ * are the filler sizes a corner or a side wall needs at that end; it also takes whatever is left
+ * over. A 35 1/4 in gap is a B33 and 2 1/4 in, not a B30 and 5 1/4 in.
+ */
+function fillBase(run: Run, from: number, to: number, opts: { drawerNear?: number[]; lead?: number[]; trail?: number[]; restAtStart?: boolean } = {}) {
   const len = round2(to - from);
   if (len <= 0.25) return;
-  let lead = 0;
-  let trail = 0;
-  let split: { widths: number[]; filler: number } | undefined;
-  if (opts.corner) {
-    const cs = cornerSplit(len, opts.corner === "both" ? 2 : 1);
-    const f = cs.f;
-    split = cs.split;
-    if (!f) {
-      // no cabinet fits beside the corner: one filler
-      add(run, { kind: "filler", x: round2(from), width: len, height: BASE_HEIGHT, depth: BASE_DEPTH, elevation: 0, doors: 0, drawers: 0, label: `F${Math.round(len)}` });
-      return;
-    }
-    if (opts.corner !== "end") lead = f;
-    if (opts.corner !== "start") trail = f;
-  }
-  const { widths, filler: rest } = split || fillWidths(round2(len - lead - trail));
-  let filler = rest;
-  if (lead && trail) {
-    lead += rest / 2;
-    trail += rest / 2;
-    filler = 0;
-  } else if (lead) {
-    lead += rest;
-    filler = 0;
-  } else if (trail) {
-    trail += rest;
-    filler = 0;
-  }
   const flr = (x: number, w: number) => add(run, { kind: "filler", x: round2(x), width: round2(w), height: BASE_HEIGHT, depth: BASE_DEPTH, elevation: 0, doors: 0, drawers: 0, label: `F${Math.round(w)}` });
+  const split = endSplit(len, opts.lead, opts.trail);
+  if (!split) {
+    // no cabinet fits beside the corner: one filler
+    flr(from, len);
+    return;
+  }
+  const { lead, trail, widths } = split;
+  let filler = split.filler;
   if (lead >= 0.5) flr(from, lead);
   let x = from + lead;
   // a leftover filler goes on the inner side when this gap ends at an open run end (the end panel goes there)
-  if (opts.restAtStart && filler >= 0.5) {
+  if ((opts.restAtStart || trail) && filler >= 0.5) {
     flr(x, filler);
     x += filler;
     filler = 0;
@@ -191,50 +200,48 @@ function fillBase(run: Run, from: number, to: number, opts: { drawerNear?: numbe
   if (filler >= 0.5) flr(x, filler);
 }
 
+interface EndSplit {
+  lead: number;
+  trail: number;
+  widths: number[];
+  /** Left over and not in an end filler. */
+  filler: number;
+}
+
+/** An end filler never grows past this: what is left goes to the other side of the cabinets. */
+const END_FILL_MAX = 3.5;
+
 /**
- * The blind corner filler for a gap of `len` that touches `n` blind corner returns: 3 in or 2 in each
- * (whichever leaves the widest cabinets, 3 in on a tie) and the cabinets beside it. f = 0: no cabinet
- * fits, so the whole gap is one filler.
+ * Cabinets for a gap of `len` with the fillers its ends need (whichever sizes leave the widest
+ * cabinets). The end fillers take the leftover up to 3 1/2 in. Undefined: an end needs a filler and
+ * no cabinet fits beside it, so the whole gap is one filler.
  */
-function cornerSplit(len: number, n: number): { f: number; split?: { widths: number[]; filler: number } } {
-  let f = 0;
+function endSplit(len: number, lead?: number[], trail?: number[]): EndSplit | undefined {
+  if (!lead && !trail) return { lead: 0, trail: 0, ...fillWidths(len) };
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i < Math.max(lead?.length || 0, trail?.length || 0); i++) pairs.push([lead ? lead[Math.min(i, lead.length - 1)] : 0, trail ? trail[Math.min(i, trail.length - 1)] : 0]);
+  pairs.push([lead ? FILL_LAST : 0, trail ? FILL_LAST : 0]);
+  let best: EndSplit | undefined;
   let most = -1;
-  let split: { widths: number[]; filler: number } | undefined;
-  for (const tryF of [3, 2]) {
-    if (len - tryF * n < 9) continue;
-    const s = fillWidths(round2(len - tryF * n));
-    const sum = s.widths.reduce((t, w) => t + w, 0);
-    if (sum > most + 0.01) {
-      most = sum;
-      f = tryF;
-      split = s;
+  pairs.forEach(([a, b], i) => {
+    if (len - a - b < 9 - 1e-6 || (best && i === pairs.length - 1)) return;
+    const { widths, filler } = fillWidths(round2(len - a - b));
+    const sum = widths.reduce((t, w) => t + w, 0);
+    if (sum <= most + 0.01) return;
+    most = sum;
+    if (!(lead && trail) && a + b + filler > END_FILL_MAX + 1e-6) best = { lead: a, trail: b, widths, filler };
+    else {
+      const share = lead && trail ? filler / 2 : filler;
+      best = { lead: lead ? a + share : 0, trail: trail ? b + share : 0, widths, filler: 0 };
     }
-  }
-  return { f, split };
+  });
+  return best;
 }
 
-/** The base filler widths a gap of `len` beside `n` blind corner returns ends up with (the corner fillers take the leftover). */
-function cornerFillers(len: number, n: 1 | 2): number[] {
-  const { f, split } = cornerSplit(len, n);
-  if (!f) return [len];
-  const each = f + split!.filler / n;
-  return n === 2 ? [each, each] : [each];
-}
-
-/** Fill [from, to) of a run with wall cabinets from WALL_BOTTOM to `top`. */
-function fillWall(run: Run, from: number, to: number, top: number) {
-  const len = round2(to - from);
-  if (len <= 0.25) return;
-  const h = top - WALL_BOTTOM;
-  const { widths, filler } = fillWidths(len);
-  let x = from;
-  for (const w of widths) {
-    add(run, { kind: "wall", x: round2(x), width: w, height: h, depth: WALL_DEPTH, elevation: WALL_BOTTOM, doors: w >= 24 ? 2 : 1, drawers: 0, label: `W${w}${h}` });
-    x += w;
-  }
-  if (filler >= 0.5) {
-    add(run, { kind: "filler", x: round2(x), width: filler, height: h, depth: WALL_DEPTH, elevation: WALL_BOTTOM, doors: 0, drawers: 0, label: `F${Math.round(filler)}` });
-  }
+/** The base filler widths a gap of `len` ends up with at its corner or wall ends. */
+function endFillers(len: number, lead?: number[], trail?: number[]): number[] {
+  const s = endSplit(len, lead, trail);
+  return s ? [s.lead, s.trail, s.filler].filter((w) => w > 0) : [len];
 }
 
 function newRun(id: string, index: number, length: number, origin: [number, number], angle: number, island = false): Run {
@@ -280,10 +287,19 @@ interface Corner {
   width: number;
   /** Piece on the return run against the owner's face: 3 in filler (blind corner) or the lazy susan's second leaf (12 in). */
   retWidth: number;
+  /** A closed corner: no cabinet in it, only counter on top. Both runs stop at the corner square with a filler. */
+  closed?: boolean;
 }
 
 const CORNER_W = { BBC: 42, LS: 36 } as const;
 const CORNER_RET = { BBC: 3, LS: 12 } as const;
+/** The smallest blind corner cabinet: less than this leaves no useful door, so the corner is closed. */
+const BBC_MIN = 36;
+const closeCorner = (c: Corner): Corner => ({ ...c, type: "BBC", width: 0, retWidth: CORNER_RET.BBC, closed: true });
+/** True when run `r` stops at the corner square at that end: it butts into the corner cabinet, or the corner is closed. */
+const butts = (corners: Corner[], r: number, end: End) => corners.some((c) => (c.ret === r && c.retEnd === end) || (!!c.closed && c.owner === r && c.ownerEnd === end));
+/** The same, with a filler there (not a lazy susan's second leaf). */
+const buttFill = (corners: Corner[], r: number, end: End) => corners.some((c) => c.type === "BBC" && c.retWidth > 0 && ((c.ret === r && c.retEnd === end) || (!!c.closed && c.owner === r && c.ownerEnd === end)));
 /** A lazy susan when both walls at the corner are at least this long. */
 const LS_MIN_RUN = 120;
 
@@ -308,10 +324,19 @@ interface KGeo {
   use: Array<[number, number]>;
   cornerLo: boolean[];
   cornerHi: boolean[];
+  /** Run ends against a side wall (KitchenSpec.stops). */
+  stopLo: boolean[];
+  stopHi: boolean[];
   /** Open run ends where the fridge and tall units may stand, in order of preference. */
   ends: Array<{ run: number; end: End }>;
   rw: number;
+  /** Fridge width, and the opening it stands in. */
+  fridge: number;
   fw: number;
+  /** The window above the counter of a run. */
+  window?: { run: number; width: number };
+  /** Room depth, main wall to the wall across, when the customer measured it. */
+  across?: number;
   /** Fridge side panel thickness (0 without wall cabinets). */
   panel: number;
   top: number;
@@ -334,6 +359,7 @@ function kitchenGeo(k: KitchenSpec): KGeo {
   const count = shape === "one-wall" ? 1 : shape === "U" ? 3 : 2;
   const walls = Array.from({ length: count }, (_, i) => Math.max(0, Number(k.walls?.[i]) || 0));
   const penSpec = shape === "one-wall" || shape === "L" ? topSpec(k.peninsula, 12) : undefined;
+  const across = Number(k.across) > 0 ? Number(k.across) : undefined;
 
   const runs: Run[] = [];
   switch (shape) {
@@ -344,8 +370,8 @@ function kitchenGeo(k: KitchenSpec): KGeo {
       runs.push(newRun("r0", 0, walls[0], [0, walls[0]], 270), newRun("r1", 1, walls[1], [0, 0], 0), newRun("r2", 2, walls[2], [walls[1], 0], 90));
       break;
     case "galley": {
-      // wall to wall: a fridge face on one side still leaves 42 in to the counter across (46.5 in between counters)
-      const back = FRIDGE_DEPTH + AISLE + COUNTER_DEPTH;
+      // not measured: a fridge face on one side still leaves 42 in to the counter across (46.5 in between counters)
+      const back = across ?? FRIDGE_DEPTH + AISLE + COUNTER_DEPTH;
       const len = Math.max(walls[0], walls[1]);
       runs.push(newRun("r0", 0, walls[0], [0, 0], 0), newRun("r1", 1, walls[1], [len, back], 180));
       break;
@@ -393,6 +419,10 @@ function kitchenGeo(k: KitchenSpec): KGeo {
     const per = Math.floor(avail / mine.length / 3) * 3;
     for (const c of mine) {
       if (c.type === "LS" && per >= CORNER_W.LS) continue;
+      if (per < BBC_MIN && c.ret !== pen) {
+        Object.assign(c, closeCorner(c));
+        continue;
+      }
       c.type = "BBC";
       c.width = per >= BASE_DEPTH ? Math.min(CORNER_W.BBC, per) : 0;
       c.retWidth = c.width ? CORNER_RET.BBC : 0;
@@ -401,7 +431,8 @@ function kitchenGeo(k: KitchenSpec): KGeo {
 
   const cornerLo = runs.map((_, r) => corners.some((c) => (c.owner === r && c.ownerEnd === "lo") || (c.ret === r && c.retEnd === "lo")));
   const cornerHi = runs.map((_, r) => corners.some((c) => (c.owner === r && c.ownerEnd === "hi") || (c.ret === r && c.retEnd === "hi")));
-  const use = useOf(runs, corners);
+  const { stopLo, stopHi } = stopEnds(k, shape, runs, nWall, pen);
+  const use = useOf(runs, corners, stopLo, stopHi);
 
   const prefer: Array<{ run: number; end: End }> =
     shape === "L"
@@ -414,6 +445,8 @@ function kitchenGeo(k: KitchenSpec): KGeo {
   const ends = prefer.filter((e) => !(e.end === "lo" ? cornerLo[e.run] : cornerHi[e.run]));
 
   const top = wallTop(k);
+  const fridge = snapWidth(k.appliances?.fridgeWidth, FRIDGE_WIDTHS, 36);
+  const winRun = Math.round(Number(k.window?.wall));
   return {
     k,
     shape,
@@ -428,30 +461,58 @@ function kitchenGeo(k: KitchenSpec): KGeo {
     use,
     cornerLo,
     cornerHi,
+    stopLo,
+    stopHi,
     ends,
     rw: snapWidth(k.appliances?.rangeWidth, RANGE_WIDTHS, 30),
-    fw: snapWidth(k.appliances?.fridgeWidth, FRIDGE_WIDTHS, 36),
+    fridge,
+    fw: fridge + FRIDGE_GAP,
+    window: k.window && winRun >= 0 && winRun < nWall && Number(k.window.width) > 0 ? { run: winRun, width: Number(k.window.width) } : undefined,
+    across,
     panel: k.uppers ? PANEL_T : 0,
     top,
     tallUnits: Math.max(0, Math.min(4, Math.round(Number(k.tallUnits) || 0))),
   };
 }
 
-/** The part of each run left for appliances and cabinets once the corners take theirs. */
-function useOf(runs: Run[], corners: Corner[]): Array<[number, number]> {
+/**
+ * Run ends that stand against a side wall. "left" and "right" are the two ends of the cabinets as
+ * you face the main wall: the ends of the legs of an L or U, and both sides of a galley.
+ */
+function stopEnds(k: KitchenSpec, shape: KitchenSpec["shape"], runs: Run[], nWall: number, pen: number | undefined) {
+  const stopLo = runs.map(() => false);
+  const stopHi = runs.map(() => false);
+  const last = nWall - 1;
+  if (k.stops?.left) {
+    if (shape === "L") stopLo[1] = true;
+    else stopLo[0] = true;
+    if (shape === "galley" && runs[1].length >= runs[0].length) stopHi[1] = true;
+  }
+  if (k.stops?.right && pen === undefined) {
+    stopHi[shape === "U" ? last : 0] = true;
+    if (shape === "galley") {
+      stopLo[1] = true;
+      if (runs[0].length < runs[1].length) stopHi[0] = false;
+    }
+  }
+  return { stopLo, stopHi };
+}
+
+/** The part of each run left for appliances and cabinets once the corners and the side walls take theirs. */
+function useOf(runs: Run[], corners: Corner[], stopLo: boolean[], stopHi: boolean[]): Array<[number, number]> {
   return runs.map((run, r): [number, number] => {
-    let lo = 0;
-    let hi = run.length;
+    let lo = stopLo[r] ? STOP_FILLER : 0;
+    let hi = run.length - (stopHi[r] ? STOP_FILLER : 0);
     for (const c of corners) {
+      const stop = BASE_DEPTH + c.retWidth;
       if (c.owner === r) {
-        const w = c.width > 0 ? c.width : BASE_DEPTH;
+        const w = c.closed ? stop : c.width > 0 ? c.width : BASE_DEPTH;
         if (c.ownerEnd === "lo") lo = Math.max(lo, w);
         else hi = Math.min(hi, run.length - w);
       }
       if (c.ret === r) {
-        const d = BASE_DEPTH + c.retWidth;
-        if (c.retEnd === "lo") lo = Math.max(lo, d);
-        else hi = Math.min(hi, run.length - d);
+        if (c.retEnd === "lo") lo = Math.max(lo, stop);
+        else hi = Math.min(hi, run.length - stop);
       }
     }
     return [round2(lo), round2(Math.max(lo, hi))];
@@ -461,13 +522,25 @@ function useOf(runs: Run[], corners: Corner[]): Array<[number, number]> {
 /** Blind corner bases come 42 and 45 in wide: the wider one takes up 3 odd inches that would be a filler. */
 const BBC_WIDE = 45;
 const BBC_WIDE_COST = 1;
+/** Giving up a corner cabinet: only when the room works a good deal better without it. */
+const CLOSED_COST = 30;
 
-/** Set the corner cabinet widths (a plan's choice) and what they leave of each run. */
-function setCornerWidths(g: KGeo, widths: number[]) {
-  g.corners.forEach((c, i) => {
-    if (widths[i] !== undefined) c.width = widths[i];
-  });
-  g.use = useOf(g.runs, g.corners);
+/** Use these corners (a plan's choice) and what they leave of each run. */
+function setCorners(g: KGeo, corners: Corner[]) {
+  g.corners = corners;
+  g.use = useOf(g.runs, corners, g.stopLo, g.stopHi);
+}
+
+/** Every way to do the corners, cheapest first: as they are, a wider blind corner, or a closed one. */
+function cornerChoices(g: KGeo): Array<{ corners: Corner[]; cost: number }> {
+  let out: Array<{ corners: Corner[]; cost: number }> = [{ corners: [], cost: 0 }];
+  for (const c of g.corners) {
+    const opts = [{ c, cost: 0 }];
+    if (c.type === "BBC" && c.width === CORNER_W.BBC && g.use[c.owner][1] - g.use[c.owner][0] >= BBC_WIDE - CORNER_W.BBC + 9 - 0.01) opts.push({ c: { ...c, width: BBC_WIDE }, cost: BBC_WIDE_COST });
+    if (!c.closed && c.ret !== g.pen) opts.push({ c: closeCorner(c), cost: CLOSED_COST });
+    out = opts.flatMap((o) => out.map((x) => ({ corners: [...x.corners, o.c], cost: x.cost + o.cost })));
+  }
+  return out.sort((a, b) => a.cost - b.cost);
 }
 
 // ---------------------------------------------------------------- kitchen planning (scored search)
@@ -486,18 +559,24 @@ interface KitchenPlan {
   /** Fridge side panel on the counter side (only with a deep cabinet above the fridge). */
   panel?: Slot;
   talls: Slot[];
-  /** Compact appliances used in place of the full size ones (a short kitchen). */
-  compact?: { dw: boolean; range: boolean };
+  /** Smaller appliances used in place of the ones asked for (a short kitchen): their widths. */
+  compact?: { dw?: number; range?: number; fridge?: number };
+  /** Width of the fridge itself (its slot is the opening). */
+  fridgeWidth?: number;
   /** Search cost of this plan (lower is better). */
   cost: number;
-  /** Corner cabinet widths the plan was made with, in KGeo.corners order (a blind corner may be 45 in). */
-  cornerWidths?: number[];
+  /** The corners the plan was made with (a blind corner may be 45 in, or closed). */
+  corners?: Corner[];
 }
 
 /** What one search assumes: the dishwasher and range widths, and the island's center line (plan x) and half length. */
 interface PlanOpts {
   dw: number;
   rw: number;
+  /** A smaller fridge than the one asked for, tried only when the sink, stove and fridge do not all fit. */
+  fridge?: number;
+  /** A 24 in sink cabinet may go on any run (the same last resort). */
+  smallSink?: boolean;
   island?: { cx: number; half: number };
 }
 
@@ -510,9 +589,9 @@ interface Span {
   /** This edge is the side of the corner cabinet this run holds (no filler belongs there). */
   aCorner: boolean;
   bCorner: boolean;
-  /** This edge is just past the 3 in filler in front of another run's blind corner (a small gap here joins that filler). */
-  aRet?: boolean;
-  bRet?: boolean;
+  /** This edge is just past the filler at a corner or a side wall: its filler sizes (a small gap here joins that filler). */
+  aFill?: number[];
+  bFill?: number[];
 }
 
 interface Cand {
@@ -546,7 +625,7 @@ interface DwOpt {
 
 interface Config {
   cost: number;
-  fixed: Array<Slot & { kind: "fridge" | "panel" | "tall" }>;
+  fixed: Array<Slot & { kind: "fridge" | "panel" | "tall" | "filler" }>;
   fridge?: Slot;
   /** Which end of its run the fridge stands at (its counter side faces the other way). */
   fridgeEnd?: End;
@@ -599,10 +678,28 @@ const ISLAND_SINK = 0.5;
 const ISLAND_SINK_OFF = 2;
 /** A range closer than 12 in to an open run end (no landing, pot handles over the end): per inch short. */
 const RANGE_END = 4;
+/** A range right against a side wall: pots, heat and grease on the wall. Only when nothing else fits. */
+const RANGE_WALL = 60;
+const RANGE_WALL_GAP = 6;
+/** The oven or dishwasher door opens into the side of a fridge on the next wall. */
+const DOOR_BLOCKED = 60;
+/** Floor an open oven or dishwasher door takes in front of the cabinets. */
+const DOOR_OUT = 20;
 /** Using a compact dishwasher or range when a full size one was asked for. */
 const COMPACT_COST = 6;
 /** A dishwasher right beside the range (its door opens in front of the cook). */
 const DW_BY_RANGE = 8;
+/** A dishwasher at an open run end (only its end panel holds the counter there): better than none. */
+const DW_AT_END = 20;
+/** A smaller fridge than the one asked for, per size down. */
+const SMALL_FRIDGE = 10;
+/** A sink or dishwasher with only a filler between it and an open run end: it should stand right at the end. */
+const END_FILLER = 20;
+/** The sink on another wall than the window, and a window that cannot center on the sink. */
+const WINDOW_AWAY = 300;
+const WINDOW_OFF = 30;
+/** The stove (and its hood) in front of the window. */
+const WINDOW_HIT = 200;
 /** Main run length over which triangle legs are softened (14 ft). */
 const LONG_MAIN = 168;
 
@@ -657,6 +754,12 @@ function stackConfig(g: KGeo, fi: number | undefined, talls: number[]): Config |
     const free = hi - lo - (fridgeHere ? fw + panel : 0);
     const tw = free >= 180 ? 30 : 24;
     let cur = end === "lo" ? lo : hi;
+    // against a side wall the fridge door needs twice the filler to open
+    if (items[0] === "fridge" && (end === "lo" ? g.stopLo : g.stopHi)[run]) {
+      const s: Slot = end === "lo" ? { run, from: cur, to: cur + STOP_FILLER } : { run, from: cur - STOP_FILLER, to: cur };
+      cur += end === "lo" ? STOP_FILLER : -STOP_FILLER;
+      cfg.fixed.push({ ...s, kind: "filler" });
+    }
     for (const it of items) {
       const parts: Array<{ kind: "tall" | "fridge" | "panel"; w: number }> = it === "tall" ? [{ kind: "tall", w: tw }] : [{ kind: "fridge", w: fw }, ...(panel ? [{ kind: "panel" as const, w: panel }] : [])];
       for (const p of parts) {
@@ -683,18 +786,18 @@ function spansOf(g: KGeo, cfg: Config): Span[][] {
     const [lo, hi] = g.use[r];
     const ownLo = g.corners.some((c) => c.owner === r && c.ownerEnd === "lo" && c.width > 0);
     const ownHi = g.corners.some((c) => c.owner === r && c.ownerEnd === "hi" && c.width > 0);
-    const retLo = g.corners.some((c) => c.ret === r && c.retEnd === "lo" && c.type === "BBC" && c.retWidth > 0);
-    const retHi = g.corners.some((c) => c.ret === r && c.retEnd === "hi" && c.type === "BBC" && c.retWidth > 0);
+    const fillLo = buttFill(g.corners, r, "lo") ? RET_FILL : g.stopLo[r] ? STOP_FILL : undefined;
+    const fillHi = buttFill(g.corners, r, "hi") ? RET_FILL : g.stopHi[r] ? STOP_FILL : undefined;
     const fixed = cfg.fixed.filter((f) => f.run === r).sort((a, b) => a.from - b.from);
     const out: Span[] = [];
     let a = lo;
     let aBlock = false;
     for (const f of fixed) {
-      if (f.from > a + 0.01) out.push({ a, b: f.from, aBlock, bBlock: true, aCorner: !aBlock && ownLo, bCorner: false, aRet: !aBlock && retLo });
+      if (f.from > a + 0.01) out.push({ a, b: f.from, aBlock, bBlock: true, aCorner: !aBlock && ownLo, bCorner: false, aFill: aBlock ? undefined : fillLo });
       a = Math.max(a, f.to);
       aBlock = true;
     }
-    if (hi > a + 0.01) out.push({ a, b: hi, aBlock, bBlock: false, aCorner: !aBlock && ownLo, bCorner: ownHi, aRet: !aBlock && retLo, bRet: retHi });
+    if (hi > a + 0.01) out.push({ a, b: hi, aBlock, bBlock: false, aCorner: !aBlock && ownLo, bCorner: ownHi, aFill: aBlock ? undefined : fillLo, bFill: fillHi });
     return out;
   });
 }
@@ -705,34 +808,40 @@ function spansOf(g: KGeo, cfg: Config): Span[][] {
  * at an open run end is a little worse than a wider neighbor.
  */
 function edgeGap(g: number, edge: Edge): number {
-  // past a blind corner's 3 in filler: the gap and the leftover inches join that filler (under 8 in no cabinet fits)
-  if (edge === "ret") return cornerFillers(3 + g, 1).reduce((t, w) => t + fillerCost(w), 0);
+  // past the filler at a corner or a side wall: the gap and the leftover inches join that filler (under 8 in no cabinet fits)
+  if (typeof edge !== "string") {
+    const list = endFillers(edge[0] + g, edge);
+    return fillersCost(list) + (list.length > 1 ? 0.6 : 0);
+  }
   if (edge === "block") return g >= 9 - 1e-6 ? 0 : fillerCost(g);
   if (edge === "corner") return g > 0.25 && g < 9 - 1e-6 ? 4 + awkward(g) : 0;
   return awkward(g) + narrowEnd(g);
 }
+const fillersCost = (list: number[]) => list.reduce((t, w) => t + fillerCost(w), 0);
 /** Each cabinet box a gap is filled with costs a little: fewer, wider cabinets read cleaner (B36 + B33, not B21 + B21 + B27). */
 const BOX = 0.3;
 const boxes = (g: number) => (g >= 9 - 1e-6 ? Math.ceil(g / 36 - 1e-9) : 0);
 /** The odd inches of a gap filled with cabinets end up as a small filler between them and the next piece. */
 const oddFiller = (g: number) => (g >= 9 - 1e-6 && g - 3 * Math.floor(g / 3 + 1e-9) >= 0.5 ? 0.2 : 0);
-/** A gap at a span edge: its filler and its cabinet boxes. */
-const gapCost = (g: number, edge: Edge) => edgeGap(g, edge) + BOX * boxes(g) + oddFiller(g);
-type Edge = "corner" | "block" | "plain" | "ret";
-const aEdge = (sp: Span): Edge => (sp.aCorner ? "corner" : sp.aBlock ? "block" : sp.aRet ? "ret" : "plain");
-const bEdge = (sp: Span): Edge => (sp.bCorner ? "corner" : sp.bBlock ? "block" : sp.bRet ? "ret" : "plain");
+/** A gap at a span edge: its filler and its cabinet boxes (a side wall's filler takes the odd inches). */
+const gapCost = (g: number, edge: Edge) => edgeGap(g, edge) + BOX * boxes(g) + (edge === STOP_FILL ? 0 : oddFiller(g));
+/** What a gap ends at: a corner cabinet, a fridge or tall unit, nothing special, or an end that needs one of these fillers. */
+type Edge = "corner" | "block" | "plain" | number[];
+const aEdge = (sp: Span): Edge => (sp.aCorner ? "corner" : sp.aBlock ? "block" : sp.aFill || "plain");
+const bEdge = (sp: Span): Edge => (sp.bCorner ? "corner" : sp.bBlock ? "block" : sp.bFill || "plain");
 
 /**
  * Spots for a piece in [a, b]: 3 in steps from the start, and near the end also 3 in steps from the
  * end (so the odd inches can sit at either end; further from the end they land in a gap with
- * cabinets in it, where they make a small filler either way).
+ * cabinets in it, where they make a small filler either way). `all`: from the end over the whole
+ * stretch, so a side wall's filler can take the odd inches.
  */
-function positions(a: number, b: number, w: number): number[] {
+function positions(a: number, b: number, w: number, all = false): number[] {
   const out: number[] = [];
   for (let x = a; x + w <= b + 1e-6; x += 3) out.push(round2(x));
   const e = round2(b - w);
   const odd = round2((b - a - w) % 3);
-  if (odd > 0.01 && Math.abs(odd - 3) > 0.01) for (let x = e; x >= a - 1e-6 && x >= e - 12 - 1e-6; x -= 3) out.push(round2(x));
+  if (odd > 0.01 && Math.abs(odd - 3) > 0.01) for (let x = e; x >= a - 1e-6 && (all || x >= e - 12 - 1e-6); x -= 3) out.push(round2(x));
   else if (e >= a - 1e-6 && !out.some((v) => Math.abs(v - e) < 0.01)) out.push(e);
   return out;
 }
@@ -745,48 +854,64 @@ function wallRun(g: KGeo): number {
 
 /**
  * The best plan, searched with the full size appliances and, under 11 ft of run, also with an
- * 18 in dishwasher and a 24 in range (used only when they make the kitchen work better).
+ * 18 in dishwasher and a 24 in range (used only when they make the kitchen work better). When
+ * something still does not fit, a smaller sink and stove may do it, and a smaller fridge when the
+ * sink, stove or fridge itself is missing.
  */
 function cachedPlan(g: KGeo, island?: { cx: number; half: number }): KitchenPlan {
-  const key = JSON.stringify([g.shape, g.walls, g.pen !== undefined ? g.penSpec : 0, !!g.island, g.rw, g.fw, g.panel, g.tallUnits, g.k.appliances, island ? [round2(island.cx), round2(island.half)] : null]);
+  const app = g.k.appliances || ({} as KitchenSpec["appliances"]);
+  const key = JSON.stringify([g.shape, g.walls, g.pen !== undefined ? g.penSpec : 0, !!g.island, g.rw, g.fw, g.panel, g.tallUnits, app, g.stopLo, g.stopHi, g.window, g.across, island ? [round2(island.cx), round2(island.half)] : null]);
   const hit = PLAN_CACHE.get(key);
   if (hit) return hit;
-  const app = g.k.appliances || ({} as KitchenSpec["appliances"]);
-  const opts: PlanOpts[] = [{ dw: DW_WIDTH, rw: g.rw, island }];
-  if (wallRun(g) < COMPACT_RUN - 0.01) {
-    const dws = app.dishwasher ? [DW_WIDTH, DW_SLIM] : [DW_WIDTH];
-    const rws = app.range && g.rw > RANGE_SLIM ? [g.rw, RANGE_SLIM] : [g.rw];
-    for (const dw of dws) for (const rw of rws) if (dw !== DW_WIDTH || rw !== g.rw) opts.push({ dw, rw, island });
-  }
-  // every blind corner at full size may also be a BBC45, when its run has the 3 in to give
-  const full = g.corners.map((c) => c.width);
-  const wide = g.corners
-    .map((c, i) => ({ c, i }))
-    .filter(({ c }) => c.type === "BBC" && c.width === CORNER_W.BBC && g.use[c.owner][1] - g.use[c.owner][0] >= BBC_WIDE - CORNER_W.BBC + 9 - 0.01)
-    .map(({ i }) => i);
-  const widthSets: number[][] = [];
-  for (let m = 0; m < 1 << wide.length; m++) widthSets.push(full.map((w, i) => (wide.some((j, bit) => j === i && m & (1 << bit)) ? BBC_WIDE : w)));
+  const asked = { corners: g.corners, fw: g.fw };
+  const choices = cornerChoices(g);
   let plan: KitchenPlan | undefined;
-  for (const widths of widthSets) {
-    setCornerWidths(g, widths);
-    const nWide = widths.filter((w, i) => w !== full[i]).length;
-    for (const o of opts) {
-      const p = planKitchen(g, o);
-      const compact = { dw: o.dw !== DW_WIDTH, range: o.rw !== g.rw };
-      p.cost += COMPACT_COST * ((compact.dw ? 1 : 0) + (compact.range ? 1 : 0)) + BBC_WIDE_COST * nWide;
-      if (compact.dw || compact.range) p.compact = { dw: compact.dw && !!p.dw, range: compact.range && !!p.range };
-      p.cornerWidths = widths;
-      if (!plan || p.cost < plan.cost - 1e-9) plan = p;
+  const search = (opts: PlanOpts[]) => {
+    for (const { corners, cost } of choices) {
+      if (plan && cost >= plan.cost) break;
+      setCorners(g, corners);
+      for (const o of opts) {
+        const compact = { dw: o.dw !== DW_WIDTH, range: o.rw !== g.rw };
+        const extra = cost + COMPACT_COST * ((compact.dw ? 1 : 0) + (compact.range ? 1 : 0)) + SMALL_FRIDGE * (o.fridge ? FRIDGE_WIDTHS.indexOf(g.fridge) - FRIDGE_WIDTHS.indexOf(o.fridge) : 0);
+        g.fw = o.fridge ? o.fridge + FRIDGE_GAP : asked.fw;
+        const p = planKitchen(g, o, plan ? plan.cost - extra : Infinity);
+        if (!p) continue;
+        plan = {
+          ...p,
+          cost: p.cost + extra,
+          corners,
+          fridgeWidth: o.fridge || g.fridge,
+          compact: { dw: compact.dw && p.dw ? o.dw : undefined, range: compact.range && p.range ? o.rw : undefined, fridge: p.fridge ? o.fridge : undefined },
+        };
+      }
     }
+  };
+  const opts: PlanOpts[] = [];
+  const small = wallRun(g) < COMPACT_RUN - 0.01;
+  const dws = app.dishwasher ? [DW_WIDTH, DW_SLIM] : [DW_WIDTH];
+  for (const dw of small ? dws : [DW_WIDTH]) for (const rw of small && app.range && g.rw > RANGE_SLIM ? [g.rw, RANGE_SLIM] : [g.rw]) opts.push({ dw, rw, island });
+  search(opts);
+  const missing = (p = plan) => [app.sink && !p?.sink, app.range && !p?.range, app.fridge && !p?.fridge].filter(Boolean).length;
+  const count = (p = plan) => missing(p) + (app.dishwasher && !p?.dw ? 1 : 0);
+  if (count()) {
+    const before = plan;
+    const all = !missing();
+    const smaller = (list: number[], w: number) => list.filter((v) => v < w && v <= 30).reverse();
+    const fridges = [undefined, ...(app.fridge && !all ? smaller(FRIDGE_WIDTHS, g.fridge) : [])];
+    const ranges = [g.rw, ...(app.range ? smaller(RANGE_WIDTHS, g.rw) : [])];
+    search(fridges.flatMap((fridge) => ranges.flatMap((rw) => dws.map((dw) => ({ dw, rw, fridge, smallSink: true, island })))));
+    if (count() >= count(before) && missing() >= missing(before)) plan = before; // smaller pieces that gain nothing
   }
-  setCornerWidths(g, full);
+  g.fw = asked.fw;
+  setCorners(g, asked.corners);
   if (PLAN_CACHE.size >= 64) PLAN_CACHE.delete(PLAN_CACHE.keys().next().value as string);
   PLAN_CACHE.set(key, plan!);
   return plan!;
 }
 const PLAN_CACHE = new Map<string, KitchenPlan>();
 
-function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
+/** The best plan that costs less than `limit`, if there is one. */
+function planKitchen(g: KGeo, o: PlanOpts, limit: number): KitchenPlan | undefined {
   const { k, runs, use, main, nWall } = g;
   const rw = o.rw;
   const app = k.appliances || ({} as KitchenSpec["appliances"]);
@@ -801,13 +926,13 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
   const hoodUp = !!(k.uppers && app.hood);
   const hoodEnd = (gap: number, edge: Edge) => (hoodUp && edge === "plain" && gap >= 12 - 1e-6 && gap < 13 - 1e-6 ? NARROW_HOOD : 0);
 
-  let best = Infinity;
+  let best = limit;
   let pick: { cfg: Config; s?: Cand; d?: Slot; r?: Cand } | undefined;
 
   for (const cfg of configs(g)) {
     if (cfg.cost >= best) continue;
     const spans = spansOf(g, cfg);
-    const blockers = (r: number) => cfg.fixed.filter((f) => f.run === r && f.kind !== "panel");
+    const blockers = (r: number) => cfg.fixed.filter((f) => f.run === r && (f.kind === "fridge" || f.kind === "tall"));
     const edges = (r: number, s: Span): [number, number] => [s.aBlock ? s.a : 0, s.bBlock ? s.b : runs[r].length];
     // longest free span on each wall run (for "the range belongs on another wall")
     const freeOn = spans.map((sp, r) => (r < nWall ? Math.max(0, ...sp.map((s) => s.b - s.a)) : 0));
@@ -826,17 +951,26 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
       // the counter past the fridge's span (a corner it runs into) counts as it is
       const fsp = spans[fs.run].find((s) => (dir === 1 ? Math.abs(s.a - fe) < 0.01 : Math.abs(s.b - fe) < 0.01));
       const fixed = fsp ? Math.max(0, dir === 1 ? lim - fsp.b : fsp.a - lim) : Math.abs(lim - fe);
-      const [px, py] = point(fs.run, (fs.from + fs.to) / 2);
+      // the fridge stands at the outer side of its opening
+      const [px, py] = point(fs.run, dir === 1 ? fs.from + g.fw / 2 - FRIDGE_GAP / 2 : fs.to - g.fw / 2 + FRIDGE_GAP / 2);
       F = { run: fs.run, dir, fe, lim, fixed, px, py, c0: landFridge(sideLand(Math.abs(lim - fe), fixed)) };
     }
+
+    // the fridge stands 30 in out: on the next wall it can stop an oven or dishwasher door
+    const fridgeBox = cfg.fridge && runRect(runs[cfg.fridge.run], cfg.fridge.from, cfg.fridge.to, 0, FRIDGE_DEPTH);
+    const blocked = (r: number, from: number, to: number) => {
+      if (!fridgeBox || r === cfg.fridge!.run) return 0;
+      const d = runRect(runs[r], from + 0.5, to - 0.5, BASE_DEPTH + 1.5, BASE_DEPTH + DOOR_OUT);
+      return d.x0 < fridgeBox.x1 && fridgeBox.x0 < d.x1 && d.y0 < fridgeBox.y1 && fridgeBox.y0 < d.y1 ? DOOR_BLOCKED : 0;
+    };
 
     // Filler gaps and cabinet boxes in every span as it is; each candidate carries the change its own
     // placement makes (gap), so the bounds below see it before the pair is tried.
     // an empty span: beside a blind corner's return its fillers take the leftover, otherwise one filler (or cabinets)
     const spanAwk = (sp: Span) =>
-      sp.aRet && sp.bRet
-        ? cornerFillers(sp.b - sp.a + 6, 2).reduce((t, w) => t + fillerCost(w), 0) + BOX * boxes(sp.b - sp.a)
-        : gapCost(sp.b - sp.a, sp.aRet || sp.bRet ? "ret" : sp.aCorner || sp.bCorner ? "corner" : sp.aBlock || sp.bBlock ? "block" : "plain");
+      sp.aFill && sp.bFill
+        ? fillersCost(endFillers(sp.b - sp.a + sp.aFill[0] + sp.bFill[0], sp.aFill, sp.bFill)) + BOX * boxes(sp.b - sp.a)
+        : gapCost(sp.b - sp.a, sp.aFill || sp.bFill || (sp.aCorner || sp.bCorner ? "corner" : sp.aBlock || sp.bBlock ? "block" : "plain"));
     const awkTotal = spans.reduce((t, sp) => t + sp.reduce((u, x) => u + spanAwk(x), 0), 0);
     const placed = (sp: Span, a: number, b: number) => gapCost(a - sp.a, aEdge(sp)) + gapCost(sp.b - b, bEdge(sp)) - spanAwk(sp);
     const legTo = (px: number, py: number) => (F ? leg(Math.hypot(px - F.px, py - F.py) / 12) : 0);
@@ -847,12 +981,12 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
     if (wantSink) {
       for (let r = 0; r < runs.length; r++) {
         const short = use[r][1] - use[r][0] < 54;
-        const widths = short ? [...SINK_WIDTHS, 24] : SINK_WIDTHS;
+        const widths = short || o.smallSink ? [...SINK_WIDTHS, 24] : SINK_WIDTHS;
         const runCost = r === main ? 0 : r === g.pen ? 12 : 8;
         for (const sp of spans[r]) {
           const [le, re] = edges(r, sp);
           for (const w of widths) {
-            for (const from of positions(sp.a, sp.b, w)) {
+            for (const from of positions(sp.a, sp.b, w, g.stopLo[r] || g.stopHi[r])) {
               const to = round2(from + w);
               const land = landSink(sideLand(from - le, Math.max(0, sp.a - le)), sideLand(re - to, Math.max(0, re - sp.b)));
               const c = (from + to) / 2;
@@ -860,13 +994,17 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
               // with an island the sink faces it: on (or near) the island's center line
               const off = o.island ? Math.abs(px - o.island.cx) : 0;
               const facing = o.island ? off * ISLAND_SINK + Math.max(0, off - (o.island.half - 12)) * ISLAND_SINK_OFF : 0;
-              const c0 = land + (SINK_W_COST[w] ?? 0) + runCost + Math.abs(c - mid(r)) / (r === main ? 24 : 48) + facing;
+              const c0 = land + (SINK_W_COST[w] ?? 0) + runCost + Math.abs(c - mid(r)) / (r === main ? 24 : 48) + facing + windowCost(g, r, sp, c);
               const cand: Cand = { run: r, from, to, span: sp, le, re, land, c0, lb: 0, px, py, leg: legTo(px, py), gap: 0 };
               // each dishwasher spot: the span cost of the pair, and the sink landing with the dishwasher top
               // counted as it is (a gap past it under 9 in is only a filler), its change carried in c
               cand.dws = dwOptions(g, cand, wantDw, o.dw).map((d) => {
                 const dl = sinkLand(cand, d.slot, le, re);
-                return { ...d, c: d.c + dl - land, land: dl, gap: placed(sp, d.slot ? Math.min(from, d.slot.from) : from, d.slot ? Math.max(to, d.slot.to) : to) };
+                const a = d.slot ? Math.min(from, d.slot.from) : from;
+                const b = d.slot ? Math.max(to, d.slot.to) : to;
+                const sliver = (gap: number) => (gap >= 0.5 && gap < 9 - 1e-6 ? END_FILLER : 0);
+                const atEnd = (aEdge(sp) === "plain" && !g.cornerLo[r] ? sliver(a - sp.a) : 0) + (bEdge(sp) === "plain" && !g.cornerHi[r] ? sliver(sp.b - b) : 0);
+                return { ...d, c: d.c + dl - land + atEnd + (d.slot ? blocked(r, d.slot.from, d.slot.to) : 0), land: dl, gap: placed(sp, a, b) };
               });
               cand.lb = c0 + cand.leg + Math.min(...cand.dws.map((d) => d.c + d.gap));
               sinks.push(cand);
@@ -884,7 +1022,7 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
       for (let r = 0; r < nWall; r++) {
         for (const sp of spans[r]) {
           const [le, re] = edges(r, sp);
-          for (const from of positions(sp.a, sp.b, rw)) {
+          for (const from of positions(sp.a, sp.b, rw, g.stopLo[r] || g.stopHi[r])) {
             const to = round2(from + rw);
             const land = landRange(sideLand(from - le, Math.max(0, sp.a - le)), sideLand(re - to, Math.max(0, re - sp.b)));
             const c = (from + to) / 2;
@@ -892,9 +1030,10 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
             // never right at an open run end: 12 in of counter beyond it keeps pot handles over the counter
             const openLo = !sp.aBlock && !g.cornerLo[r] ? Math.max(0, 12 - from) : 0;
             const openHi = !sp.bBlock && !g.cornerHi[r] ? Math.max(0, 12 - (runs[r].length - to)) : 0;
+            const wall = (!sp.aBlock && g.stopLo[r] && from < RANGE_WALL_GAP) || (!sp.bBlock && g.stopHi[r] && runs[r].length - to < RANGE_WALL_GAP) ? RANGE_WALL : 0;
             const gap = placed(sp, from, to);
             const hood: [number, number] = [hoodEnd(from - sp.a, aEdge(sp)), hoodEnd(sp.b - to, bEdge(sp))];
-            const c0 = land + Math.abs(c - mid(r)) / 48 + (openLo + openHi) * RANGE_END + gap + hood[0] + hood[1];
+            const c0 = land + Math.abs(c - mid(r)) / 48 + (openLo + openHi) * RANGE_END + wall + blocked(r, from, to) + gap + hood[0] + hood[1];
             const lg = legTo(px, py);
             ranges.push({ run: r, from, to, span: sp, le, re, land, c0, lb: c0 + lg, px, py, leg: lg, gap, hood });
           }
@@ -938,6 +1077,8 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
               rle = Math.max(rle, S.to);
             }
             x += sinkLand(S, D.slot, sle, sre) - D.land;
+            const win = windowAt(g, S.run, S.span, (S.from + S.to) / 2);
+            if (win && win.from < R.to - 0.01 && R.from < win.to - 0.01) x += WINDOW_HIT;
             // the range's side toward the sink runs past the dishwasher when it stands between them
             const dw = D.slot ? D.slot.to - D.slot.from : 0;
             const rdl = D.slot && Math.abs(rle - S.to) < 0.01 && Math.abs(D.slot.from - S.to) < 0.01 ? dw : 0;
@@ -994,8 +1135,8 @@ function planKitchen(g: KGeo, o: PlanOpts): KitchenPlan {
     }
   }
 
+  if (!pick) return undefined;
   const plan: KitchenPlan = { talls: [], cost: best };
-  if (!pick) return plan;
   const slot = (c?: { run: number; from: number; to: number }) => (c ? { run: c.run, from: c.from, to: c.to } : undefined);
   plan.sink = slot(pick.s);
   plan.dw = slot(pick.d);
@@ -1017,7 +1158,33 @@ function sinkLand(S: Cand, d: Slot | undefined, le: number, re: number): number 
   return landSink(sideLand(S.from - le, Math.max(0, S.span.a - le), dl), sideLand(re - S.to, Math.max(0, re - S.span.b), dr));
 }
 
-/** Dishwasher spots beside a sink: room to stand at the open door, never at an open run end. */
+/**
+ * Where a window centered on `c` can go on run `r`: clear of the corner wall cabinets and of a
+ * fridge or tall unit beside the span. `off` is how far it ends up from `c`; undefined when the
+ * window is on another run or there is none.
+ */
+function windowAt(g: KGeo, r: number, sp: Span, c: number): { from: number; to: number; off: number } | undefined {
+  if (!g.window || g.window.run !== r) return undefined;
+  const w = g.window.width;
+  const own = (end: End) => g.corners.some((x) => x.owner === r && x.ownerEnd === end && x.ret !== g.pen);
+  const lo = sp.aBlock ? sp.a : g.cornerLo[r] ? (own("lo") ? BASE_DEPTH : WALL_DEPTH) : 0;
+  const penHere = g.pen !== undefined && r === g.main; // no wall cabinets at a peninsula
+  const hi = sp.bBlock ? sp.b : g.runs[r].length - (g.cornerHi[r] && !penHere ? (own("hi") ? BASE_DEPTH : WALL_DEPTH) : 0);
+  const room = hi - lo;
+  if (w > room) return { from: round2(lo), to: round2(hi), off: w };
+  const from = Math.min(hi - w, Math.max(lo, c - w / 2));
+  return { from: round2(from), to: round2(from + w), off: round2(Math.abs(from + w / 2 - c)) };
+}
+
+/** What a sink centered on `c` of run `r` costs with the window: on its wall, under its middle. */
+function windowCost(g: KGeo, r: number, sp: Span, c: number): number {
+  if (!g.window) return 0;
+  const at = windowAt(g, r, sp, c);
+  if (!at) return WINDOW_AWAY;
+  return at.off > 0.01 ? WINDOW_OFF + at.off * 3 : 0;
+}
+
+/** Dishwasher spots beside a sink: room to stand at the open door, and away from an open run end when it can. */
 function dwOptions(g: KGeo, S: Cand, want: boolean, width = DW_WIDTH): DwOpt[] {
   const none: DwOpt = { c: want ? 300 : 0 };
   if (!want) return [none];
@@ -1033,10 +1200,9 @@ function dwOptions(g: KGeo, S: Cand, want: boolean, width = DW_WIDTH): DwOpt[] {
     if (from < sp.a - 0.01 || to > sp.b + 0.01) continue;
     if (g.cornerLo[r] && from < reach - 0.01) continue;
     if (g.cornerHi[r] && L - to < reach - 0.01) continue;
-    if (!g.cornerLo[r] && !sp.aBlock && from - sp.a < 9 - 0.01) continue;
-    if (!g.cornerHi[r] && !sp.bBlock && sp.b - to < 9 - 0.01) continue;
+    const atEnd = (!g.cornerLo[r] && !g.stopLo[r] && !sp.aBlock && from - sp.a < 9 - 0.01) || (!g.cornerHi[r] && !g.stopHi[r] && !sp.bBlock && sp.b - to < 9 - 0.01);
     const besideTall = (sp.aBlock && Math.abs(from - sp.a) < 0.01) || (sp.bBlock && Math.abs(to - sp.b) < 0.01);
-    out.push({ slot: { run: r, from: round2(from), to: round2(to) }, c: besideTall ? 3 : 0 });
+    out.push({ slot: { run: r, from: round2(from), to: round2(to) }, c: (besideTall ? 3 : 0) + (atEnd ? DW_AT_END : 0) });
   }
   out.push(none);
   return out;
@@ -1064,12 +1230,13 @@ function layKitchen(area: Area, k: KitchenSpec): AreaLayout {
 function buildKitchen(area: Area, g: KGeo, planned?: { cx: number; half: number }): { layout: AreaLayout; island?: IslandFit } {
   const k = g.k;
   const plan = cachedPlan(g, planned);
-  if (plan.cornerWidths) setCornerWidths(g, plan.cornerWidths);
+  if (plan.corners) setCorners(g, plan.corners);
   const { runs } = g;
   const ceiling = k.ceiling || 96;
+  const spot = windowSpot(g, plan);
 
   runs.forEach((run, r) => buildBase(g, plan, run, r));
-  if (k.uppers) runs.forEach((run, r) => r < g.nWall && buildUppers(g, plan, run, r));
+  if (k.uppers) runs.forEach((run, r) => r < g.nWall && buildUppers(g, plan, run, r, spot?.run === r ? spot : undefined));
   runs.forEach(mergeFillers);
 
   // Counters and finished ends.
@@ -1080,17 +1247,17 @@ function buildKitchen(area: Area, g: KGeo, planned?: { cx: number; half: number 
       run.finishedEnds = run.pieces.length ? ["end"] : [];
       return;
     }
-    const parts = run.pieces.filter((p) => p.elevation < 1 && !["fridge", "tall", "end-panel"].includes(p.kind));
+    const parts = run.pieces.filter((p) => p.elevation < 1 && !["fridge", "tall", "end-panel"].includes(p.kind) && !(p.kind === "filler" && p.height > BASE_HEIGHT));
     if (parts.length) {
       run.counter = { from: Math.min(...parts.map((p) => p.x)), to: round2(Math.max(...parts.map((p) => p.x + p.width))), depth: COUNTER_DEPTH };
-      // the counter of a return run runs on into the corner
-      if (g.corners.some((c) => c.ret === r && c.retEnd === "lo")) run.counter.from = 0;
-      if (g.corners.some((c) => c.ret === r && c.retEnd === "hi")) run.counter.to = L;
+      // the counter of a run that stops at the corner square runs on into the corner
+      if (butts(g.corners, r, "lo")) run.counter.from = 0;
+      if (butts(g.corners, r, "hi")) run.counter.to = L;
     }
     const ends: Array<"start" | "end"> = [];
-    if (!g.cornerLo[r]) ends.push("start");
+    if (!g.cornerLo[r] && !g.stopLo[r]) ends.push("start");
     // with a peninsula the main run's corner cabinet shows its side to the seating side
-    if (!g.cornerHi[r] || (g.pen !== undefined && r === g.main)) ends.push("end");
+    if ((!g.cornerHi[r] && !g.stopHi[r]) || (g.pen !== undefined && r === g.main)) ends.push("end");
     run.finishedEnds = run.pieces.length ? ends : [];
   });
 
@@ -1101,8 +1268,62 @@ function buildKitchen(area: Area, g: KGeo, planned?: { cx: number; half: number 
   }
 
   const layout: AreaLayout = { areaId: area.id, kind: "kitchen", runs, ceiling, bounds: boundsOf(runs), checks: [] };
-  layout.checks = nkbaChecks(g, layout, plan, island);
+  if (spot) layout.window = { run: spot.run, from: spot.from, to: spot.to, sill: WINDOW_SILL, head: Math.max(WINDOW_SILL + 12, Math.min(WINDOW_HEAD, ceiling - 6)) };
+  if (g.across) layout.across = g.across;
+  if (k.stops) layout.stops = { left: !!k.stops.left, right: !!k.stops.right };
+  const out = leftOut(g, plan, island);
+  if (out.length) layout.leftOut = out;
+  layout.checks = nkbaChecks(g, layout, plan, island, spot);
   return { layout, island };
+}
+
+/** What was asked for and is not in the plan. */
+function leftOut(g: KGeo, plan: KitchenPlan, island: IslandFit | undefined): LeftOut[] {
+  const app = g.k.appliances || ({} as KitchenSpec["appliances"]);
+  const out: LeftOut[] = [];
+  if (app.sink && !plan.sink) out.push("sink");
+  if (app.dishwasher && !plan.dw) out.push("dishwasher");
+  if (app.range && !plan.range) out.push("range");
+  if (app.fridge && !plan.fridge) out.push("fridge");
+  if (plan.talls.length < g.tallUnits) out.push("tall");
+  if (island && !island.run) out.push("island");
+  if (noPeninsula(g)) out.push("peninsula");
+  return out;
+}
+
+/** A peninsula was asked for, on a shape that can have one, and its wall is too short. */
+const noPeninsula = (g: KGeo) => !!g.k.peninsula && (g.shape === "one-wall" || g.shape === "L") && g.pen === undefined;
+
+interface WindowSpot {
+  run: number;
+  from: number;
+  to: number;
+  /** How far its middle is from the sink's (undefined: the sink is on another wall, or there is none). */
+  off?: number;
+  /** The stove stands in front of it. */
+  hit: boolean;
+}
+
+/** Where the window is: over the middle of the sink when the sink is on its wall, else near the middle of the wall. */
+function windowSpot(g: KGeo, plan: KitchenPlan): WindowSpot | undefined {
+  if (!g.window) return undefined;
+  const r = g.window.run;
+  const on = [plan.fridge, plan.panel, ...plan.talls].filter((s): s is Slot => !!s && s.run === r).sort((a, b) => a.from - b.from);
+  const mid = g.runs[r].length / 2;
+  const sink = plan.sink?.run === r ? (plan.sink.from + plan.sink.to) / 2 : undefined;
+  const c = sink ?? mid;
+  // the open stretch between tall pieces that holds the sink, or the longest one
+  const spans: Span[] = [];
+  let a = 0;
+  for (const s of [...on, { from: g.runs[r].length, to: g.runs[r].length }]) {
+    if (s.from > a + 0.01) spans.push({ a, b: s.from, aBlock: a > 0, bBlock: s.from < g.runs[r].length, aCorner: false, bCorner: false });
+    a = Math.max(a, s.to);
+  }
+  const sp = spans.find((x) => sink !== undefined && x.a <= sink && x.b >= sink) || [...spans].sort((x, y) => y.b - y.a - (x.b - x.a))[0];
+  const at = sp && windowAt(g, r, sp, c);
+  if (!at || at.to - at.from < 6) return undefined;
+  const R = plan.range;
+  return { run: r, from: at.from, to: at.to, off: sink === undefined ? undefined : at.off, hit: !!R && R.run === r && at.from < R.to - 0.01 && R.from < at.to - 0.01 };
 }
 
 function buildBase(g: KGeo, plan: KitchenPlan, run: Run, r: number) {
@@ -1114,25 +1335,20 @@ function buildBase(g: KGeo, plan: KitchenPlan, run: Run, r: number) {
   }
   const items: Item[] = [];
   const base = (kind: PieceKind, label: string, doors: number, drawers: number): Omit<Piece, "id" | "x" | "width"> => ({ kind, height: BASE_HEIGHT, depth: BASE_DEPTH, elevation: 0, doors, drawers, label });
-  // cabinetry runs from cs to ce: a return run stops at the face of the cabinet that holds the corner
-  const cs = g.corners.some((c) => c.ret === r && c.retEnd === "lo") ? Math.min(L, BASE_DEPTH) : 0;
-  const ce = g.corners.some((c) => c.ret === r && c.retEnd === "hi") ? Math.max(cs, L - BASE_DEPTH) : L;
+  // cabinetry runs from cs to ce: a run that butts into a corner stops at the corner square
+  const cs = butts(g.corners, r, "lo") ? Math.min(L, BASE_DEPTH) : 0;
+  const ce = butts(g.corners, r, "hi") ? Math.max(cs, L - BASE_DEPTH) : L;
   let retLoEnd = cs;
-  // Blind corner on the other run: a filler of 3 in (2 in at the least, and it takes the remainder)
-  // keeps this run's doors and pulls clear of the corner cabinet's door. It is laid with the fill below.
-  let fillLo = false;
-  let fillHi = false;
+  // Beside a blind or closed corner: a filler of 3 in (2 in at the least, and it takes the remainder) keeps this
+  // run's doors and pulls clear of the other run. At a side wall: 1.5 in. They are laid with the fill below.
+  const fillLo = buttFill(g.corners, r, "lo") ? RET_FILL : g.stopLo[r] ? STOP_FILL : undefined;
+  const fillHi = buttFill(g.corners, r, "hi") ? RET_FILL : g.stopHi[r] ? STOP_FILL : undefined;
   for (const c of [...g.corners].sort((a, b) => (a.retEnd === "lo" ? 0 : 1) - (b.retEnd === "lo" ? 0 : 1))) {
     if (c.owner === r && c.width > 0) {
       const from = c.ownerEnd === "lo" ? 0 : L - c.width;
       items.push({ from, to: from + c.width, p: base("corner-base", `${c.type}${c.width}`, 1, c.type === "LS" ? 0 : 1) });
     }
-    if (c.ret === r && c.retWidth > 0) {
-      if (c.type === "BBC") {
-        if (c.retEnd === "lo") fillLo = true;
-        else fillHi = true;
-        continue;
-      }
+    if (c.ret === r && c.type === "LS") {
       // lazy susan: its second leaf
       const from = c.retEnd === "lo" ? cs : Math.max(retLoEnd, ce - c.retWidth);
       const to = c.retEnd === "lo" ? Math.min(ce, cs + c.retWidth) : ce;
@@ -1148,8 +1364,7 @@ function buildBase(g: KGeo, plan: KitchenPlan, run: Run, r: number) {
     items.push({ from: plan.range!.from, to: plan.range!.to, p: { kind: "range", height: COUNTER_HEIGHT, depth: 25, elevation: 0, doors: 0, drawers: 0, label: `R${w}`, appliance: true } });
   }
   if (on(plan.fridge)) {
-    const w = Math.round(plan.fridge!.to - plan.fridge!.from);
-    items.push({ from: plan.fridge!.from, to: plan.fridge!.to, p: { kind: "fridge", height: 70, depth: FRIDGE_DEPTH, elevation: 0, doors: 0, drawers: 0, label: `REF${w}`, appliance: true } });
+    items.push({ from: plan.fridge!.from, to: plan.fridge!.to, p: { kind: "fridge", height: 70, depth: FRIDGE_DEPTH, elevation: 0, doors: 0, drawers: 0, label: `REF${plan.fridgeWidth || g.fridge}`, appliance: true } });
   }
   if (on(plan.panel)) {
     // full-height panel on the counter side: it carries the deep cabinet over the fridge
@@ -1163,18 +1378,26 @@ function buildBase(g: KGeo, plan: KitchenPlan, run: Run, r: number) {
   items.sort((a, b) => a.from - b.from);
 
   const drawerNear = on(plan.range) ? [(plan.range!.from + plan.range!.to) / 2] : [];
-  const corner = (a: number, b: number) => {
-    const lo = fillLo && Math.abs(a - cs) < 0.01;
-    const hi = fillHi && Math.abs(b - ce) < 0.01;
-    return lo && hi ? "both" : lo ? "start" : hi ? "end" : undefined;
-  };
+  // the fillers a gap needs at an end of the run
+  const ends = (a: number, b: number) => ({ lead: Math.abs(a - cs) < 0.01 ? fillLo : undefined, trail: Math.abs(b - ce) < 0.01 ? fillHi : undefined });
+  // a tall piece against a side wall: the filler runs the full height
+  const tallFiller = (from: number, to: number) => add(run, { kind: "filler", x: round2(from), width: round2(to - from), height: g.top, depth: BASE_DEPTH, elevation: 0, doors: 0, drawers: 0, label: `F${Math.round(to - from)}` });
+  const isTall = (it?: Item) => !!it && (it.p.kind === "fridge" || it.p.kind === "tall");
   let x = cs;
+  let prev: Item | undefined;
   for (const it of items) {
-    if (it.from > x + 0.25) fillBase(run, x, it.from, { drawerNear, corner: corner(x, it.from) });
+    if (it.from > x + 0.25) {
+      if (!prev && g.stopLo[r] && isTall(it)) tallFiller(x, it.from);
+      else fillBase(run, x, it.from, { drawerNear, ...ends(x, it.from) });
+    }
     add(run, { ...it.p, x: round2(it.from), width: round2(it.to - it.from) });
     x = Math.max(x, it.to);
+    prev = it;
   }
-  if (ce > x + 0.25) fillBase(run, x, ce, { drawerNear, corner: corner(x, ce), restAtStart: !g.cornerHi[r] && x > cs + 0.25 });
+  if (ce > x + 0.25) {
+    if (g.stopHi[r] && isTall(prev)) tallFiller(x, ce);
+    else fillBase(run, x, ce, { drawerNear, ...ends(x, ce), restAtStart: !g.cornerHi[r] && !g.stopHi[r] && x > cs + 0.25 });
+  }
 }
 
 /** Two fillers side by side become one (a remainder next to a corner or hood filler). */
@@ -1197,94 +1420,176 @@ function mergeFillers(run: Run) {
   if (drop.size) run.pieces = run.pieces.filter((p) => !drop.has(p));
 }
 
-function buildUppers(g: KGeo, plan: KitchenPlan, run: Run, r: number) {
+/** What a stretch of wall cabinets ends at. "gap": a window or a stove without a hood, where odd inches just leave the gap wider. */
+type UpEdge = "open" | "block" | "corner" | "ret" | "stop" | "hood" | "gap";
+
+/** The hood has the same filler on both sides, 1 in at least so the cabinet doors clear it. */
+const HOOD_FILL_MIN = 1;
+const HOOD_FILL_MAX = 3;
+
+interface UpFill {
+  cost: number;
+  lead: number;
+  widths: number[];
+  trail: number;
+}
+
+/** Cost of `extra` leftover inches put at an edge that already has a filler of `own` inches. */
+function upFillerCost(edge: UpEdge, own: number, extra: number): number {
+  const w = own + extra;
+  if (edge === "gap" || w < 0.01) return 0;
+  if (edge === "ret" || edge === "stop") return w <= 3 + 1e-6 ? 0 : 0.4 + (w - 3) * 0.6;
+  if (extra < 0.01) return 0;
+  return (edge === "open" ? 4 : edge === "hood" ? 1.5 + extra * 0.25 + Math.max(0, w - HOOD_FILL_MAX) : 0.3) + extra * 0.05;
+}
+
+/**
+ * Wall cabinets for [from, to): 9 to 36 in wide in 3 in steps, as few as look right, with their
+ * joints over the joints of the base cabinets (`seams`) where that costs no extra narrow box, and
+ * hardly ever over the middle of the sink. When nothing fits, a cabinet may stand tight to the hood
+ * (or closer to the corner): better than a wide board there.
+ */
+function splitUppers(from: number, to: number, left: UpEdge, right: UpEdge, hood: number, seams: number[], sink?: Slot): UpFill {
+  const len = round2(to - from);
+  const own = (e: UpEdge, last = false) => (e === "ret" ? (last ? [FILL_LAST] : RET_FILL) : e === "stop" ? STOP_FILL : e === "hood" && !last ? [hood] : [0]);
+  let best: UpFill | undefined;
+  for (const last of [false, true]) {
+    if (best) break;
+    for (const a of own(left, last)) {
+      for (const b of own(right, last)) {
+        const room = round2(len - a - b);
+        if (room < 9 - 1e-6) continue;
+        const sum = 3 * Math.floor(room / 3 + 1e-6);
+        const rest = round2(room - sum);
+        for (const share of rest > 0.01 ? [0, 1, 0.5] : [0]) {
+          if (share === 0.5 && ![left, right].every((e) => e === "ret" || e === "stop")) continue;
+          const lead = a + rest * (1 - share);
+          const trail = b + rest * share;
+          const boxes = splitBoxes(from + lead, sum, seams, sink);
+          const tight = last && (left === "hood" || right === "hood") ? 4 : 0;
+          const cost = boxes.cost + tight + upFillerCost(left, a, lead - a) + upFillerCost(right, b, trail - b);
+          if (!best || cost < best.cost - 1e-9) best = { cost, lead: round2(lead), widths: boxes.widths, trail: round2(trail) };
+        }
+      }
+    }
+  }
+  // no cabinet fits: one filler, or just wall at an open run end, a window or a stove without a hood
+  const bare = [left, right].some((e) => e === "gap" || e === "open");
+  return best || { cost: 6, lead: bare ? 0 : len, widths: [], trail: 0 };
+}
+
+/** The cheapest way to cut `sum` inches starting at `x0` into wall cabinets. */
+function splitBoxes(x0: number, sum: number, seams: number[], sink?: Slot): { cost: number; widths: number[] } {
+  const n = Math.round(sum / 3);
+  const at: Array<{ cost: number; w: number }> = [{ cost: 0, w: 0 }];
+  for (let i = 1; i <= n; i++) {
+    at[i] = { cost: Infinity, w: 0 };
+    const joint = x0 + i * 3;
+    const overSink = !!sink && joint > sink.from && joint < sink.to;
+    const off = i < n && !seams.some((v) => Math.abs(v - joint) <= 1.5 + 0.01) ? (overSink ? 1.8 : 0.9) : 0;
+    for (let w = 12; w >= 3; w--) {
+      const prev = at[i - w];
+      if (!prev) continue;
+      const inches = w * 3;
+      // a box costs 1, a narrow one more; the last term keeps equal boxes equal
+      const cost = prev.cost + 1 + (inches < 12 ? 1.6 : inches < 15 ? 0.5 : 0) + off + inches * inches * 0.0004;
+      if (cost < at[i].cost - 1e-9) at[i] = { cost, w: inches };
+    }
+  }
+  const widths: number[] = [];
+  for (let i = n; i > 0 && at[i].w > 0; i -= at[i].w / 3) widths.unshift(at[i].w);
+  return { cost: at[n].cost, widths };
+}
+
+function buildUppers(g: KGeo, plan: KitchenPlan, run: Run, r: number, spot?: WindowSpot) {
   const L = run.length;
   const top = g.top;
   const h = round2(top - WALL_BOTTOM);
   if (h <= 0 || L <= 0) return;
-  type B = { from: number; to: number; kind: "corner" | "filler" | "hood" | "skip" | "fridge" };
-  const blocks: B[] = [];
-  let ws = 0;
-  let we = L;
   const retLo = g.corners.some((c) => c.ret === r && c.retEnd === "lo");
   const retHi = g.corners.some((c) => c.ret === r && c.retEnd === "hi");
-  if (retLo) ws = Math.min(L, WALL_DEPTH);
-  if (retHi) we = Math.max(ws, L - WALL_DEPTH);
-  // a 3 in filler where a return run's wall cabinets meet the corner one, when a cabinet still fits beside it
-  const fill3 = we - ws >= (retLo ? 3 : 0) + (retHi ? 3 : 0) + 9;
-  if (retLo && fill3) blocks.push({ from: ws, to: ws + 3, kind: "filler" });
-  if (retHi && fill3) blocks.push({ from: we - 3, to: we, kind: "filler" });
-  for (const c of g.corners) {
-    if (c.ret === g.pen) continue; // no wall cabinets on or toward a peninsula
-    if (c.owner === r && L >= 24) blocks.push(c.ownerEnd === "lo" ? { from: 0, to: 24, kind: "corner" } : { from: L - 24, to: L, kind: "corner" });
-  }
-  const on = (s?: Slot) => !!s && s.run === r;
-  for (const t of plan.talls) if (t.run === r) blocks.push({ from: t.from, to: t.to, kind: "skip" });
-  if (on(plan.panel)) blocks.push({ from: plan.panel!.from, to: plan.panel!.to, kind: "skip" });
-  if (on(plan.fridge)) blocks.push({ from: plan.fridge!.from, to: plan.fridge!.to, kind: "fridge" });
-  if (on(plan.range)) {
-    const { from, to } = plan.range!;
-    if (g.k.appliances?.hood) {
-      blocks.push({ from, to, kind: "hood" });
-      // 1 in filler each side so the wall cabinet doors clear the hood
-      for (const f of [
-        { from: from - 1, to: from },
-        { from: to, to: to + 1 },
-      ]) {
-        if (f.from < ws - 0.01 || f.to > we + 0.01) continue;
-        if (blocks.some((b) => b.from < f.to - 0.01 && f.from < b.to - 0.01)) continue;
-        blocks.push({ ...f, kind: "filler" });
-      }
-    } else blocks.push({ from, to, kind: "skip" });
-  }
-  blocks.sort((a, b) => a.from - b.from);
-  // the corner fillers are 3 in, or 2 in when that leaves wider cabinets beside them (a W27 and 2 in, not a W24 and 5 in)
-  const cornerFill = (f: B, room: number, atStart: boolean) => {
-    if (room - 3 < 9 - 0.01) return;
-    const sum = (len: number) => fillWidths(round2(len)).widths.reduce((t, w) => t + w, 0);
-    if (sum(room - 2) > sum(room - 3) + 0.01) {
-      if (atStart) f.to = f.from + 2;
-      else f.from = f.to - 2;
-    }
+  const ws = retLo ? Math.min(L, WALL_DEPTH) : 0;
+  const we = retHi ? Math.max(ws, L - WALL_DEPTH) : L;
+  // what stands between the stretches of wall cabinets
+  type Block = { from: number; to: number; edge: UpEdge; add?: () => void };
+  const blocks: Block[] = [];
+  const upper = (kind: PieceKind, x: number, width: number, label: string, doors: number, over: Partial<Piece> = {}) =>
+    add(run, { kind, x: round2(x), width: round2(width), height: h, depth: WALL_DEPTH, elevation: WALL_BOTTOM, doors, drawers: 0, label, ...over });
+  const filler = (x: number, w: number, over: Partial<Piece> = {}) => {
+    if (w >= 0.5 - 1e-6) upper("filler", x, w, `F${Math.round(w)}`, 0, over);
   };
-  if (retLo && fill3) {
-    const f = blocks.find((b) => b.kind === "filler" && Math.abs(b.from - ws) < 0.01)!;
-    const next = blocks.filter((b) => b !== f && b.from >= f.to - 0.01).reduce((m, b) => Math.min(m, b.from), we);
-    cornerFill(f, next - ws, true);
+  for (const c of g.corners) {
+    if (c.ret === g.pen || c.owner !== r || L < BASE_DEPTH) continue; // no wall cabinets on or toward a peninsula
+    const from = c.ownerEnd === "lo" ? 0 : L - BASE_DEPTH;
+    blocks.push({ from, to: from + BASE_DEPTH, edge: "corner", add: () => upper("corner-wall", from, BASE_DEPTH, `WBC${BASE_DEPTH}${Math.round(h)}`, 1) });
   }
-  if (retHi && fill3) {
-    const f = blocks.find((b) => b.kind === "filler" && Math.abs(b.to - we) < 0.01)!;
-    const prev = blocks.filter((b) => b !== f && b.to <= f.from + 0.01).reduce((m, b) => Math.max(m, b.to), ws);
-    cornerFill(f, we - prev, false);
+  const on = (s?: Slot): s is Slot => !!s && s.run === r;
+  for (const t of [...plan.talls, plan.panel]) if (on(t)) blocks.push({ from: t.from, to: t.to, edge: "block" });
+  if (on(plan.fridge)) {
+    const { from, to } = plan.fridge;
+    const w = plan.fridgeWidth || g.fridge;
+    const fh = Math.max(12, top - 72);
+    const over = { height: fh, depth: BASE_DEPTH, elevation: top - fh };
+    // the opening is a little wider than the fridge: a filler beside the side panel takes it
+    const atStart = on(plan.panel) && plan.panel.to <= from + 0.01;
+    blocks.push({
+      from,
+      to,
+      edge: "block",
+      add: () => {
+        filler(atStart ? from : from + w, to - from - w, over);
+        upper("wall", atStart ? to - w : from, w, `W${w}${Math.round(fh)}24`, 2, over);
+      },
+    });
   }
-  let wx = ws;
+  if (on(plan.range)) {
+    const { from, to } = plan.range;
+    const w = round2(to - from);
+    if (!g.k.appliances?.hood) blocks.push({ from, to, edge: "gap" });
+    else blocks.push({ from, to, edge: "hood", add: () => upper("hood", from, w, `HOOD${Math.round(w)}`, 0, { height: top - 66, depth: 20, elevation: 66, appliance: true }) });
+  }
+  if (spot) blocks.push({ from: spot.from, to: spot.to, edge: "gap" });
+  blocks.sort((a, b) => a.from - b.from);
+  // against a side wall: the tall filler beside a fridge or tall unit already reaches the top
+  const sideWall = (b: Block | undefined, end: End) => (end === "lo" ? g.stopLo[r] : g.stopHi[r]) && !!b && b.edge === "block";
+  const startEdge: UpEdge = retLo ? "ret" : g.stopLo[r] ? "stop" : "open";
+  const endEdge: UpEdge = retHi ? "ret" : g.stopHi[r] ? "stop" : "open";
+
+  // the open stretches, and the best cabinets for each with every hood filler size
+  const seams = run.pieces.filter((p) => p.elevation < 1).flatMap((p) => [p.x, p.x + p.width]);
+  const gaps: Array<{ from: number; to: number; left: UpEdge; right: UpEdge }> = [];
+  let x = ws;
+  let left: UpEdge = startEdge;
   for (const b of blocks) {
     const from = Math.max(b.from, ws);
-    const to = Math.min(b.to, we);
-    if (to <= from + 0.01) continue;
-    if (from > wx + 0.25) fillWall(run, wx, from, top);
-    const w = round2(to - from);
-    switch (b.kind) {
-      case "corner":
-        add(run, { kind: "corner-wall", x: round2(from), width: w, height: h, depth: WALL_DEPTH, elevation: WALL_BOTTOM, doors: 1, drawers: 0, label: `WBC${Math.round(w)}${Math.round(h)}` });
-        break;
-      case "filler":
-        add(run, { kind: "filler", x: round2(from), width: w, height: h, depth: WALL_DEPTH, elevation: WALL_BOTTOM, doors: 0, drawers: 0, label: `F${Math.round(w)}` });
-        break;
-      case "hood":
-        add(run, { kind: "hood", x: round2(from), width: w, height: top - 66, depth: 20, elevation: 66, doors: 0, drawers: 0, label: `HOOD${Math.round(w)}`, appliance: true });
-        break;
-      case "fridge": {
-        const fh = Math.max(12, top - 72);
-        add(run, { kind: "wall", x: round2(from), width: w, height: fh, depth: BASE_DEPTH, elevation: top - fh, doors: 2, drawers: 0, label: `W${Math.round(w)}${Math.round(fh)}24` });
-        break;
-      }
-      default:
-        break;
+    if (from > x + 0.25 && !(x === ws && sideWall(b, "lo"))) gaps.push({ from: x, to: from, left, right: b.edge });
+    if (b.to > x) {
+      x = Math.min(b.to, we);
+      left = b.edge;
     }
-    wx = Math.max(wx, to);
   }
-  if (we > wx + 0.25) fillWall(run, wx, we, top);
+  if (we > x + 0.25 && !sideWall(blocks[blocks.length - 1], "hi")) gaps.push({ from: x, to: we, left, right: endEdge });
+  const sizes = new Set([HOOD_FILL_MIN, 1.5, 2, 2.5, HOOD_FILL_MAX]);
+  for (const s of gaps) if (s.left === "hood" || s.right === "hood") for (const own of [0, ...STOP_FILL, ...RET_FILL]) for (let v = round2((s.to - s.from - own) % 3); v <= HOOD_FILL_MAX; v += 3) if (v >= HOOD_FILL_MIN) sizes.add(round2(v));
+  let best: { cost: number; fills: UpFill[] } | undefined;
+  for (const hood of [...sizes].sort((a, b) => a - b)) {
+    const fills = gaps.map((s) => splitUppers(s.from, s.to, s.left, s.right, hood, seams, on(plan.sink) ? plan.sink : undefined));
+    const cost = fills.reduce((t, f) => t + f.cost, 0) + hood * 0.02;
+    if (!best || cost < best.cost - 1e-9) best = { cost, fills };
+  }
+
+  gaps.forEach((s, i) => {
+    const f = best!.fills[i];
+    if (s.left !== "gap") filler(s.from, f.lead);
+    let at = s.from + f.lead;
+    for (const w of f.widths) {
+      upper("wall", at, w, `W${w}${Math.round(h)}`, w >= 24 ? 2 : 1);
+      at += w;
+    }
+    if (s.right !== "gap") filler(at, f.trail);
+  });
+  for (const b of blocks) b.add?.();
+  run.pieces.sort((a, b) => (a.elevation < 1 ? 0 : 1) - (b.elevation < 1 ? 0 : 1) || a.x - b.x);
 }
 
 // ---------------------------------------------------------------- islands and walkways
@@ -1306,14 +1611,15 @@ function runRect(run: Run, s0: number, s1: number, z0: number, z1: number): Rect
   };
 }
 
-/** What a walkway is measured to: counter edges and the faces of floor pieces (a fridge stands 30 in out). */
-function faceRects(run: Run): Rect[] {
+/** What a walkway is measured to: counter edges (they hang over finished ends) and the faces of floor pieces (a fridge stands 30 in out). */
+export function faceRects(run: Run): Rect[] {
   const out: Rect[] = [];
   const c = run.counter;
   if (c && c.to > c.from) {
     const z1 = run.island ? BASE_DEPTH + ISLAND_FRONT : c.depth;
     const z0 = run.island ? z1 - c.depth : 0;
-    out.push(runRect(run, c.from, c.to, z0, z1));
+    const over = (end: "start" | "end", near: boolean) => (near && run.finishedEnds.includes(end) ? END_OVERHANG : 0);
+    out.push(runRect(run, c.from - over("start", c.from <= 0.01), c.to + over("end", c.to >= run.length - 0.01), z0, z1));
   }
   for (const p of run.pieces) if (p.elevation < 1 && p.width > 0) out.push(runRect(run, p.x, p.x + p.width, 0, p.depth));
   return out;
@@ -1352,9 +1658,13 @@ function islandFrontage(g: KGeo): [number, number] {
   return [fa, fb];
 }
 
+/** Free floor an island needs behind it, up to the wall across. */
+const behindIsland = (isl: TopSpec) => (isl.seats ? AISLE : ISLAND_BACK);
+
 /**
  * Put the island in front of the main run with at least 42 in from its top to every
- * counter edge and appliance face, as close to the middle of the main run as it can.
+ * counter edge and appliance face, as close to the middle of the main run as it can, and
+ * with room behind it when the customer measured the wall across.
  * Too long: it gets 6 in shorter at a time (down to 36 in), or it is left out.
  */
 function placeIsland(g: KGeo, runs: Run[]): IslandFit {
@@ -1365,11 +1675,12 @@ function placeIsland(g: KGeo, runs: Run[]): IslandFit {
   const [fa, fb] = islandFrontage(g);
   const ideal = (fa + fb) / 2;
   const y0min = COUNTER_DEPTH + AISLE;
+  const y0max = Math.min(y0min + 12, g.across !== undefined ? g.across - behindIsland(isl) - D : Infinity);
   const lengths: number[] = [];
   for (let L = asked; L >= Math.min(asked, ISLAND_MIN) - 1e-6; L -= 6) lengths.push(L);
   for (const L of lengths) {
     let best: { x0: number; y0: number; cost: number } | undefined;
-    for (let y0 = y0min; y0 <= y0min + 12 + 1e-6; y0 += 1.5) {
+    for (let y0 = y0min; y0 <= y0max + 1e-6; y0 += 1.5) {
       // the island's middle stays in front of the main run
       let allowed: Array<[number, number]> = [[fa - L / 2, fb - L / 2]];
       if (allowed[0][1] < allowed[0][0]) break;
@@ -1377,7 +1688,7 @@ function placeIsland(g: KGeo, runs: Run[]): IslandFit {
         const dy = Math.max(0, o.y0 - (y0 + D), y0 - o.y1);
         if (dy >= AISLE) continue;
         const need = Math.sqrt(AISLE * AISLE - dy * dy);
-        allowed = cut(allowed, o.x0 - need - L, o.x1 + need);
+        allowed = cut(allowed, o.x0 - need - L - END_OVERHANG, o.x1 + need + END_OVERHANG);
         if (!allowed.length) break;
       }
       const target = ideal - L / 2;
@@ -1413,6 +1724,14 @@ function walkway(runs: Run[], share: (a: number, b: number) => boolean): number 
     }
   }
   return min;
+}
+
+/** Free floor in front of the main run (or behind its island), up to the wall across, when it was measured. */
+function acrossGap(g: KGeo, runs: Run[]): number | undefined {
+  if (g.across === undefined || g.shape === "galley") return undefined;
+  const island = runs.find((r) => r.island && !r.peninsula);
+  const faces = faceRects(island || runs[g.main]).map((q) => q.y1);
+  return faces.length ? g.across - Math.max(...faces) : undefined;
 }
 
 /** True when the floor cabinets of two different runs take up the same floor. */
@@ -1469,7 +1788,7 @@ function landing(run: Run, p: Piece): [number, number] {
   return [Math.max(0, a - leftEdge), Math.max(0, rightEdge - b)];
 }
 
-function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: IslandFit | undefined): NkbaCheck[] {
+function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: IslandFit | undefined, spot: WindowSpot | undefined): NkbaCheck[] {
   const k = g.k;
   const app = k.appliances || ({} as KitchenSpec["appliances"]);
   const checks: NkbaCheck[] = [];
@@ -1496,19 +1815,19 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
       id: "dw",
       ok,
       text: "Dishwasher right next to the sink",
-      why: ok ? undefined : sink ? "There was no spot beside the sink with room to stand at the open door and cabinets on both sides." : "There was no sink to put the dishwasher next to.",
+      why: ok ? undefined : sink ? "There was no room for a dishwasher beside the sink." : "There was no sink to put the dishwasher next to.",
     });
   }
   if (app.range) {
-    if (!range) checks.push({ id: "range", ok: false, text: "Room for the range", why: "No run had enough space for the range." });
+    if (!range) checks.push({ id: "range", ok: false, text: "Room for the stove", why: "No wall had enough space for the stove." });
     else {
       const [l, r] = landing(range.run, range.p);
       const ok = Math.max(l, r) >= 15 - 0.01 && Math.min(l, r) >= 12 - 0.01;
-      checks.push({ id: "range-landing", ok, text: "Counter space on both sides of the range", why: ok ? undefined : `There is ${Math.round(l)} in and ${Math.round(r)} in; 15 in and 12 in is the guideline.` });
+      checks.push({ id: "range-landing", ok, text: "Counter space on both sides of the stove", why: ok ? undefined : `There is ${Math.round(l)} in and ${Math.round(r)} in; 15 in and 12 in is the guideline.` });
     }
   }
   if (app.fridge) {
-    if (!fridge) checks.push({ id: "fridge", ok: false, text: "Room for the fridge", why: "No open run end was long enough for the fridge." });
+    if (!fridge) checks.push({ id: "fridge", ok: false, text: "Room for the fridge", why: "There was no end of the cabinets long enough for the fridge." });
     else {
       const [l, r] = landing(fridge.run, fridge.p);
       const face = runRect(fridge.run, fridge.p.x, fridge.p.x + fridge.p.width, 0, fridge.p.depth);
@@ -1535,7 +1854,7 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
     checks.push({
       id: "triangle",
       ok,
-      text: "Sink, range and fridge are a comfortable walk apart",
+      text: "Sink, stove and fridge are a comfortable walk apart",
       why: ok ? undefined : `The walk between them is ${legs.map((v) => v.toFixed(1)).join(", ")} ft; 4 to 9 ft each is easiest.`,
     });
   }
@@ -1554,7 +1873,8 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
   });
   if (g.island && island) {
     const ok = island.got >= island.asked - 0.01;
-    checks.push({
+    // without the room depth nobody knows what is behind it: say nothing
+    if (!ok || g.across !== undefined) checks.push({
       id: "island",
       ok,
       text: "Room for the island with a comfortable walkway",
@@ -1565,19 +1885,41 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
           : `The island is ${lengthWords(island.asked)} but there is no room for one with a 42 in walkway around it, so we left it out.`,
     });
   }
-  if (k.peninsula && (g.shape === "one-wall" || g.shape === "L") && g.pen === undefined) {
+  if (noPeninsula(g)) {
     checks.push({ id: "peninsula", ok: false, text: "Room for the peninsula", why: "The wall the peninsula starts from is too short, so we left it out." });
   }
-  const gap = tightestWalkway(g, layout.runs);
+  const facing = tightestWalkway(g, layout.runs);
+  const behind = acrossGap(g, layout.runs);
+  const gaps = [facing, behind].filter((v): v is number => v !== undefined);
+  const gap = gaps.length ? Math.min(...gaps) : undefined;
   if (gap !== undefined) {
-    const ok = gap >= AISLE - 0.01;
-    checks.push({ id: "aisle", ok, text: "42 in walkway between counters", why: ok ? undefined : `The tightest walkway is ${Math.max(0, Math.floor(gap + 0.01))} in; 42 in is comfortable.` });
+    const inches = Math.max(0, Math.floor(gap + 0.01));
+    const needBehind = g.island && island?.run ? behindIsland(g.island) : AISLE;
+    const ok = (facing ?? Infinity) >= AISLE - 0.01 && (behind ?? Infinity) >= needBehind - 0.01;
+    // the floor between two facing walls, or around an island, is only known when the room was measured
+    const known = g.across !== undefined || (g.shape !== "galley" && !island?.run);
+    if (!ok || known) checks.push({ id: "aisle", ok, text: `Walkways are ${ok ? inches : AISLE} in or wider`, why: ok ? undefined : `The tightest walkway is ${inches} in; ${AISLE} in is comfortable.`, value: round2(gap) });
   }
   const fit = fitCheck(layout.runs, gap, FIT_MIN);
   if (fit) checks.push(fit);
-  if (plan.compact && (plan.compact.dw || plan.compact.range)) {
-    const parts = [plan.compact.dw ? `an ${DW_SLIM} in dishwasher` : "", plan.compact.range ? `a ${RANGE_SLIM} in range` : ""].filter(Boolean);
-    checks.push({ id: "compact", ok: true, text: `Room for everything with ${parts.join(" and ")}` });
+  const legs = g.across === undefined || g.shape === "one-wall" || g.shape === "galley" ? [] : g.runs.filter((_, r) => r < g.nWall && r !== g.main);
+  const leg = Math.max(0, ...legs.map((r) => r.length));
+  if (leg > (g.across ?? 0) + 1) checks.push({ id: "depth", ok: false, text: "The cabinets fit the depth of the room", why: `The side wall has ${lengthWords(leg)} of cabinets, but the room is ${lengthWords(g.across!)} deep. Please check the sizes.` });
+  const c = plan.compact;
+  if (c && (c.dw || c.range || c.fridge)) {
+    const parts = [c.dw ? `an ${c.dw} in dishwasher` : "", c.range ? `a ${c.range} in stove` : "", c.fridge ? `a ${c.fridge} in fridge` : ""].filter(Boolean);
+    const words = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+    checks.push({ id: "compact", ok: true, text: layout.leftOut ? `Smaller appliances: ${words}` : `Room for everything with ${words}` });
+  }
+  if (g.window) {
+    const ok = !!spot && !spot.hit && spot.off !== undefined && spot.off <= 1.5;
+    if (ok || app.sink || !spot || spot.hit)
+      checks.push({
+        id: "window",
+        ok,
+        text: "Sink under the middle of the window",
+        why: ok ? undefined : !spot ? "There is no room for the window beside the tall cabinets." : spot.hit ? "The stove ended up in front of the window." : spot.off === undefined ? "The sink did not fit on the wall with the window." : "The sink could not go right under the middle of the window.",
+      });
   }
   const islandRun = island?.run;
   if (islandRun && g.island!.seats) {
@@ -1591,8 +1933,37 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
     checks.push({ id: "seating-peninsula", ok, text: "Knee room at the peninsula seats", why: ok ? undefined : `The top hangs over ${Math.round(knee)} in on the seating side; ${KNEE} in is comfortable for knees.` });
   }
   if (k.uppers) checks.push({ id: "uppers", ok: true, text: "Wall cabinets 18 in above the counter" });
-  if (app.hood && range) checks.push({ id: "hood", ok: true, text: "Hood 30 in above the range" });
+  if (app.hood && range) checks.push({ id: "hood", ok: true, text: "Hood 30 in above the stove" });
+  if (k.uppers && layout.ceiling > TALL_CEILING) checks.push({ id: "ceiling", ok: true, text: "We will show you options up to the ceiling.", value: round2(layout.ceiling - g.top) });
   return checks;
+}
+
+/**
+ * Does the island in this kitchen fit, and if not, what is in the way and the biggest one that
+ * does fit. Undefined without an island.
+ */
+export function islandAdvice(k: KitchenSpec): IslandAdvice | undefined {
+  const fits = (spec: KitchenSpec) => {
+    const l = layKitchen({ id: "island", kind: "kitchen", name: "" }, spec);
+    const run = l.runs.find((r) => r.island && !r.peninsula);
+    return { ok: !l.checks.some((c) => c.id === "island" && !c.ok), length: run?.length || 0 };
+  };
+  const asked = topSpec(k.island, 24);
+  if (!asked) return undefined;
+  const first = fits(k);
+  if (first.ok) return { ok: true };
+  const galley = k.shape === "galley";
+  const reason = galley ? (k.across ? "across" : "facing") : k.across && fits({ ...k, across: undefined }).ok ? "across" : "sides";
+  // the size asked for, shorter; then shallower ones without seats
+  const tries = [asked, ...[30, 25].filter((d) => d < asked.depth).map((depth) => ({ ...asked, depth, seats: false }))];
+  for (const t of tries) {
+    for (let length = t === asked ? first.length : asked.length; length >= ISLAND_MIN; ) {
+      const got = fits({ ...k, island: { ...t, length } });
+      if (got.ok) return { ok: false, reason, fits: { length, depth: t.depth, seats: t.seats } };
+      length = Math.min(got.length, length - 6);
+    }
+  }
+  return { ok: false, reason };
 }
 
 // ---------------------------------------------------------------- other areas
@@ -1604,25 +1975,52 @@ function layVanity(area: Area, v: VanitySpec): AreaLayout {
   const h = v.height || (floating ? 20 : BASE_HEIGHT);
   const elevation = floating ? COUNTER_HEIGHT - 1.5 - h : 0;
   const run = newRun("r0", 0, W, [0, 0], 0);
-  const bays = Math.max(1, Math.round(W / 30));
-  const bw = round2(W / bays);
-  for (let i = 0; i < bays; i++) {
+  const two = v.sinks === 2 && W >= TWO_SINKS;
+  const bays = vanityBays(W, two);
+  let x = 0;
+  run.sinks = [];
+  for (const b of bays) {
     add(run, {
       kind: "vanity",
-      x: round2(i * bw),
-      width: bw,
+      x: round2(x),
+      width: b.w,
       height: h,
       depth: D,
       elevation,
-      doors: floating ? 0 : 2,
-      drawers: floating ? 2 : 1,
-      label: `V${Math.round(bw)}${floating ? "F" : ""}`,
+      // a sink bay keeps doors under the sink (wall hung: two drawers around the pipes), a bay beside it is drawers
+      doors: floating || !b.sink ? 0 : b.w >= 24 ? 2 : 1,
+      drawers: floating ? 2 : b.sink ? 1 : 3,
+      label: `V${Math.round(b.w)}${floating ? "F" : ""}`,
     });
+    if (b.sink) run.sinks.push(round2(x + b.w / 2));
+    x += b.w;
   }
   run.counter = { from: 0, to: W, depth: D + 0.5 };
   run.finishedEnds = floating ? ["start", "end"] : [];
-  run.sinks = v.sinks === 2 && W >= 48 ? [round2(W / 4), round2((W * 3) / 4)] : [round2(W / 2)];
-  return { areaId: area.id, kind: "vanity", runs: [run], ceiling: 96, bounds: { w: W, d: D }, checks: [], variant: v.mount };
+  const layout: AreaLayout = { areaId: area.id, kind: "vanity", runs: [run], ceiling: 96, bounds: { w: W, d: D }, checks: [], variant: v.mount };
+  if (v.sinks === 2 && !two) {
+    layout.leftOut = ["sink"];
+    layout.checks.push({ id: "vanity-sinks", ok: false, text: "Room for two sinks", why: `Two sinks need a vanity ${lengthWords(TWO_SINKS)} wide or more, so we drew one.` });
+  }
+  return layout;
+}
+
+/** Vanity cabinets, left to right, each sink in the middle of its own cabinet and drawers beside it. */
+function vanityBays(W: number, two: boolean): Array<{ w: number; sink?: boolean }> {
+  const side = (w: number) => {
+    const n = Math.ceil(w / 36 - 1e-9);
+    return Array.from({ length: n }, (_, i) => ({ w: i < n - 1 ? round2(w / n) : round2(w - round2(w / n) * (n - 1)) }));
+  };
+  if (two) {
+    if (W < 72) return [{ w: round2(W / 2), sink: true }, { w: round2(W - round2(W / 2)), sink: true }];
+    const sink = W >= 96 ? 36 : 30;
+    return [{ w: sink, sink: true }, ...side(round2(W - sink * 2)), { w: sink, sink: true }];
+  }
+  if (W < 45) return [{ w: W, sink: true }];
+  // drawers of 12 in or more on both sides of the sink
+  const sink = W < 48 ? W - 24 : Math.min(36, Math.max(24, 3 * Math.round(W / 6)));
+  const each = round2((W - sink) / 2);
+  return [...side(each), { w: round2(W - each * 2), sink: true }, ...side(each)];
 }
 
 /** Corner shelves on the run that holds a closet corner: the 22 in hidden behind the other run's units, plus 2. */
@@ -1631,6 +2029,8 @@ const CLOSET_CORNER = 24;
 const CLOSET_LEAF = 12;
 /** Narrowest drawer section (a drawer section gets narrower only to keep half the closet hanging). */
 const CLOSET_DRAWER_MIN = 18;
+/** A longer rod sags: the section is split in two. */
+const CLOSET_ROD_MAX = 36;
 /** Double hanging needs two rods about 40 in apart. */
 const DOUBLE_HANG_MIN = 78;
 
@@ -1767,6 +2167,12 @@ function assignCloset(slots: CSlot[], height: number) {
     h.w = round2(h.w + leaf.w);
     slots.splice(slots.indexOf(leaf), 1);
   }
+  // no rod over 36 in: a longer section gets a divider in its middle
+  for (const s of slots.filter((t) => t.kind === "closet-hang" && t.w > CLOSET_ROD_MAX + 0.01)) {
+    const w = round2(s.w / 2);
+    slots.push({ ...s, x: round2(s.x + w), w: round2(s.w - w) });
+    s.w = w;
+  }
   // long hang (single rod) for about a quarter of the hanging, on the main wall first; the rest double
   const hangs = slots.filter((s) => s.kind === "closet-hang");
   if (height < DOUBLE_HANG_MIN || hangs.length === 0) {
@@ -1848,45 +2254,85 @@ function layPaneling(area: Area, p: PanelingSpec): AreaLayout {
   return { areaId: area.id, kind: "paneling", runs: [run], ceiling: Math.max(96, H), bounds: { w: L, d: 1 }, checks: [], variant: p.style || "flat" };
 }
 
+/**
+ * The height a built-in is really made at, floor to top: a desk is always 30 in, a bench is a seat
+ * (older drafts carry the 90 in of the other built-ins), the rest as asked.
+ */
+export function builtinHeight(b: Pick<BuiltinSpec, "type" | "height">): number {
+  const h = Number(b.height) || 0;
+  if (b.type === "desk") return DESK_HEIGHT;
+  if (b.type === "bench") return h > 0 && h <= 30 ? h : 18;
+  return h > 0 ? Math.max(b.type === "pantry" ? 30 : builtinLower(b.type) + 12, h) : 90;
+}
+const DESK_HEIGHT = 30;
+/** The closed lower part under the open shelves (a mudroom bench is lower). */
+const builtinLower = (type: BuiltinSpec["type"]) => (type === "mudroom" ? 18 : 30);
+
+/** `L` in equal pieces of `max` or less. */
+function equalWidths(L: number, max: number): number[] {
+  const n = Math.max(1, Math.ceil(L / max - 1e-9));
+  const w = round2(L / n);
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? w : round2(L - w * (n - 1))));
+}
+
+/** Knee room a desk always keeps open. */
+const DESK_KNEE = 24;
+
+/** Desk parts, left to right: drawer stacks at the ends, an open place to sit between them (24 in or more). */
+function deskParts(L: number): Array<{ w: number; drawers?: boolean }> {
+  if (L < 15 + DESK_KNEE + 3) return [{ w: L }];
+  if (L < 66) {
+    const stack = L < 45 ? 15 : 18;
+    return [{ w: stack, drawers: true }, { w: round2(L - stack) }];
+  }
+  if (L <= 72) return [{ w: 18, drawers: true }, { w: round2(L - 36) }, { w: 18, drawers: true }];
+  const widths = equalWidths(L, 36);
+  return widths.map((w, i) => ({ w, drawers: i === 0 || i === widths.length - 1 }));
+}
+
+/** Left edge of every 3/4 in side panel under a desk's top: where a knee bay ends the desk or meets another knee bay. */
+export function deskLegs(run: Run): number[] {
+  const bays = run.pieces.filter((p) => p.elevation < 1).sort((a, b) => a.x - b.x);
+  const open = (i: number) => bays[i]?.kind === "desk";
+  const out: number[] = [];
+  for (let i = 0; i <= bays.length; i++) {
+    if (!open(i - 1) && !open(i)) continue;
+    if (i === 0) out.push(bays[0].x);
+    else if (i === bays.length) out.push(bays[i - 1].x + bays[i - 1].width - 0.75);
+    else if (open(i - 1) && open(i)) out.push(bays[i].x - 0.375);
+  }
+  return out.map(round2);
+}
+
 function layBuiltin(area: Area, b: BuiltinSpec): AreaLayout {
   const L = Math.max(12, b.length || 96);
   const run = newRun("r0", 0, L, [0, 0], 0);
   const type = b.type || "bookcase";
+  const H = builtinHeight({ type, height: b.height });
+  let x = 0;
+  const put = (w: number, p: Omit<Piece, "id" | "x" | "width" | "elevation">, over?: Omit<Piece, "id" | "x" | "width">) => {
+    add(run, { ...p, x: round2(x), width: w, elevation: 0 });
+    if (over) add(run, { ...over, x: round2(x), width: w });
+    x += w;
+  };
   if (type === "bench") {
-    const { widths } = fillWidths(L, 36);
-    let x = 0;
-    for (const w of widths) {
-      add(run, { kind: "bench", x, width: w, height: b.height || 18, depth: b.depth || 18, elevation: 0, doors: 0, drawers: 1, label: `BN${w}` });
-      x += w;
-    }
+    for (const w of equalWidths(L, 36)) put(w, { kind: "bench", height: H, depth: b.depth || 18, doors: 0, drawers: 1, label: `BN${Math.round(w)}` });
   } else if (type === "desk") {
-    const { widths } = fillWidths(L, 36);
-    let x = 0;
-    widths.forEach((w, i) => {
-      const drawers = i === 0 || i === widths.length - 1 ? 3 : 0;
-      add(run, { kind: drawers ? "drawer-base" : "desk", x, width: w, height: 29.25, depth: b.depth || 24, elevation: 0, doors: 0, drawers: drawers || 1, label: drawers ? `DD${w}` : `DK${w}` });
-      x += w;
-    });
+    for (const { w, drawers } of deskParts(L)) put(w, { kind: drawers ? "drawer-base" : "desk", height: H - 0.75, depth: b.depth || 24, doors: 0, drawers: drawers ? 3 : 1, label: `${drawers ? "DD" : "DK"}${Math.round(w)}` });
   } else if (type === "pantry") {
-    const { widths } = fillWidths(L, 30);
-    let x = 0;
-    for (const w of widths) {
-      add(run, { kind: "tall", x, width: w, height: b.height || 90, depth: b.depth || 24, elevation: 0, doors: (b.height || 90) > 84 ? 4 : 2, drawers: 0, label: `TP${w}` });
-      x += w;
-    }
+    for (const w of equalWidths(L, 30)) put(w, { kind: "tall", height: H, depth: b.depth || 24, doors: H > 84 ? 4 : 2, drawers: 0, label: `TP${Math.round(w)}` });
   } else {
     // bookcase, media, mudroom: lower cabinets with doors, open shelves above
-    const H = b.height || 90;
-    const lowerH = type === "mudroom" ? 18 : 30;
-    const { widths } = fillWidths(L, 36);
-    let x = 0;
-    for (const w of widths) {
-      add(run, { kind: type === "mudroom" ? "bench" : "base", x, width: w, height: lowerH, depth: b.depth || 16, elevation: 0, doors: type === "mudroom" ? 0 : w >= 24 ? 2 : 1, drawers: type === "mudroom" ? 1 : 0, label: `${type === "mudroom" ? "BN" : "LB"}${w}` });
-      add(run, { kind: "bookcase", x, width: w, height: H - lowerH, depth: Math.min(12, b.depth || 12), elevation: lowerH, doors: 0, drawers: 0, label: `BK${w}` });
-      x += w;
-    }
+    const lower = builtinLower(type);
+    const mud = type === "mudroom";
+    for (const w of equalWidths(L, 36))
+      put(
+        w,
+        { kind: mud ? "bench" : "base", height: lower, depth: b.depth || 16, doors: mud ? 0 : w >= 24 ? 2 : 1, drawers: mud ? 1 : 0, label: `${mud ? "BN" : "LB"}${Math.round(w)}` },
+        { kind: "bookcase", height: H - lower, depth: Math.min(12, b.depth || 12), elevation: lower, doors: 0, drawers: 0, label: `BK${Math.round(w)}` },
+      );
   }
-  return { areaId: area.id, kind: "builtin", runs: [run], ceiling: Math.max(96, b.height || 90), bounds: { w: L, d: b.depth || 16 }, checks: [], variant: type };
+  return { areaId: area.id, kind: "builtin", runs: [run], ceiling: Math.max(96, H), bounds: { w: L, d: b.depth || 16 }, checks: [], variant: type };
 }
 
 function layBar(area: Area, b: BarSpec): AreaLayout {
@@ -1908,10 +2354,9 @@ function layBar(area: Area, b: BarSpec): AreaLayout {
     fillBase(back, 0, L);
     back.counter = { from: 0, to: L, depth: COUNTER_DEPTH };
     // open shelves above the back bar
-    const { widths } = fillWidths(L, 36);
     let x = 0;
-    for (const w of widths) {
-      add(back, { kind: "bookcase", x, width: w, height: 30, depth: 10, elevation: 52, doors: 0, drawers: 0, label: `SH${w}` });
+    for (const w of equalWidths(L, 36)) {
+      add(back, { kind: "bookcase", x: round2(x), width: w, height: 30, depth: 10, elevation: 52, doors: 0, drawers: 0, label: `SH${Math.round(w)}` });
       x += w;
     }
     back.finishedEnds = ["start", "end"];

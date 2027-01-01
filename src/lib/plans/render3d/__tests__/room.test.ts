@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { defaultKitchen, layoutArea } from "@plans/layout.ts";
 import type { Area } from "@plans/types.ts";
-import { END_WALL, roomRect, runFootprint } from "../room";
-import { wallCabinetSpans } from "../env";
+import { END_WALL, knownWalls, roomRect, runFootprint, wallReturns } from "../room";
+import { splashCells, wallCabinetSpans } from "../dressing";
+import { counterSegments } from "../counters";
 
 const kitchen = (over: Partial<NonNullable<Area["kitchen"]>>): Area => ({ id: "k", kind: "kitchen", name: "Kitchen", kitchen: { ...defaultKitchen(), ...over } });
 
@@ -72,5 +73,84 @@ describe("wallCabinetSpans (under-cabinet light strips)", () => {
   });
   it("skips lone fillers, base cabinets and the cabinet over the fridge", () => {
     expect(wallCabinetSpans([w(0, 3, "filler"), w(10, 30, "base", 0), w(50, 36, "wall", 72)])).toEqual([]);
+  });
+});
+
+describe("walls the customer gave", () => {
+  it("side walls stand where the cabinets stop, and stay there when the cameras are inside", () => {
+    const l = layoutArea(kitchen({ shape: "one-wall", walls: [144], stops: { left: true, right: true } }));
+    expect(knownWalls(l)).toEqual({ x0: 0, x1: 144 });
+    const r = roomRect(l, [
+      [20, 300],
+      [124, 300],
+    ]);
+    expect([r.x0, r.x1]).toEqual([0, 144]);
+    expect(wallReturns(l, r)).toEqual([]);
+  });
+
+  it("only the side that is stopped gets a wall", () => {
+    const l = layoutArea(kitchen({ shape: "one-wall", walls: [144], stops: { left: false, right: true } }));
+    expect(knownWalls(l)).toEqual({ x1: 144 });
+  });
+
+  it("the wall across closes the room, until a camera has to stand past it", () => {
+    const l = layoutArea(kitchen({ shape: "galley", walls: [144, 132], across: 110 }));
+    expect(knownWalls(l).z1).toBe(110);
+    const one = layoutArea(kitchen({ shape: "one-wall", walls: [144], across: 130 }));
+    expect(roomRect(one).z1).toBe(130);
+    expect(roomRect(one, [[70, 220]]).z1).toBe(244);
+  });
+
+  it("an L leg that ends at a wall: the camera stands past that wall, so a short piece of it is drawn", () => {
+    const l = layoutArea(kitchen({ shape: "L", walls: [144, 108], stops: { left: true, right: false } }));
+    const r = roomRect(l, [[200, 200]]);
+    const ends = wallReturns(l, r);
+    expect(ends).toHaveLength(1);
+    expect(ends[0].at[1]).toBeCloseTo(108, 6);
+    expect(ends[0].out[1]).toBeCloseTo(1, 6);
+  });
+
+  it("a U: left and right are the ends of the legs on those sides", () => {
+    const u = (stops: { left: boolean; right: boolean }) => layoutArea(kitchen({ shape: "U", walls: [100, 156, 124], stops }));
+    const open = roomRect(u({ left: true, right: true }), [[78, 300]]);
+    const at = (l: ReturnType<typeof layoutArea>) => wallReturns(l, open).map((e) => e.at.map(Math.round));
+    expect(at(u({ left: true, right: false }))).toEqual([[0, 100]]);
+    expect(at(u({ left: false, right: true }))).toEqual([[156, 124]]);
+    expect(at(u({ left: true, right: true }))).toHaveLength(2);
+  });
+
+  it("nothing is added when no side wall was given", () => {
+    const l = layoutArea(kitchen({ shape: "L", walls: [144, 108] }));
+    expect(knownWalls(l)).toEqual({});
+    expect(wallReturns(l, roomRect(l))).toEqual([]);
+  });
+});
+
+describe("splashCells", () => {
+  const cells = (over: Parameters<typeof kitchen>[0]) => {
+    const l = layoutArea(kitchen(over));
+    return l.runs.map((_, i) => splashCells(l, i, counterSegments(l)));
+  };
+  it("runs from the counter up to the wall cabinets, and never over one", () => {
+    const l = layoutArea(kitchen({ shape: "one-wall", walls: [168] }));
+    const [main] = [splashCells(l, 0, counterSegments(l))];
+    expect(main.length).toBeGreaterThan(0);
+    for (const c of main) {
+      expect(c.y0).toBeGreaterThan(34);
+      for (const p of l.runs[0].pieces.filter((q) => q.elevation >= 40 && q.x < c.x1 - 0.1 && q.x + q.width > c.x0 + 0.1)) expect(c.y1).toBeLessThanOrEqual(p.elevation + 0.01);
+    }
+  });
+  it("an island has no splash", () => {
+    const all = cells({ shape: "L", walls: [156, 120], island: { length: 96, depth: 40, seats: true } });
+    expect(all[2]).toEqual([]);
+  });
+  it("a sliver beside the window casing stops at the sill (no stray stick of stone)", () => {
+    for (const walls of [[120], [132], [144], [150], [168], [180]])
+      for (const width of [30, 36, 42, 48, 60]) {
+        const l = layoutArea(kitchen({ shape: "one-wall", walls, window: { wall: 0, width }, stops: { left: true, right: true } }));
+        const w = l.window;
+        if (!w) continue;
+        for (const c of splashCells(l, 0, counterSegments(l))) if (c.x1 - c.x0 < 3 && !l.runs[0].pieces.some((p) => p.elevation >= 40 && p.x < c.x1 && p.x + p.width > c.x0)) expect(c.y1).toBeLessThanOrEqual(w.sill);
+      }
   });
 });

@@ -3,7 +3,7 @@
 // Plain functions with no screen or store code in them, so the website's flow
 // state and the iPhone app's bundled engine share one copy. The flow state
 // (store.ts) re-exports these and calls specFromRead when a plan read arrives.
-import type { Area, AreaKind, PlanRead, ProjectSpec } from "@plans/types.ts";
+import type { Area, AreaKind, BuiltinSpec, PlanRead, ProjectSpec } from "@plans/types.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import { defaultKitchen } from "@plans/layout.ts";
 
@@ -47,6 +47,26 @@ export function makeArea(kind: AreaKind, existing: Area[] = []): Area {
       break;
   }
   return area;
+}
+
+/** Our own sizes, not the person's yet: a typed room nobody has changed. */
+export function isSampleArea(a: Area): boolean {
+  if (a.sources?.length) return false;
+  const size = (x: Area) => JSON.stringify([x.kitchen, x.vanity, x.closet, x.paneling, x.builtin, x.bar]);
+  return size(a) === size(makeArea(a.kind));
+}
+
+const BUILTIN_SIZE: Partial<Record<BuiltinSpec["type"], { height: number; depth: number }>> = {
+  bench: { height: 18, depth: 18 },
+  desk: { height: 30, depth: 24 },
+};
+
+/** A built-in changed to another type: a bench is low, a desk is desk height, the others stand tall. */
+export function withBuiltinType(b: BuiltinSpec, type: BuiltinSpec["type"]): BuiltinSpec {
+  const low = BUILTIN_SIZE[type];
+  if (low) return { ...b, type, ...low };
+  const wasLow = Boolean(BUILTIN_SIZE[b.type]);
+  return { ...b, type, height: wasLow ? 90 : b.height, depth: type === "pantry" ? 16 : wasLow ? 14 : b.depth };
 }
 
 /** Fill in anything the plan reader left out, so every area can be laid out and priced. */

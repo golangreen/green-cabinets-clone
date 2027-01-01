@@ -1,6 +1,5 @@
 // Price my plans: resolve a finish / countertop id to what screens, drawings and the 3D scene need.
 import { ALL_PANELS, PANELS_BY_BRAND } from "@/data/finishes";
-import { EGGER_COLORS } from "@/lib/eggerColors";
 import type { MaterialPanel } from "@/types/materials";
 import { PAINT_COLORS, TIER_WORDS, tierOf, type FinishTier } from "@plans/catalog.ts";
 
@@ -17,7 +16,9 @@ export interface FinishInfo {
   image?: string;
   /** Supplier photo, small. */
   thumb?: string;
-  /** Flat color when there is no photo (Egger without image, paint). */
+  /** We have the supplier's own photo. Without one the color on screen is close, not exact. */
+  realPhoto: boolean;
+  /** Flat color when there is no photo (Egger, paint). */
   hex?: string;
   /** Supplier codes, owner-facing. */
   codes: string[];
@@ -27,39 +28,34 @@ export interface FinishInfo {
 }
 
 const byId = new Map<string, MaterialPanel>(ALL_PANELS.map((p) => [p.id, p]));
-const eggerImage = new Map<string, string>(
-  EGGER_COLORS.filter((c) => c.imageUrl).map((c) => [c.code.replace(/\s+/g, " ").toUpperCase(), c.imageUrl as string]),
-);
 
-const WOOD_WORDS = /oak|walnut|maple|cherry|ash|elm|larch|wood|sapele|triba|eucalyptus|acacia|teak|pine/i;
+// Whole words, so "Alpine White" and "Cashmere Grey" get no wood grain.
+const WOOD_WORDS = /\b(oak|walnut|maple|cherry|ash|elm|larch|sapele|triba|eucalyptus|acacia|teak|pine)\b|wood/i;
 
 export function lookupFinish(id: string): FinishInfo | undefined {
   if (!id) return undefined;
   if (id.startsWith("paint:")) {
     const p = PAINT_COLORS.find((c) => c.id === id);
     if (!p) return undefined;
-    return { id, name: p.name, brand: "Paint", kind: "paint", tier: "paint", tierWords: TIER_WORDS.paint, hex: p.hex, codes: [], woodgrain: false };
+    return { id, name: p.name, brand: "Paint", kind: "paint", tier: "paint", tierWords: TIER_WORDS.paint, hex: p.hex, realPhoto: false, codes: [], woodgrain: false };
   }
   const p = byId.get(id);
   if (!p) return undefined;
   const stone = p.brand === "Raphael Stone";
-  let image = p.hiRes || undefined;
-  let thumb = p.thumb || undefined;
-  if (!image && p.brand === "Egger") {
-    const img = eggerImage.get((p.codes[0] || "").toUpperCase());
-    if (img) image = thumb = img;
-  }
+  const image = p.hiRes || undefined;
+  const thumb = p.thumb || undefined;
   const hex = p.swatchHex && p.swatchHex.startsWith("#") ? p.swatchHex : undefined;
   const tier = tierOf(id);
   return {
     id,
-    name: p.name,
+    name: p.name.replace(/&amp;/g, "&"),
     brand: p.brand,
     kind: stone ? "stone" : "panel",
     tier,
     tierWords: stone ? "Stone" : TIER_WORDS[tier],
     image,
     thumb,
+    realPhoto: Boolean(image || thumb),
     hex,
     codes: p.codes,
     category: p.category,

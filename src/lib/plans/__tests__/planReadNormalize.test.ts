@@ -718,7 +718,8 @@ describe("range and fridge widths", () => {
     const drawn = (w: number) => {
       const kitchen = { shape: "one-wall" as const, walls: [240], uppers: true, upperHeight: 36, ceiling: 96, tallUnits: 0, appliances: { ...APPL, rangeWidth: w, fridgeWidth: w } };
       const pieces = layoutArea({ id: "a1", kind: "kitchen", name: "Kitchen", kitchen }).runs.flatMap((r) => r.pieces);
-      return [pieces.find((x) => x.kind === "range")?.width, pieces.find((x) => x.kind === "fridge")?.width];
+      // the fridge's opening is 1/2 in wider than the fridge
+      return [pieces.find((x) => x.kind === "range")?.width, pieces.find((x) => x.kind === "fridge")!.width - 0.5];
     };
     for (const w of [27, 33, 39, 45]) {
       const a = appl(w, w);

@@ -6,6 +6,7 @@ describe("formatFtIn", () => {
     expect(formatFtIn(126)).toBe(`10' 6"`);
     expect(formatFtIn(86.75)).toBe(`7' 2 3/4"`);
     expect(formatFtIn(144)).toBe(`12' 0"`);
+    expect(formatFtIn(72.5)).toBe(`6' 0 1/2"`);
     expect(formatFtIn(12)).toBe(`1' 0"`);
     expect(formatFtIn(9)).toBe(`9"`);
     expect(formatFtIn(0)).toBe(`0"`);

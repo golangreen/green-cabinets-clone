@@ -1,8 +1,8 @@
 // Step 2: reading the plans (honest progress), then "Here is what we found".
 // Every way reading can end is said plainly: busy, failed, stopped by a
 // reload, read only in part, or finished while the person typed sizes.
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, FileSearch, Loader2, Plus, Ruler } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FileSearch, Loader2, Plus, Ruler } from "lucide-react";
 import { toast } from "sonner";
 import type { AreaKind } from "@plans/types.ts";
 import { missingPlanFiles, planPageTotal, usePlanFiles, usePlanFlow, type FlowSpec } from "@/lib/plans/store";
@@ -11,6 +11,8 @@ import { AreaCard } from "./AreaCard";
 import { AreaSheet } from "./AreaSheet";
 import { areaTags } from "./describe";
 import { PageSheet } from "./PageSheet";
+import { PriceLine } from "./PriceLine";
+import { usePrice } from "./price";
 import { ReAddPlans } from "./ReAddPlans";
 import { SendAsTheyAre } from "./SendAsTheyAre";
 import {
@@ -25,7 +27,7 @@ import {
   typeWhileReading,
   useReading,
 } from "./reading";
-import { ActionBar, StepHeading, TOAST_BUTTONS } from "./ui";
+import { ActionBar, BackButton, StepHeading, TOAST_BUTTONS } from "./ui";
 
 export function CheckStep({ focus }: { focus: boolean }) {
   const status = useReading((s) => s.status);
@@ -66,9 +68,10 @@ function ReadingView({ focus }: { focus: boolean }) {
   const pct = Math.round(Math.max(0.02, Math.min(1, fraction)) * 100);
   const offer = secs * 1000 >= OFFER_TYPING_AFTER_MS;
   return (
-    <div>
+    <div className="plan-pages">
       <StepHeading
         focus={focus}
+        className="plan-left-head"
         title="Reading your plans"
         lede="We look for every cabinet, vanity and closet, and measure them. Detailed plans can take a few minutes. You can keep this page open while we work."
       />
@@ -110,9 +113,7 @@ function ReadingView({ focus }: { focus: boolean }) {
               </li>
             ))}
             {pages.length > 15 && (
-              <li className="flex aspect-square items-center justify-center rounded-lg border border-white/10 font-display text-sm text-stone">
-                +{pages.length - 15} more
-              </li>
+              <li className="flex aspect-square items-center justify-center rounded-lg border border-white/10 font-display text-sm text-stone">+{pages.length - 15} more</li>
             )}
           </ul>
         )}
@@ -150,7 +151,9 @@ function PageThumb({ index, label }: { index: number; label: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    pageThumb(index)?.then((u) => alive && setUrl(u)).catch(() => {});
+    pageThumb(index)
+      ?.then((u) => alive && setUrl(u))
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -189,8 +192,8 @@ function ReadError({ focus }: { focus: boolean }) {
     ? "Type a few sizes instead. It takes about a minute. Or send your plans as they are and we price them by hand."
     : `${readFailWords(error)} Typing a few sizes takes about a minute${ready ? ", and your plans still come with your request" : ""}.`;
   return (
-    <div>
-      <StepHeading focus={focus} title={busy ? "Our plan reader is busy" : "We could not read these plans"} />
+    <div className="plan-pages">
+      <StepHeading focus={focus} className="plan-left-head" title={busy ? "Our plan reader is busy" : "We could not read these plans"} />
       <div className="rounded-3xl border border-white/10 bg-ink p-6 sm:p-8">
         <ReAddPlans missing={missing} className="mb-6" why="This page reloaded and your plans were not kept on this device. Add them again to try again or to send them." />
         <p className="font-display text-[1.02rem] leading-relaxed text-ivory/85">{body}</p>
@@ -237,8 +240,8 @@ function ReadStopped({ focus }: { focus: boolean }) {
   const typeInstead = useTypeInstead();
   const [roomsOpen, setRoomsOpen] = useState(false);
   return (
-    <div>
-      <StepHeading focus={focus} title="Reading stopped" lede="The page reloaded before we finished reading your plans. Read again?" />
+    <div className="plan-pages">
+      <StepHeading focus={focus} className="plan-left-head" title="Reading stopped" lede="The page reloaded before we finished reading your plans. Read again?" />
       <div className="rounded-3xl border border-white/10 bg-ink p-6 sm:p-8">
         <ReAddPlans missing={missing} className="mb-6" />
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -296,6 +299,26 @@ function FoundList({ focus }: { focus: boolean }) {
   // Required before any price: a business job is always priced by hand.
   const projectType = usePlanFlow((s) => (s.spec as FlowSpec).projectType);
   const [browse, setBrowse] = useState(false);
+  const spec = usePlanFlow((s) => s.spec);
+  const { price, failed, retry } = usePrice(spec);
+  const question = useRef<HTMLDivElement>(null);
+  const [missed, setMissed] = useState(false);
+
+  // The next steps load while the rooms are looked over, so Next opens at once.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      for (const load of [() => import("./MaterialsStep"), () => import("./DesignStep"), () => import("./SendStep")]) void load().catch(() => undefined);
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  /** Next always answers: it goes on, or shows what is still missing. */
+  const next = () => {
+    if (projectType) return goTo("materials");
+    setMissed(true);
+    question.current?.scrollIntoView?.({ block: "center" });
+    question.current?.querySelector<HTMLElement>('[role="radio"]')?.focus({ preventScroll: true });
+  };
 
   // A room just added from another screen opens its sizes right away.
   useEffect(() => {
@@ -328,9 +351,10 @@ function FoundList({ focus }: { focus: boolean }) {
   const empty = areas.length === 0;
   const nothingFound = empty && fromPlans && readStatus === "done";
   return (
-    <div>
+    <div className="plan-pages">
       <StepHeading
         focus={focus}
+        className="plan-left-head plan-head-tight"
         title={empty ? (nothingFound ? "We did not find cabinets yet" : "Add your rooms") : fromPlans ? "Here is what we found" : "Your rooms"}
         lede={
           empty
@@ -360,7 +384,7 @@ function FoundList({ focus }: { focus: boolean }) {
             <FileSearch className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block font-display text-[1rem] text-ivory">See your plan</span>
-              <span className="block font-display text-[0.85rem] text-stone">Look at your pages while you type the sizes.</span>
+              <span className="block font-display text-sm text-stone">Your pages also open next to the sizes you type.</span>
             </span>
           </button>
         )}
@@ -372,9 +396,13 @@ function FoundList({ focus }: { focus: boolean }) {
         )}
       </div>
 
-      {askFirst && <ProjectTypeChoice compact className="mt-6" />}
+      {askFirst && (
+        <div ref={question} className="mt-6">
+          <ProjectTypeChoice missing={missed} />
+        </div>
+      )}
 
-      <div className="mt-6 space-y-4">
+      <div className="plan-wide mt-6 space-y-4">
         {areas.map((a) => (
           <AreaCard
             key={a.id}
@@ -391,15 +419,17 @@ function FoundList({ focus }: { focus: boolean }) {
         ))}
       </div>
 
-      <button
-        type="button"
-        data-add-room
-        onClick={() => setRoomsOpen(true)}
-        className="plan-press mt-4 flex min-h-[64px] w-full items-center justify-center gap-2 rounded-3xl border border-dashed border-white/25 font-display text-[1rem] text-ivory/85 hover:border-white/50"
-      >
-        <Plus className="h-5 w-5 text-brass" aria-hidden="true" />
-        {empty ? "Add a room" : fromPlans ? "Add something we missed" : "Add another room"}
-      </button>
+      {!empty && (
+        <button
+          type="button"
+          data-add-room
+          onClick={() => setRoomsOpen(true)}
+          className="plan-press mt-4 flex min-h-[64px] w-full items-center justify-center gap-2 rounded-3xl border border-dashed border-white/25 font-display text-[1rem] text-ivory/85 hover:border-white/50"
+        >
+          <Plus className="h-5 w-5 text-brass" aria-hidden="true" />
+          {fromPlans ? "Add something we missed" : "Add another room"}
+        </button>
+      )}
 
       {empty && filesHere && (nothingFound || !readerOn) && <SendAsTheyAre className="mt-4" />}
 
@@ -407,24 +437,21 @@ function FoundList({ focus }: { focus: boolean }) {
       {!askFirst && <ProjectTypeChoice compact className="mt-8" />}
 
       <ActionBar>
-        <button type="button" onClick={() => goTo("plans")} className="lux-btn-ghost !min-h-[52px] !px-5">
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          Back
-        </button>
-        <span className="flex-1" />
-        {!empty && !projectType && (
-          <p className="hidden text-sm text-foreground/70 sm:block" role="status">
-            First tell us: home or business?
-          </p>
+        <BackButton onClick={() => goTo("plans")} />
+        {empty ? (
+          <button type="button" data-add-room onClick={() => setRoomsOpen(true)} className="lux-btn !min-h-[52px] flex-1 sm:ml-auto sm:flex-none sm:min-w-[260px]">
+            <Plus className="h-5 w-5" aria-hidden="true" />
+            Add a room
+          </button>
+        ) : (
+          <>
+            {projectType ? <PriceLine price={price} failed={failed} retry={retry} className="flex-1 px-1" /> : <span className="flex-1" />}
+            <button type="button" onClick={next} className="plan-next lux-btn !min-h-[52px] shrink-0 !px-6">
+              <span className="plan-short">Next</span>
+              <span className="plan-long">Next: choose materials</span>
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          disabled={empty || !projectType}
-          onClick={() => goTo("materials")}
-          className="lux-btn !min-h-[52px] flex-1 disabled:opacity-40 sm:flex-none sm:min-w-[260px]"
-        >
-          {!empty && !projectType ? "Answer home or business first" : "Next: choose materials"}
-        </button>
       </ActionBar>
 
       <AreaSheet
@@ -465,9 +492,7 @@ function ReadNotices() {
     return (
       <div role="status" className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink px-4 py-3">
         <Loader2 className="h-5 w-5 shrink-0 animate-spin text-brass motion-reduce:animate-none" aria-hidden="true" />
-        <p className="font-display text-[0.95rem] text-ivory/85">
-          Still reading your plans ({pct}%). Keep typing; we will tell you what we find.
-        </p>
+        <p className="font-display text-[0.95rem] text-ivory/85">Still reading your plans ({pct}%). Keep typing; we will tell you what we find.</p>
       </div>
     );
   }
@@ -501,7 +526,7 @@ function ReadNotices() {
         <p className="font-display text-[0.95rem] leading-relaxed text-ivory/85">
           We could not finish reading your plans. Your sizes are saved{filesHere ? ", and your plans still come with your request" : ""}.
         </p>
-        <button type="button" onClick={dismissPendingRead} className="lux-link mt-1 min-h-[44px] font-display text-[0.9rem] text-ivory/80">
+        <button type="button" onClick={dismissPendingRead} className="plan-link mt-1 font-display text-[0.9rem] text-ivory/80">
           OK
         </button>
       </div>

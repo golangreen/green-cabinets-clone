@@ -12,17 +12,17 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import type { AreaLayout, Materials } from "@plans/types.ts";
 import { hasCounter } from "@plans/catalog.ts";
+import { softShadowsWork } from "@/lib/softShadows";
 import { buildArea, buildRoom } from "./build";
+import { MIRROR_LAYER } from "./dressing";
+import { knownWalls } from "./room";
 import { MaterialLib } from "./materials";
-import { makeEnvironment, makeLights, aimLights, underCabinetLights, LIGHT, type Rig } from "./env";
-import { frameView, easeInOut, angleDirection, frontDirection, orthoFit, lensFor, type View, type Framing } from "./frame";
+import { makeSoftRig, makeRoomEnvironment, makeSteelEnvironment } from "./light";
+import { Progressive, gpuDone, spread } from "./progressive";
+import { frameView, easeInOut, angleDirection, frontDirection, orthoFit, lensFor, type View, type Framing, type RunSpace } from "./frame";
 import { mergeByMaterial, disposeGeometries, seeded, hashString, projectUVs } from "./geom";
 import type { Ctx } from "./parts";
 
@@ -33,12 +33,10 @@ export interface PlanSceneOptions {
   interactive?: boolean;
   /** Background color behind the room (default warm studio grey). */
   background?: string;
-  /** "auto" picks "low" on phones (no ambient occlusion, smaller shadow map). */
+  /** "auto" picks "low" on phones (fewer averaged pictures, smaller photos and shadow maps). */
   quality?: "auto" | "high" | "low";
   /** Called when the GPU drops the context (the view comes back by itself when it can). */
   onContextLost?: () => void;
-  /** Shadow filter: wide soft PCF (default, tuned) or variance shadows (dev comparison). */
-  shadows?: "pcf" | "vsm";
 }
 
 export interface CaptureOptions {
@@ -80,6 +78,16 @@ const TEXTURE_WAIT_MS = 12000;
 /** The three-quarter view sits closer than the default fit: the cabinets fill the picture, stools may crop. */
 const ANGLE_MARGIN = 1.035;
 const STUDIO = new THREE.Color("#E7E3DC");
+/** Averaged pictures for a finished view: the live one, and a saved one. */
+const LIVE = { high: 96, low: 32 };
+const SAVED = { high: 72, low: 28 };
+/** Enough for soft shadows and smooth edges on a slow GPU, and on a very slow one. */
+const ENOUGH = 24;
+const FEW = 12;
+/** A saved picture stops early (at ENOUGH, or at FEW after twice this) when it has taken this long, ms. */
+const SAVED_MS = 2400;
+/** One go at the GPU, ms: the page can draw and scroll between them. */
+const BATCH_MS = 45;
 
 function isPhone() {
   if (typeof window === "undefined") return false;
@@ -99,39 +107,51 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   const bg = opts.background ? new THREE.Color(opts.background) : STUDIO.clone();
 
   const canvas = document.createElement("canvas");
-  canvas.style.cssText = "display:block;width:100%;height:100%;outline:none;";
+  // object-fit: if the box changes before the next picture is drawn, the old one is cropped, never stretched
+  canvas.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;outline:none;";
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", "3D view of your design");
   container.appendChild(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
-  // phones keep full sharpness: thin reveals and frame profiles break up below 2x
-  const maxPR = 2;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPR));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+  /** Phones keep full sharpness (thin reveals break up below 2x) up to a whole unfolded screen's worth of pixels. */
+  const pixelRatio = (w: number, h: number) => Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((low ? 2.4e6 : 6e6) / (w * h)));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  // color leaves the scene untouched; only light above the knee is rolled off (Progressive's SHOW pass)
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  // a wide PCF kernel (LIGHT.shadowRadius) gives the soft, window-light shadows of an interior photo
-  renderer.shadowMap.type = opts.shadows === "vsm" ? THREE.VSMShadowMap : THREE.PCFShadowMap;
-  // the scene is static: shadows are re-rendered only when it changes
-  renderer.shadowMap.autoUpdate = false;
-  const invalidateShadows = () => {
-    renderer.shadowMap.needsUpdate = true;
-  };
-  invalidateShadows();
+  renderer.shadowMap.type = softShadowsWork(renderer) ? THREE.PCFShadowMap : THREE.BasicShadowMap;
+  // the averaged pictures smooth a still view by themselves; a moving one needs the GPU's own smoothing
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const progressive = new Progressive(renderer, interactive ? 4 : 0);
+  const tier = low ? "low" : "high";
 
   const lib = new MaterialLib({ maxTexture: low ? 1024 : 2048, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
 
   const scene = new THREE.Scene();
   scene.background = bg;
   scene.fog = new THREE.Fog(bg, 2000, 4000);
-  let envTarget = makeEnvironment(renderer);
-  scene.environment = envTarget.texture;
-  scene.environmentIntensity = LIGHT.environment;
-
-  const rig: Rig = makeLights(low ? 2048 : 4096);
+  let roomEnv: THREE.WebGLRenderTarget | null = null;
+  let steelEnv: THREE.WebGLRenderTarget | null = null;
+  const mirrorRoom = async (rest?: () => Promise<void>) => {
+    roomEnv ??= makeRoomEnvironment(renderer);
+    if (!steelEnv) {
+      await rest?.();
+      if (disposed || lost) return;
+      steelEnv ??= makeSteelEnvironment(renderer);
+    }
+    scene.environment = roomEnv.texture;
+    lib.setRoom(roomEnv.texture, steelEnv.texture);
+  };
+  const rig = makeSoftRig(low ? 1024 : 2048);
   scene.add(rig.group);
+  // the room's reflections are made with the first room (show), not while the page opens
+  // the rare GPU that cannot hold a picture of the room either: its light comes evenly from everywhere, and metal is plain gray or gold
+  if (!progressive.averages) {
+    scene.add(new THREE.AmbientLight(0xffffff, 0.16 * Math.PI));
+    lib.noMirrors();
+  }
+  scene.environmentIntensity = 0.3;
 
   const persp = new THREE.PerspectiveCamera(40, 1, 2, 20000);
   persp.position.set(200, 120, 300);
@@ -150,61 +170,29 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   scene.add(floor);
 
   let room: THREE.Group | null = null;
-  let underLights: THREE.Group | null = null;
+  /** Mirrors look at the room once per picture, not once per averaged picture. */
+  let mirrorsStale = true;
   let content: THREE.Group | null = null;
   let live: THREE.Object3D[] = [];
   let facings: Array<{ n: [number, number]; dir: [number, number]; length: number; island?: boolean }> = [];
   let away: [number, number] | null = null;
+  /** A kitchen: when its runs face each other the picture is taken from between them. */
+  let between = false;
+  let sides: ReturnType<typeof knownWalls> = {};
+  /** Tall things stand at both ends of one run. */
+  let flanked = false;
   const box = new THREE.Box3(new THREE.Vector3(-50, 0, -10), new THREE.Vector3(50, 90, 30));
   let view: View = "angle";
-  /** How the key light is aimed for the current content (set by show). */
-  let aim: { c: THREE.Vector3; r: number; cam: [number, number]; front: [number, number]; opts: { rake: number; elevation: number } } | null = null;
+  /** What the light is aimed at for the current content (set by show). */
+  let aim: { c: THREE.Vector3; r: number; cam: [number, number]; front: [number, number] } | null = null;
+  let floorTone = 1;
   let disposed = false;
   let lost = false;
-
-  // ---- post: ambient occlusion on capable devices
-  let composer: EffectComposer | null = null;
-  let gtao: GTAOPass | null = null;
-  let renderPass: RenderPass | null = null;
-  const makeComposer = () => {
-    if (low) return;
-    try {
-      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-      const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-      composer = new EffectComposer(renderer, rt);
-      renderPass = new RenderPass(scene, camera);
-      composer.addPass(renderPass);
-      gtao = new GTAOPass(scene, camera, size.x, size.y);
-      gtao.output = GTAOPass.OUTPUT.Default;
-      gtao.blendIntensity = 1;
-      gtao.updateGtaoMaterial({ radius: 16, distanceExponent: 1.6, thickness: 30, distanceFallOff: 1, scale: 1.25, samples: 16 });
-      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-      composer.addPass(gtao);
-      composer.addPass(new OutputPass());
-    } catch {
-      composer = null;
-      gtao = null;
-      renderPass = null;
-    }
-  };
-  makeComposer();
 
   /** Render with the perspective or the orthographic camera (post passes follow). */
   function switchCamera(c: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
     if (camera === c) return;
     camera = c;
-    if (renderPass) renderPass.camera = c;
-    if (gtao) {
-      gtao.camera = c;
-      const p = (c as THREE.PerspectiveCamera).isPerspectiveCamera ? 1 : 0;
-      for (const m of [gtao.gtaoMaterial, (gtao as unknown as { depthRenderMaterial: THREE.ShaderMaterial }).depthRenderMaterial]) {
-        if (!m) continue;
-        m.defines.PERSPECTIVE_CAMERA = p;
-        if (m.uniforms.cameraNear) m.uniforms.cameraNear.value = c.near;
-        if (m.uniforms.cameraFar) m.uniforms.cameraFar.value = c.far;
-        m.needsUpdate = true;
-      }
-    }
     if (controls) {
       controls.object = c;
       controls.enableRotate = c === persp;
@@ -225,9 +213,10 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     controls.screenSpacePanning = true;
     controls.zoomSpeed = 0.8;
     controls.rotateSpeed = 0.7;
-    controls.addEventListener("change", () => request());
+    controls.addEventListener("change", () => restart());
     controls.addEventListener("start", () => {
       anim = null;
+      held ??= { ...lens, aspect: viewAspect, half: ortho.top };
     });
     // phones: one finger turns the model sideways, vertical swipes still scroll the page
     if (window.matchMedia?.("(pointer: coarse)").matches) canvas.style.touchAction = "pan-y";
@@ -239,33 +228,95 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   let raf = 0;
   let anim: { from: Framing; to: Framing; t0: number; ms: number } | null = null;
   renderer.info.autoReset = false;
-  const draw = () => {
-    if (lost || disposed) return;
-    updateFog();
+  /** Pictures averaged so far; the camera is resting while it grows. */
+  let n = 0;
+  let lastMove = 0;
+  let resting = false;
+  /** What one averaged picture takes the GPU, ms (a running mean). */
+  let cost = 0;
+  /** The GPU still has the last picture to draw: the next one waits, so slow phones never fall behind. */
+  let drawing = false;
+  /** True while a saved picture is drawn on the same canvas. */
+  let capturing = false;
+  /** Shaders being prepared: nothing is drawn, so the page does not wait for them. */
+  let preparing = 0;
+  /** Off screen nothing is drawn (the view catches up when it scrolls back; a hidden one only makes pictures to save). */
+  let onScreen = interactive;
+  /** Part of a pixel the picture is moved by, for smooth edges. */
+  let jitter: [number, number] = [0, 0];
+
+  function restart() {
+    lastMove = performance.now();
+    resting = false;
+    request();
+  }
+  function aimLens() {
+    if (camera === persp) applyLens();
+    else if (jitter[0] || jitter[1]) ortho.setViewOffset(renderer.domElement.width, renderer.domElement.height, jitter[0], jitter[1], renderer.domElement.width, renderer.domElement.height);
+    else ortho.clearViewOffset();
+  }
+  /** One picture that stands in for the average: soft but noisier shadows. */
+  function single() {
+    rig.place("rest");
+    lib.softFor(false);
+    aimLens();
+    mirrorsStale = true;
+    progressive.reset();
+    progressive.add(scene, camera);
+    mirrorsStale = false;
+  }
+  function sample(i: number) {
     renderer.info.reset();
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
-    stats.calls = renderer.info.render.calls;
-    stats.triangles = renderer.info.render.triangles;
-  };
+    rig.place(i);
+    lib.softFor(true);
+    const [a, b] = spread(i * 3 + 7);
+    jitter = [a - 0.5, b - 0.5];
+    aimLens();
+    progressive.add(scene, camera);
+    jitter = [0, 0];
+  }
   const frame = () => {
     raf = 0;
-    if (disposed) return;
-    let again = false;
+    if (disposed || lost || capturing || preparing || !content || !onScreen) return;
+    let moving = false;
     if (anim) {
       const t = Math.min(1, (performance.now() - anim.t0) / anim.ms);
       applyFraming(lerpFraming(anim.from, anim.to, easeInOut(t)));
       if (t >= 1) {
         anim = null;
         if (view === "top") enterOrtho(viewAspect);
-      } else again = true;
+      }
+      moving = true;
     }
-    if (controls && controls.update()) again = true;
-    draw();
-    if (again) request();
+    if (controls && controls.update()) moving = true;
+    updateFog();
+    renderer.info.reset();
+    if (moving) lastMove = performance.now();
+    if (!resting) {
+      single();
+      if (performance.now() - lastMove > 90) {
+        resting = true;
+        // the single picture is a good guess: let the average start from it
+        progressive.count = 5;
+        n = 0;
+      }
+    } else sample(n++);
+    progressive.present();
+    stats.calls = renderer.info.render.calls;
+    stats.triangles = renderer.info.render.triangles;
+    const t0 = performance.now();
+    const averaged = resting;
+    drawing = true;
+    void gpuDone(gl).then(() => {
+      drawing = false;
+      const ms = performance.now() - t0;
+      if (averaged) cost = cost ? cost * 0.7 + ms * 0.3 : ms;
+      const goal = cost > 150 ? FEW : cost > BATCH_MS ? ENOUGH : LIVE[tier];
+      if (!resting || (progressive.averages && n < goal)) request();
+    });
   };
   function request() {
-    if (!raf && !disposed) raf = requestAnimationFrame(frame);
+    if (!raf && !disposed && !drawing) raf = requestAnimationFrame(frame);
   }
 
   function updateFog() {
@@ -296,11 +347,13 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     const l = lensFor(lens.fov, lens.shift, w, h);
     persp.fov = l.fov;
     persp.aspect = l.aspect;
-    if (l.fullH !== h) persp.setViewOffset(w, l.fullH, 0, l.offsetY, w, h);
+    const k = w / Math.max(1, renderer.domElement.width);
+    if (l.fullH !== h || jitter[0] || jitter[1]) persp.setViewOffset(w, l.fullH, jitter[0] * k, l.offsetY + jitter[1] * k, w, h);
     else persp.clearViewOffset();
     persp.updateProjectionMatrix();
   }
   function applyFraming(f: Framing) {
+    held = null;
     switchCamera(persp);
     persp.position.set(...f.position);
     persp.up.set(0, 1, 0);
@@ -353,7 +406,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     const decor: Framing["position"][] = [];
     const b = new THREE.Box3();
     content?.children.forEach((o) => {
-      if (!o.visible) return;
+      if (!o.visible || o.userData.lamp) return;
       // the three-quarter view frames the cabinetry: stools in front may run off the bottom
       if (v === "angle" && o.userData.prop) return;
       b.setFromObject(o);
@@ -373,8 +426,20 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     for (const p of points.slice()) if (p[1] <= lo + 0.01) points.push([p[0], pad, p[2]]);
     return points;
   };
-  const framingFor = (v: View, aspect: number, focus: "all" | "cabinets" = "all"): Framing =>
-    frameView(v, { min: box.min.toArray() as Framing["position"], max: box.max.toArray() as Framing["position"] }, { aspect, facings, away, points: contentPoints(focus, v), margin: v === "angle" ? ANGLE_MARGIN : undefined });
+  /** Each kitchen run with everything on it, for pictures taken from between the runs. */
+  const runSpaces = (): RunSpace[] | undefined => {
+    if (!between) return undefined;
+    const b = new THREE.Box3();
+    return facings.flatMap((f, i) => {
+      b.makeEmpty();
+      content?.children.forEach((o) => {
+        if (o.userData.run === i && !o.userData.lamp && !o.userData.prop) b.expandByObject(o);
+      });
+      return b.isEmpty() ? [] : [{ n: f.n, island: f.island, min: b.min.toArray() as Framing["position"], max: b.max.toArray() as Framing["position"] }];
+    });
+  };
+  const framingFor = (v: View, aspect: number, focus: "all" | "cabinets" = "all", heading?: [number, number]): Framing =>
+    frameView(v, { min: box.min.toArray() as Framing["position"], max: box.max.toArray() as Framing["position"] }, { aspect, facings, away, points: contentPoints(focus, v), margin: v === "angle" ? ANGLE_MARGIN : undefined, runs: v === "angle" ? runSpaces() : undefined, sides, heading, flanked });
 
   function limits() {
     if (!controls) return;
@@ -410,43 +475,121 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   function setViewSize(w: number, h: number) {
     viewW = w;
     viewH = h;
-    const was = viewAspect;
     viewAspect = w / h;
     applyLens();
-    if (camera === ortho && Math.abs(was - viewAspect) > 1e-6) {
-      const half = (ortho.top - ortho.bottom) / 2;
-      ortho.left = -half * viewAspect;
-      ortho.right = half * viewAspect;
-      ortho.updateProjectionMatrix();
-    }
   }
+  /** The user has turned or zoomed the model: the lens it was seen through then (a new shape of box starts from it). */
+  let held: { fov: number; shift: number; aspect: number; half: number } | null = null;
+  /** The box changed while nothing could be drawn. */
+  let stale = false;
+  /**
+   * The box has a new size (a phone folds, a panel opens). The picture is drawn again before the
+   * page is painted, so no blank or stretched frame shows in between.
+   */
   function resize() {
     if (disposed) return;
+    if (lost || capturing || preparing) {
+      stale = true;
+      return;
+    }
+    stale = false;
+    // folded away or hidden: keep the picture for when it comes back
+    if (viewW > 1 && !container.clientWidth) return;
     const [w, h] = size();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPR));
+    const pr = pixelRatio(w, h);
+    if (w === viewW && h === viewH && pr === renderer.getPixelRatio()) return;
+    renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    composer?.setPixelRatio(renderer.getPixelRatio());
-    composer?.setSize(w, h);
+    progressive.setSize(renderer.domElement.width, renderer.domElement.height);
     setViewSize(w, h);
-    request();
+    refit();
+    if (content) {
+      updateFog();
+      single();
+      progressive.present();
+    }
+    restart();
+  }
+  /** The side the three-quarter view is taken from: a new shape of box never turns the room. */
+  let heading: [number, number] | undefined;
+  const keepHeading = (v: View, f: Framing) => {
+    heading = v === "angle" ? [f.position[0] - f.target[0], f.position[2] - f.target[2]] : undefined;
+    return f;
+  };
+  /** Fit the room to the new shape: the same view framed again, or what the user was looking at, all of it. */
+  function refit() {
+    if (!content) return;
+    if (anim) {
+      anim = { ...anim, to: framingFor(view, viewAspect, "all", heading) };
+      return;
+    }
+    if (!held) {
+      applyFraming(framingFor(view, viewAspect, "all", heading));
+      if (view === "top") enterOrtho(viewAspect);
+      return;
+    }
+    const k = zoomFor(held.aspect, viewAspect);
+    if (camera === ortho) {
+      ortho.top = held.half * k;
+      ortho.bottom = -ortho.top;
+      ortho.right = ortho.top * viewAspect;
+      ortho.left = -ortho.right;
+      ortho.updateProjectionMatrix();
+      return;
+    }
+    const was = Math.tan((held.fov * Math.PI) / 360);
+    const tan = Math.min(Math.tan(THREE.MathUtils.degToRad(38)), was * k);
+    lens = { fov: THREE.MathUtils.radToDeg(Math.atan(tan)) * 2, shift: (held.shift * was) / tan };
+    applyLens();
+  }
+  /** How much wider to look so the room fills a box of aspect `b` as well as it filled one of aspect `a`, from the same spot. */
+  function zoomFor(a: number, b: number) {
+    const inv = camera.matrixWorldInverse;
+    const flat = camera === ortho;
+    const mid = flat ? 0 : held!.shift * Math.tan((held!.fov * Math.PI) / 360);
+    const p = new THREE.Vector3();
+    let [x, y] = [0, 0];
+    for (const c of contentPoints()) {
+      p.set(...c).applyMatrix4(inv);
+      // part of the room is beside or behind the camera: keep the shorter side of the picture
+      if (!flat && p.z > -6) return Math.max(1, a / b);
+      const z = flat ? 1 : -p.z;
+      x = Math.max(x, Math.abs(p.x / z));
+      y = Math.max(y, Math.abs(p.y / z - mid));
+    }
+    return x && y ? Math.max(x / b, y) / Math.max(x / a, y) : 1;
   }
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
   ro?.observe(container);
+  const io =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(
+          (e) => {
+            onScreen = e[e.length - 1].isIntersecting;
+            if (onScreen) request();
+          },
+          { rootMargin: "80px" },
+        )
+      : null;
+  io?.observe(container);
   resize();
 
   // ---- context loss
   const onLost = (e: Event) => {
     e.preventDefault();
     lost = true;
+    // an empty canvas is white: show the page's own backdrop until the picture is back
+    canvas.style.visibility = "hidden";
     opts.onContextLost?.();
   };
   const onRestored = () => {
     lost = false;
-    envTarget.dispose();
-    envTarget = makeEnvironment(renderer);
-    scene.environment = envTarget.texture;
-    invalidateShadows();
-    request();
+    canvas.style.visibility = "";
+    // the old ones went with the old context
+    roomEnv = steelEnv = null;
+    if (progressive.averages) void mirrorRoom();
+    if (stale) resize();
+    restart();
   };
   canvas.addEventListener("webglcontextlost", onLost, false);
   canvas.addEventListener("webglcontextrestored", onRestored, false);
@@ -472,17 +615,20 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       door: materials.door,
       layout,
       rand: seeded(hashString(`${layout.areaId}|${materials.finish}`)),
-      mirror: (w, h) => {
+      mirror: !progressive.averages ? undefined : (w, h) => {
         const m = new Reflector(new THREE.PlaneGeometry(w, h), {
-          color: 0x87928f,
           textureWidth: low ? 512 : 1024,
           textureHeight: Math.round((low ? 512 : 1024) * (h / w)),
           clipBias: 0.003,
           multisample: 4,
         });
-        // the mirror sees a soft studio backdrop, not the page color behind the canvas
+        // a touch brighter than the room behind the camera really is, as a photographer would light it (0.5 = as it is)
+        ((m.material as THREE.ShaderMaterial).uniforms.color.value as THREE.Color).setRGB(0.56, 0.565, 0.56);
         const reflect = m.onBeforeRender.bind(m);
+        const { getReflectionCamera } = m as unknown as { getReflectionCamera(c: THREE.Camera): THREE.Camera };
         m.onBeforeRender = (...args: Parameters<THREE.Object3D["onBeforeRender"]>) => {
+          if (!mirrorsStale) return;
+          getReflectionCamera.call(m, args[2]).layers.enable(MIRROR_LAYER);
           const bgWas = scene.background;
           const fogWas = (scene.fog as THREE.Fog).color.clone();
           scene.background = STUDIO;
@@ -494,11 +640,14 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
         return m;
       },
     };
-    const built = buildArea(ctx);
+    const rest = breaths();
+    if (progressive.averages) await mirrorRoom(rest);
+    const built = await buildArea(ctx, rest);
     // one merged group per run (and one for its wall cabinets), so a run can be cut away
     // for the elevation view and the wall cabinets hidden in the plan view
     const merged = new THREE.Group();
     for (const runGroup of [...built.content.children]) {
+      await rest();
       const wrap = new THREE.Group();
       wrap.add(runGroup);
       const m = mergeByMaterial(wrap);
@@ -506,9 +655,14 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       m.userData.upper = !!runGroup.userData.upper;
       m.userData.decor = !!runGroup.userData.decor;
       m.userData.prop = !!runGroup.userData.prop;
+      m.userData.lamp = !!runGroup.userData.lamp;
       merged.add(m);
     }
-    const strips = low ? null : underCabinetLights(layout);
+    await rest();
+    if (seq !== showSeq || disposed) {
+      disposeGeometries(merged);
+      return;
+    }
     // swap in
     if (content) {
       scene.remove(content);
@@ -519,18 +673,16 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       disposeGeometries(room);
       room = null;
     }
-    disposeLights();
     disposeLive();
     content = merged;
-    underLights = strips;
     live = built.live;
     scene.add(content, ...live);
-    if (underLights) scene.add(underLights);
-    // mid oak; light finishes sit on a deeper floor, dark ones on a lighter one, so the cabinets never melt into it
-    const floorTone = 0.64 - 0.24 * Math.min(1, Math.max(0, (front.luminance - 0.3) / 0.45));
-    (floor.material as THREE.MeshPhysicalMaterial).color.setScalar(floorTone);
+    // light finishes sit on a slightly deeper floor, dark ones on a lighter one, so the cabinets never melt into it
+    floorTone = 1 - 0.14 * Math.min(1, Math.max(0, (front.luminance - 0.3) / 0.45));
     // a bar with no back bar is seen from the guest side (the bar die and stools)
     facings = layout.kind === "bar" && built.facings.every((f) => f.island) ? built.facings.map((f) => ({ ...f, n: [-f.n[0], -f.n[1]] as [number, number] })) : built.facings;
+    between = layout.kind === "kitchen";
+    sides = knownWalls(layout);
     cutaway(null);
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(40, box.getSize(new THREE.Vector3()).length() / 2);
@@ -541,6 +693,11 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       const l = Math.hypot(tx, tz);
       if (l > 6) away = [tx / l, tz / l];
     }
+    flanked = facings.some((f) => {
+      if (f.island) return false;
+      const along = built.talls.map((t) => ((t[0] - c.x) * f.dir[0] + (t[1] - c.z) * f.dir[1]) / f.length);
+      return along.some((a) => a < -0.25) && along.some((a) => a > 0.25);
+    });
     // the room: walls, ceiling and end walls, grown so every picture is taken from inside it
     const spots: Array<[number, number]> = [];
     for (const v of ["angle", "front"] as const)
@@ -548,27 +705,63 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
         const f = framingFor(v, a);
         spots.push([f.position[0], f.position[2]]);
       }
-    const rm = buildRoom(layout, lib.common("wall"), lib.common("ceiling"), lib.common("wall-cap"), spots, lib.common("surround"));
-    room = rm.group;
+    room = buildRoom(layout, lib, spots).group;
     scene.add(room);
-    const flat = layout.kind === "paneling" || layout.kind === "builtin";
-    aim = { c, r, cam: angleDirection(facings, away), front: frontDirection(facings), opts: flat ? { rake: 1.0, elevation: 0.85 } : { rake: 0.62, elevation: LIGHT.keyElevation } };
-    lightFor(view);
-    // ambient occlusion reach follows the size of the space (small pieces need tight contact shadows)
-    gtao?.updateGtaoMaterial({ radius: Math.min(16, Math.max(5, r * 0.09)), thickness: Math.min(30, Math.max(10, r * 0.2)) });
+    aim = { c, r, cam: angleDirection(facings, away), front: frontDirection(facings) };
     limits();
-    // expose for the whites: very light finishes would otherwise clip and lose their profiles
-    const lum = Math.min(1, Math.max(0, (front.luminance - 0.62) / 0.3));
-    renderer.toneMappingExposure = LIGHT.exposure - 0.12 * lum;
     stats.textureMs = Math.round(t1 - t0);
     stats.buildMs = Math.round(performance.now() - t1);
     stats.sources = { finish: front.source, ...(stone ? { counter: stone.source } : {}) };
     anim = null;
     cutaway(view);
-    applyFraming(framingFor(view, viewAspect));
+    applyFraming(keepHeading(view, framingFor(view, viewAspect)));
     if (view === "top") enterOrtho(viewAspect);
-    invalidateShadows();
-    request();
+    await prepare(rest);
+    restart();
+  }
+
+  /** Pauses for the page between pieces of work, once 20 ms of it have gone by. */
+  function breaths() {
+    let t = performance.now();
+    return async () => {
+      if (performance.now() - t < 20) return;
+      await new Promise((r) => setTimeout(r, 0));
+      t = performance.now();
+    };
+  }
+
+  /** Let the graphics driver build the shaders beside the page, not in front of it. */
+  async function prepare(rest: () => Promise<void>) {
+    preparing++;
+    try {
+      await rest();
+      if (disposed || lost) return;
+      renderer.setRenderTarget(progressive.sample);
+      const ready = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await Promise.race([Promise.all([ready, progressive.prepare()]), new Promise((r) => setTimeout(r, 4000))]);
+      // shaders are checked and photos go to the GPU one at a time, not all with the first picture
+      for (const p of renderer.info.programs ?? []) {
+        await rest();
+        if (disposed || lost) return;
+        p.getUniforms();
+      }
+      const maps = new Set<THREE.Texture>();
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+        for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t) maps.add(t);
+      });
+      for (const t of maps) {
+        await rest();
+        if (disposed || lost) return;
+        renderer.initTexture(t);
+      }
+    } catch {
+      // the first picture builds them then
+    } finally {
+      preparing--;
+      if (stale) resize();
+    }
   }
 
   /**
@@ -586,9 +779,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     }
     const plan = v === "top";
     // the plan shows what stands on the floor: wall cabinets and wall decor (mirrors) are left out
-    content?.children.forEach((o) => (o.visible = !hidden.has(o.userData.run) && !(plan && (o.userData.upper || o.userData.decor))));
-    // the strips light the counters under the wall cabinets; the plan has no wall cabinets
-    underLights?.children.forEach((o) => (o.visible = !plan && !hidden.has(o.userData.run)));
+    content?.children.forEach((o) => (o.visible = !hidden.has(o.userData.run) && !(plan && (o.userData.upper || o.userData.decor)) && !(o.userData.lamp && v !== "angle" && v !== null)));
     room?.children.forEach((o) => {
       // wall tops show only in the plan view, the ceiling everywhere else
       if (o.userData.cap) o.visible = plan;
@@ -596,39 +787,40 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     });
     box.makeEmpty();
     content?.children.forEach((o) => {
-      if (o.visible) box.expandByObject(o);
+      if (o.visible && !o.userData.lamp) box.expandByObject(o);
     });
     if (box.isEmpty()) box.set(new THREE.Vector3(-50, 0, -10), new THREE.Vector3(50, 90, 30));
     lightFor(v);
-    invalidateShadows();
   }
 
   /**
-   * The plan view lights from almost straight above with light shadows (no dark stains
-   * beside islands and runs on the floor); the other views keep the raking key.
+   * Aims the light at the walls in view. Countertops and the floor lie in more light than doors
+   * do, by an amount that depends on the room: their colors are set against it, so the stone
+   * keeps its photo's color in every kitchen.
    */
   function lightFor(v: View | null) {
     if (!aim) return;
-    const plan = v === "top";
-    aimLights(rig, aim.c, aim.r, aim.cam, aim.front, plan ? { ...aim.opts, elevation: LIGHT.planElevation } : aim.opts);
-    rig.key.shadow.intensity = plan ? LIGHT.planShadowIntensity : LIGHT.shadowIntensity;
+    const seen = facings.filter((f) => !f.island && (v !== "front" || f.n[0] * aim!.front[0] + f.n[1] * aim!.front[1] > 0.5));
+    const top = rig.aim(aim.c, aim.r, seen.length ? seen : facings, v === "front" ? aim.front : aim.cam, v === "top");
+    lib.lightTops(top, v !== "top");
+    (floor.material as THREE.MeshPhysicalMaterial).color.setScalar(floorTone / top);
   }
 
   function setView(v: View) {
     view = v;
     cutaway(v);
     limits();
-    const to = framingFor(v, viewAspect);
+    const to = keepHeading(v, framingFor(v, viewAspect));
     if (!motionOK || !content) {
       anim = null;
       applyFraming(to);
       if (v === "top") enterOrtho(viewAspect);
-      request();
+      restart();
       return;
     }
     // leaving the plan: pick up from the perspective camera's plan position
     anim = { from: currentFraming(), to, t0: performance.now(), ms: 650 };
-    request();
+    restart();
   }
 
   async function capture(o: CaptureOptions): Promise<Blob> {
@@ -639,11 +831,12 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
     const H = Math.max(16, Math.round(o.height * sc));
     const saved = { framing: currentFraming(), pr: renderer.getPixelRatio(), w: viewW, h: viewH, plan: camera === ortho };
     const savedAnim = anim;
+    const savedHeld = held;
     anim = null;
+    capturing = true;
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
-    composer?.setPixelRatio(1);
-    composer?.setSize(W, H);
+    progressive.setSize(W, H);
     setViewSize(W, H);
     const v = o.view ?? (saved.plan ? "top" : null);
     if (o.view && o.view !== view) cutaway(o.view);
@@ -651,35 +844,50 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
       applyFraming(framingFor(v, W / H, o.frame === "cabinets" && v !== "top" ? "cabinets" : "all"));
       if (v === "top") enterOrtho(W / H);
     } else applyFraming({ ...saved.framing });
-    invalidateShadows();
-    draw();
-    const type = o.type || "image/png";
-    // read the frame in the same task it was drawn (no preserveDrawingBuffer needed)
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("capture failed"))), type, type === "image/jpeg" ? o.quality ?? 0.9 : undefined);
-      // restore right away; toBlob has already copied the pixels
-      renderer.setPixelRatio(saved.pr);
-      renderer.setSize(saved.w, saved.h, false);
-      composer?.setPixelRatio(saved.pr);
-      composer?.setSize(saved.w, saved.h);
-      setViewSize(saved.w, saved.h);
-      if (o.view && o.view !== view) cutaway(view);
-      applyFraming(saved.framing);
-      if (saved.plan) enterOrtho(viewAspect);
-      anim = savedAnim;
-      invalidateShadows();
-      draw();
-    });
-    return blob;
+    updateFog();
+    try {
+      await draw();
+      const type = o.type || "image/png";
+      return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("capture failed"))), type, type === "image/jpeg" ? o.quality ?? 0.9 : undefined));
+    } finally {
+      capturing = false;
+      if (!disposed) {
+        renderer.setPixelRatio(saved.pr);
+        renderer.setSize(saved.w, saved.h, false);
+        progressive.setSize(renderer.domElement.width, renderer.domElement.height);
+        setViewSize(saved.w, saved.h);
+        if (o.view && o.view !== view) cutaway(view);
+        applyFraming(saved.framing);
+        if (saved.plan) enterOrtho(viewAspect);
+        anim = savedAnim;
+        held = savedHeld;
+        if (stale) resize();
+        restart();
+      }
+    }
   }
 
-  function disposeLights() {
-    underLights?.traverse((c) => {
-      const l = c as THREE.RectAreaLight;
-      if (l.isRectAreaLight) l.dispose();
-    });
-    if (underLights) scene.remove(underLights);
-    underLights = null;
+  /** The full average for a saved picture, in short goes so the page stays awake between them. */
+  async function draw() {
+    const mirrors = live.length > 0;
+    if (!progressive.averages || mirrors) single();
+    if (progressive.averages) {
+      progressive.reset();
+      const t0 = performance.now();
+      let batch = 2;
+      const tired = (i: number) => performance.now() - t0 > (i >= ENOUGH ? SAVED_MS : i >= FEW ? 2 * SAVED_MS : Infinity);
+      for (let i = 0; i < SAVED[tier] && !tired(i); ) {
+        const t = performance.now();
+        const end = Math.min(SAVED[tier], i + batch);
+        while (i < end) sample(i++);
+        await gpuDone(gl);
+        if (disposed || lost) throw new Error("the picture was interrupted");
+        batch = Math.min(16, Math.max(1, Math.round((batch * BATCH_MS) / Math.max(1, performance.now() - t))));
+      }
+    }
+    progressive.present();
+    stats.calls = renderer.info.render.calls;
+    stats.triangles = renderer.info.render.triangles;
   }
 
   function disposeLive() {
@@ -697,20 +905,20 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
   function dispose() {
     if (disposed) return;
     disposeLive();
-    disposeLights();
     disposed = true;
     if (raf) cancelAnimationFrame(raf);
     ro?.disconnect();
+    io?.disconnect();
     canvas.removeEventListener("webglcontextlost", onLost);
     canvas.removeEventListener("webglcontextrestored", onRestored);
     controls?.dispose();
     for (const o of [content, room]) if (o) disposeGeometries(o);
     floor.geometry.dispose();
     lib.dispose();
-    envTarget.dispose();
-    composer?.dispose();
-    gtao?.dispose();
-    rig.key.shadow.map?.dispose();
+    roomEnv?.dispose();
+    steelEnv?.dispose();
+    progressive.dispose();
+    rig.dispose();
     renderer.renderLists.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
@@ -733,7 +941,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
         scene,
         floor,
         camera: persp,
-        gtao,
+        progressive,
         rig,
         request,
         /** A fixed close-up (world inches), level lens. */
@@ -741,7 +949,7 @@ export function createPlanScene(container: HTMLElement, opts: PlanSceneOptions =
           view = "angle";
           cutaway("angle");
           applyFraming({ position, target: tgt, fov, up: [0, 1, 0], shift: 0 });
-          request();
+          restart();
         },
       };
     },

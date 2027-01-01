@@ -5,17 +5,17 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import Seo from "@/components/Seo";
 import { PlanFlow } from "@/components/plans/PlanFlow";
-import { PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "@/components/plans/describe";
+import { CABINETS_ONLY_WORDS, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "@/components/plans/describe";
 import { useReading } from "@/components/plans/reading";
-import { usePlanFlow } from "@/lib/plans/store";
+import { usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
 import { PAY_WORDS } from "@plans/paywall.ts";
 
 const PATH = "/price-my-plans";
 
 const STEPS = [
-  { t: "Add your plans", d: "Upload a PDF or a photo of your plans. No plans? Type a few sizes." },
-  { t: "Pick your materials", d: "Doors, finish, countertop and handles. See it in 3D with a price that updates as you go." },
+  { t: "Type a few sizes", d: "Or send your plans as a PDF or a photo. Close is fine, we check every size." },
+  { t: "Pick your look", d: "Doors, finish, countertop and handles. See it in 3D with a price that updates as you go." },
   { t: "Get your final price", d: "We check every size by hand and send your final price within 1 business day." },
 ];
 
@@ -30,7 +30,7 @@ export const FAQS = [
   },
   {
     q: "Is the price on screen final?",
-    a: "It is a range built from our real prices. We check every size and material by hand and send your final price within 1 business day.",
+    a: `It is a range built from our real prices. ${CABINETS_ONLY_WORDS} This tool prices the whole job. We check every size and material by hand and send your final price within 1 business day.`,
   },
   {
     q: "Is it free?",
@@ -52,6 +52,8 @@ const faqSchema = {
 export default function PriceMyPlans() {
   const step = usePlanFlow((s) => s.step);
   const start = step === "plans";
+  // The big title makes room once plans are added: the file list and "Send my plans" lead.
+  const big = usePlanFiles((s) => s.files.length === 0) && start;
   // Promise automatic reading only once the reader says it is on (it can be switched off).
   const reading = useReading((s) => s.readerOn && s.readerKnown);
   return (
@@ -67,30 +69,29 @@ export default function PriceMyPlans() {
 
       <div className="flex min-h-screen flex-col bg-ink">
         <Header />
-        <main id="main" tabIndex={-1} className="flex-1 overflow-x-clip pb-16 pt-24 md:pt-32">
-          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6">
-            <header className={cn("mx-auto", start ? "mb-9 max-w-3xl sm:mb-12" : "mb-6")}>
-              <p className="lux-eyebrow mb-4">Price my plans</p>
-              <h1 className={cn("lux-display text-ivory", start ? "text-[clamp(2.6rem,7vw,4.4rem)]" : "text-[1.45rem] sm:text-[1.7rem]")}>
-                Get a price from your plans
-              </h1>
-              {start && (
-                <p className="lux-body mt-5 text-[1.05rem] text-ivory/80 sm:text-lg">
-                  {reading
-                    ? "Add your plans and we find every cabinet, vanity, closet and built-in on them. "
-                    : "Add your plans and tell us what you want built: kitchens, vanities, closets and built-ins. "}
-                  Pick your materials, see your room in 3D, and watch the price as you choose.
-                </p>
+        <main id="main" tabIndex={-1} className="plan-main flex-1 overflow-x-clip pb-16 pt-[5.25rem] md:pt-32">
+          <div className="plan-wrap mx-auto w-full max-w-[1200px] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] sm:px-6">
+            <header className={cn("mx-auto", big ? "plan-left plan-hero mb-6 max-w-3xl sm:mb-10" : cn("plan-small-title mb-5 sm:mb-6", step !== "materials" && step !== "design" && "max-w-3xl"))}>
+              {big ? (
+                <>
+                  <p className="lux-eyebrow mb-3 sm:mb-4">Price my plans</p>
+                  <h1 className="lux-display text-[clamp(2.1rem,7vw,4.2rem)] text-ivory">See your kitchen and its price</h1>
+                  <p className="lux-body mt-3 text-[1.02rem] !leading-relaxed text-ivory/80 sm:mt-5 sm:text-lg">
+                    Type a few sizes or send your plans. Pick your look, see it in 3D, and get a price range. Free.
+                  </p>
+                </>
+              ) : (
+                <h1 className="lux-eyebrow font-lux !font-display">Price my plans</h1>
               )}
             </header>
 
-            <section aria-label="Price my plans" className={cn("mx-auto", step === "materials" || step === "design" ? "max-w-[1200px]" : "max-w-3xl")}>
+            <section aria-label="Price my plans" className={cn("plan-flow mx-auto", step === "materials" || step === "design" ? "max-w-[1200px]" : "max-w-3xl")}>
               <PlanFlow />
             </section>
 
             {start && (
               <>
-                <section aria-labelledby="pmp-how" className="mx-auto mt-20 max-w-3xl border-t border-white/10 pt-12">
+                <section aria-labelledby="pmp-how" className="plan-wide mx-auto w-full mt-20 max-w-3xl border-t border-white/10 pt-12">
                   <h2 id="pmp-how" className="font-lux text-[2rem] text-ivory sm:text-[2.4rem]">
                     How it works
                   </h2>
@@ -108,7 +109,7 @@ export default function PriceMyPlans() {
                   </ol>
                 </section>
 
-                <section aria-labelledby="pmp-faq" className="mx-auto mt-16 max-w-3xl">
+                <section aria-labelledby="pmp-faq" className="plan-wide mx-auto w-full mt-16 max-w-3xl">
                   <h2 id="pmp-faq" className="font-lux text-[2rem] text-ivory sm:text-[2.4rem]">
                     Questions
                   </h2>

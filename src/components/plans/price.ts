@@ -1,7 +1,8 @@
 // Price my plans: the sell table (from the server, once) and live prices.
 import { useEffect, useMemo, useState } from "react";
 import type { CustomerPrice, ProjectSpec } from "@plans/types.ts";
-import { customerPrice, type SellTable } from "@plans/sell.ts";
+import { customerPrice, roundPrice, type SellTable } from "@plans/sell.ts";
+import { formatMoney } from "./describe";
 import { getSellTable } from "@/lib/plans/api";
 import { BUSINESS_REASON, withHandPricing } from "@/lib/plans/handPricing";
 
@@ -45,8 +46,26 @@ export function useSellTable(): { table: SellTable | null; failed: boolean; retr
 // The hand-pricing words live in a React-free module the iPhone app's engine shares.
 export { BUSINESS_REASON, withHandPricing };
 
+/**
+ * What another choice does to the price: "Adds about $1,200", "Saves about $900", or nothing
+ * when it changes little or the job is priced by hand.
+ */
+export function priceChange(now: ProjectSpec, then: ProjectSpec, table: SellTable | null): string | undefined {
+  if (!table || !now.areas.length) return undefined;
+  try {
+    const a = withHandPricing(now, customerPrice(now, table));
+    const b = withHandPricing(then, customerPrice(then, table));
+    if (!a || !b || a.handPriced || b.handPriced) return undefined;
+    const d = (b.total.mid || 0) - (a.total.mid || 0);
+    if (Math.abs(d) < 50) return undefined;
+    return `${d > 0 ? "Adds" : "Saves"} about ${formatMoney(roundPrice(Math.abs(d)))}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Live price for the spec, or null while the table loads (or with no rooms). */
-export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; failed: boolean; retry: () => void } {
+export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; table: SellTable | null; failed: boolean; retry: () => void } {
   const { table, failed, retry } = useSellTable();
   const price = useMemo(() => {
     if (!table || !spec.areas.length) return null;
@@ -56,5 +75,5 @@ export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; fail
       return null;
     }
   }, [spec, table]);
-  return { price, failed, retry };
+  return { price, table, failed, retry };
 }

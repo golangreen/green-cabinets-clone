@@ -40,7 +40,7 @@ export function runTitle(layout: AreaLayout, runIndex: number): string {
 
 /** Plain words under an appliance's shop label. */
 export const APPLIANCE_WORDS: Partial<Record<Piece["kind"], string>> = {
-  range: "Range",
+  range: "Stove",
   fridge: "Fridge",
   dishwasher: "Dishwasher",
   "sink-base": "Sink",
@@ -70,7 +70,7 @@ const CODE_WORDS: Array<[RegExp, string, string]> = [
   [/^W\d/, "W", "wall cabinet"],
   [/^V\d/, "V", "vanity"],
   [/^F\d/, "F", "filler"],
-  [/^R\d/, "R", "range"],
+  [/^R\d/, "R", "stove"],
   [/^P\d/, "P", "panel"],
 ];
 
@@ -147,9 +147,9 @@ export function plainInches(inches: number): string {
 
 /**
  * Customer words for a piece, longest first (the drawing uses the first that
- * fits). Empty for pieces that carry no label (fillers).
+ * fits). Empty for pieces that carry no label (fillers). `sink`: a bowl sits over this piece.
  */
-export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">): string[] {
+export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">, sink = true): string[] {
   const w = plainInches(p.width);
   const corner = /^LS/i.test(p.label) ? ["Corner, turntable", "Corner"] : ["Corner cabinet", "Corner"];
   switch (p.kind) {
@@ -164,7 +164,7 @@ export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">): string[]
     case "dishwasher":
       return ["Dishwasher", "DW"];
     case "range":
-      return ["Range"];
+      return ["Stove"];
     case "fridge":
       return ["Fridge"];
     case "hood":
@@ -178,7 +178,7 @@ export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">): string[]
     case "end-panel":
       return ["Panel"];
     case "vanity":
-      return [`Vanity ${w}`, "Vanity"];
+      return sink ? [`Sink ${w}`, "Sink"] : [`Drawers ${w}`, "Drawers", w];
     case "closet-hang":
       return ["Hanging"];
     case "closet-shelves":
@@ -192,7 +192,7 @@ export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">): string[]
     case "bench":
       return ["Bench"];
     case "desk":
-      return ["Desk"];
+      return ["Knee space", "Desk"];
     case "bar-front":
       return ["Bar front"];
     default:

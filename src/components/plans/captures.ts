@@ -81,7 +81,7 @@ async function getScene(): Promise<PlanScene> {
   // Off screen but laid out, so the renderer has a real size.
   host.style.cssText = `position:fixed;left:-10000px;top:0;width:${CAPTURE_SIZE.width / 2}px;height:${CAPTURE_SIZE.height / 2}px;pointer-events:none;`;
   document.body.appendChild(host);
-  scene = createPlanScene(host, { interactive: false, quality: "high" });
+  scene = createPlanScene(host, { interactive: false, quality: "auto" });
   shownKey = "";
   return scene;
 }

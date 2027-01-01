@@ -5,7 +5,7 @@
 // run's right-hand side: inward = (-dy, dx). Everything is drawn in output px
 // (inches x scale); text sizes stay fixed so labels are legible at any size.
 
-import { planPoint } from "@plans/layout.ts";
+import { faceRects, planPoint } from "@plans/layout.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import type { Area, AreaLayout, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatSize } from "./format";
@@ -226,10 +226,22 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
 
   // 2. walls behind every run that is not free-standing (two passes: outline, then fill, so corners merge)
   const walls = geos.filter((g) => !g.run.island).map((g) => quad(g, -WALL_T, g.run.length + WALL_T, -WALL_T, 0));
+  for (const w of roomWalls(layout, geos)) walls.push([[w.x0 * sc, w.y0 * sc], [w.x1 * sc, w.y0 * sc], [w.x1 * sc, w.y1 * sc], [w.x0 * sc, w.y1 * sc]]);
   for (const w of walls) sh.push(poly(w, `fill="none" stroke="${pal.ink}" stroke-width="${n(lw * 2.4)}" stroke-linejoin="miter"`));
   for (const w of walls) {
     sh.push(poly(w, `fill="url(#${hatchId})" stroke="none"`));
     grow(w);
+  }
+
+  // the window: an opening in the wall behind its run
+  const win = layout.window;
+  if (win && geos[win.run]) {
+    const g = geos[win.run];
+    sh.push(poly(quad(g, win.from, win.to, -WALL_T, 0), `fill="${pal.bg}" stroke="${pal.ink}" stroke-width="${n(lw)}"`));
+    for (const i of [-WALL_T * 0.36, -WALL_T * 0.64]) {
+      const [a, b] = [P(g, win.from, i), P(g, win.to, i)];
+      sh.push(line(a[0], a[1], b[0], b[1], pal.ink2, lw * 0.8));
+    }
   }
 
   // 3. countertops (same two-pass merge)
@@ -246,6 +258,13 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   for (const c of counters) {
     sh.push(poly(c, `fill="${pal.counter}" stroke="none"`));
     grow(c);
+  }
+
+  // a closed corner: counter above, nothing to open below
+  const corners = closedCorners(geos).map((c): Box => ({ x0: c.x0 * sc, y0: c.y0 * sc, x1: c.x1 * sc, y1: c.y1 * sc }));
+  for (const c of corners) {
+    sh.push(line(c.x0, c.y0, c.x1, c.y1, pal.faint, lw));
+    sh.push(line(c.x0, c.y1, c.x1, c.y0, pal.faint, lw));
   }
 
   // 4. floor pieces and appliance symbols
@@ -288,8 +307,6 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
   }
 
   // 6. labels: floor pieces first (they matter most), then the pieces above
-  // plain words carry the size their dimension string shows (fillers merged in)
-  const sizes = new Map(geos.map((g) => [g.index, chainSizes(g.floor, g.upper, g.run.length)]));
   const halo = (g: RunGeo, p: Piece) => (p.kind === "range" || p.kind === "fridge" ? pal.appliance : underCounter(g, p) ? pal.counter : pal.fill);
   const upperOver = (g: RunGeo, p: Piece) => {
     const over = g.upper.filter((u) => u.kind !== "hood" && Math.min(u.x + u.width, p.x + p.width) - Math.max(u.x, p.x) > p.width * 0.3);
@@ -300,7 +317,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
       const word = plain || p.kind === "vanity" ? null : APPLIANCE_WORDS[p.kind];
       // shop: the code (and a word under appliances); plain: the first customer words that fit
       const options: Array<Array<{ text: string; size: number; bold: boolean }>> = plain
-        ? sizedPlainLabel(p, sizes.get(g.index)!).map((t) => [{ text: t, size: F.label, bold: true }])
+        ? plainLabel(p, sinkOver(p, cuts.get(g.index))).map((t) => [{ text: t, size: F.label, bold: true }])
         : [[{ text: p.label, size: F.label, bold: true }, ...(word ? [{ text: word, size: F.small, bold: false }] : [])]];
       if (word && !plain) options.push(options[0].slice(0, 1));
       if (!options.length) continue;
@@ -336,6 +353,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
       }
     }
   }
+  for (const c of corners) for (const t of ["Closed corner", "Closed"]) if (placeBlock(sh, c, [{ text: t, size: F.small }], pal, pal.counter, false, true)) break;
   // bowls block the labels that come later (wall cabinets, dimensions); the sink's own code sits in its bowl
   sh.blocks.push(...basins);
   for (const g of geos) {
@@ -353,7 +371,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
         [s0, s0 + span * 0.34],
         [s1 - span * 0.34, s1],
       ];
-      const texts = plain ? sizedPlainLabel(p, sizes.get(g.index)!) : [p.label];
+      const texts = plain ? plainLabel(p) : [p.label];
       let done = false;
       // clear of the other runs' cabinets first; a wall cabinet that hangs over a corner cabinet may sit on it
       for (const avoid of [others, []]) {
@@ -373,21 +391,9 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
     }
   }
 
-  // 7. walkway between facing runs
+  // 7. the walkways, measured the way the layout's own check measures them
   const st: DimStyle = { pal, size: F.dim, lw: 0.8, halo: pal.bg };
-  for (let a = 0; a < geos.length; a++) {
-    for (let b = a + 1; b < geos.length; b++) {
-      const others = geos
-        .filter((_, i) => i !== a && i !== b)
-        .flatMap((o) => [...o.floor.map((p) => aabb(quad(o, p.x, p.x + p.width, 0, p.depth))), ...(o.counterIn && o.run.counter ? [aabb(quad(o, o.run.counter.from, o.run.counter.to, o.counterIn[0], o.counterIn[1]))] : [])]);
-      aisleDim(sh, geos[a], geos[b], P, sc, st, others);
-    }
-  }
-  // walkway from a side run to the end of an island or peninsula
-  for (const W of geos) {
-    if (W.run.island) continue;
-    for (const I of geos) if (I.run.island && I !== W) endGapDim(sh, W, I, P, sc, st);
-  }
+  for (const w of walkways(layout)) walkwayDim(sh, w, sc, st, geos.filter((g) => !w.runs.includes(g.index)).flatMap((g) => faceRects(g.run)));
 
   // 8. run dimensions: piece widths, then the overall length, outside each run
   for (const g of geos) {
@@ -444,37 +450,6 @@ export function mergeSlivers(segs: Array<{ a: number; b: number }>, min = SLIVER
     i--;
   }
   return out;
-}
-
-/**
- * The size each piece reads on its dimension string, for pieces that took in the
- * slivers beside them (a 12 in cabinet and a 2 1/4 in filler read 14 1/4). Plain
- * labels use it, so "Cabinet 14 1/4 in" sits over the 14 1/4" its dimension shows.
- * Floor pieces read the bottom string; wall pieces their own string.
- */
-export function chainSizes(floor: Piece[], uppers: Piece[], L: number): Map<Piece, number> {
-  const out = new Map<Piece, number>();
-  // pieces measured from u0 along a string len long (wall pieces start at the first one)
-  const take = (pieces: Piece[], u0: number, len: number) => {
-    const shifted = pieces.map((p) => ({ ...p, x: p.x - u0 }));
-    for (const s of mergeSlivers(chainSegs(shifted, len))) {
-      const inside = shifted.filter((p) => p.width >= SLIVER && p.x >= s.a - 0.01 && p.x + p.width <= s.b + 0.01);
-      if (inside.length === 1 && Math.abs(inside[0].width - (s.b - s.a)) > 0.01) out.set(pieces[shifted.indexOf(inside[0])], s.b - s.a);
-    }
-  };
-  take(floor, 0, L);
-  const walls = uppers.filter((p) => p.kind !== "hood");
-  if (walls.length) {
-    const u0 = Math.min(...walls.map((p) => p.x));
-    take(walls, u0, Math.max(...walls.map((p) => p.x + p.width)) - u0);
-  }
-  return out;
-}
-
-/** A piece's plain words, sized the way its dimension string reads. */
-export function sizedPlainLabel(p: Piece, sizes: Map<Piece, number>): string[] {
-  const w = sizes.get(p);
-  return plainLabel(w ? { ...p, width: w } : p);
 }
 
 export function chainSegs(pieces: Piece[], L: number): Array<{ a: number; b: number }> {
@@ -626,114 +601,142 @@ function drawSymbol(sh: Sheet, g: RunGeo, p: Piece, P: PFn, sc: number, pal: Pal
   return found;
 }
 
-/** How far a run reaches into the room at position s: counter edge or deepest piece there; 0 if nothing is there. */
-function frontAt(g: RunGeo, s: number): { depth: number; counter: boolean } {
-  let depth = 0;
-  let counter = false;
-  const c = g.run.counter;
-  if (c && g.counterIn && s >= c.from - 0.01 && s <= c.to + 0.01) {
-    depth = g.counterIn[1];
-    counter = true;
-  }
-  for (const p of g.floor) {
-    if (s >= p.x - 0.01 && s <= p.x + p.width + 0.01 && p.depth > depth + 0.01) {
-      depth = p.depth;
-      counter = false;
+/** True when a bowl sits over this piece (a vanity has drawer cabinets beside its sink cabinets). */
+export function sinkOver(p: Piece, cuts: SinkCut[] = []): boolean {
+  return p.kind !== "vanity" || cuts.some((c) => c.cx >= p.x - 0.01 && c.cx < p.x + p.width - 0.01);
+}
+
+const isFree = (r: Run) => !!r.island && !r.peninsula;
+const wallsOf = (geos: RunGeo[]) => geos.filter((g) => !g.run.island);
+const ends = (g: RunGeo): V2[] => [planPoint(g.run, 0, 0), planPoint(g.run, g.run.length, 0)];
+const near = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;
+
+/** Inches on the plan, x right, y down. */
+function runBox(run: Run, s0: number, s1: number, i0: number, i1: number): Box {
+  const [a, b] = [planPoint(run, s0, i0), planPoint(run, s1, i1)];
+  return { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) };
+}
+
+/** Walls the customer told us about besides the ones behind the cabinets: the wall across, and side walls that stop the cabinets. */
+function roomWalls(layout: AreaLayout, geos: RunGeo[]): Box[] {
+  const walls = wallsOf(geos);
+  const main = walls.find((g) => g.inw[1] > 0.99);
+  if (!main || (!layout.across && !layout.stops)) return [];
+  const out: Box[] = [];
+  const top = main.run.origin[1];
+  const facing = walls.find((g) => g.inw[1] < -0.99);
+  const far = facing ? facing.run.origin[1] : layout.across ? top + layout.across : undefined;
+  const xs = walls.flatMap(ends).map((e) => e[0]);
+  if (far !== undefined && !facing) out.push({ x0: Math.min(...xs) - WALL_T, x1: Math.max(...xs) + WALL_T, y0: far, y1: far + WALL_T });
+  if (!layout.stops) return out;
+  for (const g of walls) {
+    for (const end of ["start", "end"] as const) {
+      const at = end === "start" ? 0 : g.run.length;
+      const pt = planPoint(g.run, at, 0);
+      if (g.run.finishedEnds.includes(end) || walls.some((o) => o !== g && ends(o).some((e) => near(e, pt)))) continue;
+      const level = Math.abs(g.inw[1]) > 0.99;
+      if (!level && far !== undefined && Math.abs(pt[1] - far) < 1) continue;
+      // along the main wall it reaches the wall across when we know it, else a short piece of wall
+      const reaches = level && far !== undefined && (!facing || ends(g === main ? facing : main).some((e) => Math.abs(e[0] - pt[0]) < 1));
+      const deep = reaches ? Math.abs((far as number) - top) : g.front + 14;
+      out.push(runBox(g.run, end === "start" ? -WALL_T : at, end === "start" ? 0 : at + WALL_T, 0, deep));
     }
   }
-  return { depth, counter };
+  return out;
 }
 
-function aisleDim(sh: Sheet, A: RunGeo, B: RunGeo, P: PFn, sc: number, st: DimStyle, others: Box[] = []) {
-  const dot = A.inw[0] * B.inw[0] + A.inw[1] * B.inw[1];
-  if (dot > -0.99) return;
-  // overlap of the two runs along A
-  const proj = (pt: V2) => (pt[0] - A.run.origin[0]) * A.dir[0] + (pt[1] - A.run.origin[1]) * A.dir[1];
-  const b0 = proj(planPoint(B.run, 0, 0));
-  const b1 = proj(planPoint(B.run, B.run.length, 0));
-  const lo = Math.max(0, Math.min(b0, b1));
-  const hi = Math.min(A.run.length, Math.max(b0, b1));
-  if (hi - lo < 12) return;
-  const fracs = [0.12, 0.88, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6];
-  type Cand = { s: number; fa: number; gap: number; both: boolean };
-  const cands: Cand[] = [];
-  for (const fr of fracs) {
-    const s = lo + (hi - lo) * fr;
-    const fa = frontAt(A, s);
-    if (fa.depth <= 0) continue;
-    const pa = planPoint(A.run, s, fa.depth);
-    const sb = (pa[0] - B.run.origin[0]) * B.dir[0] + (pa[1] - B.run.origin[1]) * B.dir[1];
-    const fb = frontAt(B, sb);
-    if (fb.depth <= 0) continue;
-    const pb = planPoint(B.run, sb, fb.depth);
-    const gap = (pb[0] - pa[0]) * A.inw[0] + (pb[1] - pa[1]) * A.inw[1];
-    if (gap < 12 || gap > 120) continue;
-    cands.push({ s, fa: fa.depth, gap, both: fa.counter && fb.counter });
+/** Corners under a counter with no cabinet in them, in plan inches. */
+function closedCorners(geos: RunGeo[]): Box[] {
+  const walls = wallsOf(geos);
+  const out: Box[] = [];
+  walls.forEach((a, i) => {
+    for (const b of walls.slice(i + 1)) {
+      if (!a.run.counter && !b.run.counter) continue;
+      const end = [0, a.run.length].find((s) => ends(b).some((e) => near(e, planPoint(a.run, s, 0))));
+      if (end === undefined) continue;
+      const box = runBox(a.run, end, end + (end ? -24 : 24), 0, 24);
+      const used = [a, b].some((g) => g.floor.some((p) => boxOverlap(runBox(g.run, p.x, p.x + p.width, 0, p.depth), box) > 1));
+      if (!used) out.push(box);
+    }
+  });
+  return out;
+}
+
+export interface Walkway {
+  /** Indexes of the runs it lies between (one when the other side is the wall across). */
+  runs: number[];
+  /** Inches, the tightest spot. */
+  gap: number;
+  /** The tightest spot runs along x or y from `at`, anywhere in `spans` on the other axis. */
+  axis: "x" | "y";
+  at: number;
+  spans: Array<[number, number]>;
+}
+
+/** Every walkway on the plan at its tightest, measured to what the layout's walkway check measures to (counters, the fridge's face). */
+export function walkways(layout: AreaLayout): Walkway[] {
+  const runs = layout.runs;
+  const facing = (a: Run, b: Run) => Math.cos(((a.angle - b.angle) * Math.PI) / 180) < -0.99;
+  const walls = runs.filter((r) => !r.island);
+  // the room behind two facing walls is our guess until the customer measures it
+  const guessed = layout.across === undefined && walls.length === 2 && facing(walls[0], walls[1]);
+  const out: Walkway[] = [];
+  const measure = (ids: number[], A: Box[], B: Box[]) => {
+    let best: Walkway | undefined;
+    for (const p of A)
+      for (const q of B) {
+        for (const axis of ["y", "x"] as const) {
+          const [p0, p1, q0, q1, lo, hi] = axis === "y" ? [p.y0, p.y1, q.y0, q.y1, Math.max(p.x0, q.x0), Math.min(p.x1, q.x1)] : [p.x0, p.x1, q.x0, q.x1, Math.max(p.y0, q.y0), Math.min(p.y1, q.y1)];
+          const gap = Math.max(q0 - p1, p0 - q1);
+          if (hi - lo < 2 || gap < 1) continue;
+          const at = q0 - p1 === gap ? p1 : q1;
+          if (!best || gap < best.gap - 0.05) best = { runs: ids, gap, axis, at, spans: [[lo, hi]] };
+          else if (Math.abs(gap - best.gap) <= 0.05 && axis === best.axis && Math.abs(at - best.at) < 0.05) best.spans.push([lo, hi]);
+        }
+      }
+    if (best && best.gap <= 120) out.push(best);
+  };
+  runs.forEach((a, i) => {
+    for (let j = i + 1; j < runs.length; j++) {
+      const b = runs[j];
+      if (!facing(a, b) && !isFree(a) && !isFree(b)) continue;
+      if (guessed && !a.island && !b.island) continue;
+      measure([i, j], faceRects(a), faceRects(b));
+    }
+  });
+  const main = runs.findIndex((r) => !r.island && Math.abs(r.angle % 360) < 0.01);
+  if (layout.across && main >= 0 && !walls.some((r) => facing(r, runs[main]))) {
+    const i = runs.some(isFree) ? runs.findIndex(isFree) : main;
+    const far = runs[main].origin[1] + layout.across;
+    measure([i], faceRects(runs[i]), [{ x0: -1e4, x1: 1e4, y0: far, y1: far + WALL_T }]);
   }
-  // counter to counter reads best; otherwise any clear spot
-  cands.sort((p, q) => Number(q.both) - Number(p.both));
-  for (const c of cands) {
-    const o = P(A, c.s, c.fa);
-    const f: Frame = { o, d: A.inw, nv: A.dir };
-    const text = formatFtIn(c.gap);
-    const size = st.size;
-    if (textWidth(text, size) + 8 > c.gap * sc) continue;
-    const tx = o[0] + A.inw[0] * (c.gap * sc) * 0.5 + A.dir[0] * (3 + size * 0.55);
-    const ty = o[1] + A.inw[1] * (c.gap * sc) * 0.5 + A.dir[1] * (3 + size * 0.55);
-    const rot = Math.abs(A.inw[0]) >= Math.abs(A.inw[1]) ? 0 : -90;
-    const tb = textBox({ x: tx, y: ty, text, size, fill: st.pal.ink2, rotate: rot as 0 | -90 });
-    if (!sh.free(tb, 2)) continue;
-    // the walkway line must stay well clear of the other runs, or it reads as their size
-    const end: V2 = [o[0] + A.inw[0] * c.gap * sc, o[1] + A.inw[1] * c.gap * sc];
-    const m = 8 * sc;
-    const lineBox: Box = { x0: Math.min(o[0], end[0]) - m, y0: Math.min(o[1], end[1]) - m, x1: Math.max(o[0], end[0]) + m, y1: Math.max(o[1], end[1]) + m };
-    if (others.some((b) => b.x0 < lineBox.x1 && lineBox.x0 < b.x1 && b.y0 < lineBox.y1 && lineBox.y0 < b.y1)) continue;
-    chainDim(sh, f, [{ a: 0, b: c.gap * sc, text }], 0, 0, st);
-    return;
+  return out;
+}
+
+function walkwayDim(sh: Sheet, w: Walkway, sc: number, st: DimStyle, others: Box[]) {
+  const text = formatFtIn(w.gap);
+  if (textWidth(text, st.size) + 8 > w.gap * sc) return;
+  const d: V2 = w.axis === "y" ? [0, 1] : [1, 0];
+  const nv: V2 = [d[1], -d[0]];
+  const spans = [...w.spans].sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+  // behind an island: past its end, clear of the stools and of its own sizes
+  const past = w.runs.length === 1 ? spans.map(([, b]) => b - 0.5) : [];
+  const spots = past.concat(spans.flatMap(([a, b]) => [0.12, 0.88, 0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6].map((f) => a + (b - a) * f)));
+  // well clear of the other runs, or it reads as their size; on a crowded plan just clear of them
+  for (const clear of [8, 1]) {
+    for (const v of spots) {
+      const o: V2 = w.axis === "y" ? [v * sc, w.at * sc] : [w.at * sc, v * sc];
+      const mid = (w.gap * sc) / 2;
+      const off = 3 + st.size * 0.55;
+      const tb = textBox({ x: o[0] + d[0] * mid + nv[0] * off, y: o[1] + d[1] * mid + nv[1] * off, text, size: st.size, fill: st.pal.ink2, rotate: w.axis === "y" ? -90 : 0 });
+      if (!sh.free(tb, 2)) continue;
+      const end = w.at + w.gap;
+      const band: Box = w.axis === "y" ? { x0: v - clear, x1: v + clear, y0: w.at, y1: end } : { x0: w.at, x1: end, y0: v - clear, y1: v + clear };
+      if (others.some((b) => boxOverlap(b, band) > 0.01)) continue;
+      chainDim(sh, { o, d, nv }, [{ a: 0, b: w.gap * sc, text }], 0, 0, st);
+      return;
+    }
   }
-}
-
-/**
- * The walkway between a wall run's counter and the end of an island (or a
- * peninsula's free end) that points at it: the island's length runs toward the
- * wall run's face. Measured to the island top's end (counters overhang their
- * cabinets), drawn across the island's middle.
- */
-export function islandEndGap(W: Pick<RunGeo, "run" | "dir" | "inw">, I: Pick<RunGeo, "run" | "dir" | "counterIn">, front: number): { gap: number; s: number } | null {
-  const along = W.inw[0] * I.dir[0] + W.inw[1] * I.dir[1];
-  if (Math.abs(along) < 0.99) return null;
-  const c = I.run.counter;
-  const from = c ? c.from - (I.run.finishedEnds.includes("start") && c.from <= 0.01 ? 1.5 : 0) : 0;
-  const to = c ? c.to + (I.run.finishedEnds.includes("end") && c.to >= I.run.length - 0.01 ? 1.5 : 0) : I.run.length;
-  const mid = I.counterIn ? (I.counterIn[0] + I.counterIn[1]) / 2 : 12;
-  const ends = [planPoint(I.run, from, mid), planPoint(I.run, to, mid)];
-  const rel = (pt: V2) => [(pt[0] - W.run.origin[0]) * W.dir[0] + (pt[1] - W.run.origin[1]) * W.dir[1], (pt[0] - W.run.origin[0]) * W.inw[0] + (pt[1] - W.run.origin[1]) * W.inw[1]];
-  const [a, b] = ends.map(rel);
-  const near = a[1] < b[1] ? a : b;
-  // the island must stand in front of this run, past its counter
-  if (near[0] < 0 || near[0] > W.run.length) return null;
-  const gap = near[1] - front;
-  if (gap < 12 || gap > 120) return null;
-  return { gap, s: near[0] };
-}
-
-function endGapDim(sh: Sheet, W: RunGeo, I: RunGeo, P: PFn, sc: number, st: DimStyle) {
-  const probe = islandEndGap(W, I, 0);
-  if (!probe) return;
-  const fa = frontAt(W, probe.s);
-  if (fa.depth <= 0) return;
-  const g = islandEndGap(W, I, fa.depth);
-  if (!g) return;
-  const o = P(W, g.s, fa.depth);
-  const f: Frame = { o, d: W.inw, nv: W.dir };
-  const text = formatFtIn(g.gap);
-  if (textWidth(text, st.size) + 8 > g.gap * sc) return;
-  const tx = o[0] + W.inw[0] * (g.gap * sc) * 0.5 + W.dir[0] * (3 + st.size * 0.55);
-  const ty = o[1] + W.inw[1] * (g.gap * sc) * 0.5 + W.dir[1] * (3 + st.size * 0.55);
-  const rot = Math.abs(W.inw[0]) >= Math.abs(W.inw[1]) ? 0 : -90;
-  const tb = textBox({ x: tx, y: ty, text, size: st.size, fill: st.pal.ink2, rotate: rot as 0 | -90 });
-  if (!sh.free(tb, 2)) return;
-  chainDim(sh, f, [{ a: 0, b: g.gap * sc, text }], 0, 0, st);
 }
 
 function boxOverlap(a: Box, b: Box): number {
@@ -866,6 +869,8 @@ function drawLegend(sh: Sheet, layout: AreaLayout, geos: RunGeo[], pal: Palette,
   const hasTall = geos.some((g) => g.floor.some((p) => p.kind === "tall"));
   if (hasWall) items.push({ sw: (x, y) => rect(x, y - sh2 / 2, sw, sh2, `fill="url(#${hatchId})" stroke="${pal.ink}" stroke-width="1"`), text: "Wall" });
   items.push({ sw: (x, y) => rect(x, y - sh2 / 2, sw, sh2, `fill="${pal.fill}" stroke="${pal.ink}" stroke-width="1"`), text: layout.kind === "paneling" ? "Panels" : "Cabinets" });
+  if (layout.window)
+    items.push({ sw: (x, y) => rect(x, y - sh2 / 2, sw, sh2, `fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1"`) + line(x, y - 1.5, x + sw, y - 1.5, pal.ink2, 0.8) + line(x, y + 1.5, x + sw, y + 1.5, pal.ink2, 0.8), text: "Window" });
   if (hasCounter) items.push({ sw: (x, y) => rect(x, y - sh2 / 2, sw, sh2, `fill="${pal.counter}" stroke="${pal.ink}" stroke-width="1"`), text: "Countertop" });
   if (uppers.length) {
     const wall = uppers.some((p) => p.kind === "wall" || p.kind === "corner-wall");

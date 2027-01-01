@@ -6,7 +6,7 @@ import { FLOW_STEPS, canJump, canReach, usePlanFlow, type FlowStep } from "@/lib
 import { cn } from "@/lib/utils";
 
 export const STEP_LABELS: Record<Exclude<FlowStep, "sent">, string> = {
-  plans: "Plans",
+  plans: "Start",
   check: "Check",
   materials: "Materials",
   design: "Your design",
@@ -21,7 +21,7 @@ export function StepBar({ step, onGo }: { step: FlowStep; onGo: (s: FlowStep) =>
   const planFiles = usePlanFlow((s) => s.planFiles);
   const state = { spec, sent, reached, step, planFiles };
   return (
-    <nav aria-label="Steps" className="mb-8 sm:mb-10">
+    <nav aria-label="Steps" className="mb-5 sm:mb-10">
       <ol className="grid grid-cols-5 gap-1.5 sm:gap-3">
         {FLOW_STEPS.map((s, i) => {
           const on = i === current;
@@ -40,8 +40,9 @@ export function StepBar({ step, onGo }: { step: FlowStep; onGo: (s: FlowStep) =>
               />
               <span
                 className={cn(
-                  "mt-2 flex items-center gap-1 font-display text-[0.72rem] leading-tight sm:text-[0.82rem]",
-                  on ? "text-ivory" : jump ? "text-ivory/70" : "text-ivory/35",
+                  "plan-step-label mt-2 flex items-center gap-1 font-display text-[0.78rem] leading-tight sm:text-sm",
+                  on && "plan-step-on",
+                  on ? "text-ivory" : jump ? "text-ivory/80" : "text-ivory/60",
                 )}
               >
                 {i < current && done && <Check className="hidden h-3.5 w-3.5 shrink-0 text-brass sm:block" aria-hidden="true" />}

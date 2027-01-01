@@ -25,6 +25,19 @@ describe("jobs priced by hand", () => {
     const bar: Area = { id: "r", kind: "bar", name: "Bar", bar: { length: 120, backBar: false, seats: true } };
     expect(reason(spec([bar], { source: { pages: 22 } }))).toBe(HAND_REASONS.business);
   });
+  it("a kitchen too small for the stove, sink or fridge asked for is never priced without it", () => {
+    const k: Area = { id: "k", kind: "kitchen", name: "Kitchen", kitchen: { ...defaultKitchen(), shape: "one-wall", walls: [60] } };
+    expect(reason(spec([k]))).toBe(HAND_REASONS.tight);
+  });
+  it("two sinks in a vanity under 60 in", () => {
+    const v = (width: number): Area => ({ id: "v", kind: "vanity", name: "Bath", vanity: { width, depth: 21, sinks: 2, mount: "floating" } });
+    expect(reason(spec([v(48)]))).toBe(HAND_REASONS.twoSinks);
+    expect(reason(spec([v(60)]))).toBeUndefined();
+  });
+  it("a room too shallow to stand in, once the customer gives the size", () => {
+    const k: Area = { id: "k", kind: "kitchen", name: "Kitchen", kitchen: { ...defaultKitchen(), across: 48 } };
+    expect(reason(spec([k]))).toBe(HAND_REASONS.sizes);
+  });
   it("a normal home kitchen still gets an instant price", () => {
     const k: Area = { id: "k", kind: "kitchen", name: "Kitchen", kitchen: defaultKitchen() };
     expect(reason(spec([k]))).toBeUndefined();

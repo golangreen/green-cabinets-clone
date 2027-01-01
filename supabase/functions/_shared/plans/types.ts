@@ -75,6 +75,19 @@ export interface KitchenSpec {
     fridgeWidth?: number;
     hood: boolean;
   };
+  /**
+   * A window above the counter: no wall cabinets there, and the sink centers on it when it can.
+   * wall is the index in `walls`. Missing means we never asked or there is none.
+   */
+  window?: { wall: number; width: number };
+  /**
+   * The room depth the customer measured, wall to wall, straight across from the main cabinet wall.
+   * Galley: between the two cabinet walls. Island: from the cabinet wall to the wall across.
+   * Missing means we never asked, so we make no claim about walkways.
+   */
+  across?: number;
+  /** Does a wall stop the cabinets at that end? Missing means we never asked. */
+  stops?: { left: boolean; right: boolean };
   /** Explicit cabinet list read from a plan with cabinet codes. When present, pricing uses it instead of the auto layout's lengths. */
   cabinets?: CabinetCode[];
 }
@@ -257,6 +270,21 @@ export interface NkbaCheck {
   value?: number;
 }
 
+/** Something the customer asked for that the room has no space for. */
+export type LeftOut = "sink" | "dishwasher" | "range" | "fridge" | "tall" | "island" | "peninsula";
+
+/** Does the island the customer asked for fit? See islandAdvice() in layout.ts. */
+export interface IslandAdvice {
+  ok: boolean;
+  /**
+   * What is in the way: "sides" the cabinets on the side walls, "across" the wall across the room,
+   * "facing" two facing walls with no room depth given.
+   */
+  reason?: "sides" | "across" | "facing";
+  /** The biggest island that fits, ready to put in KitchenSpec.island. Missing when none does. */
+  fits?: { length: number; depth: number; seats: boolean };
+}
+
 export interface AreaLayout {
   areaId: string;
   kind: AreaKind;
@@ -265,6 +293,17 @@ export interface AreaLayout {
   /** Plan bounding box of the area in inches (room or wall extents). */
   bounds: { w: number; d: number };
   checks: NkbaCheck[];
+  /**
+   * The window above the counter (KitchenSpec.window): run is the index in `runs`, from/to are
+   * inches along that run, sill and head are heights above the floor. Missing: no window.
+   */
+  window?: { run: number; from: number; to: number; sill: number; head: number };
+  /** The room depth the customer measured (KitchenSpec.across), from the main wall to the wall across. */
+  across?: number;
+  /** Kitchen only: which ends of the cabinets a wall stops (KitchenSpec.stops). That end gets a filler, no end panel. */
+  stops?: { left: boolean; right: boolean };
+  /** What was asked for and did not fit, so it is not in `runs`. Without a sink, stove or fridge the job is priced by hand. */
+  leftOut?: LeftOut[];
   /** Sub-type that changes how the area looks: paneling style ("flat" | "shaker" | "fluted"), built-in type ("bookcase" | "media" | ...), closet type ("reach-in" | "walk-in"), vanity mount ("floating" | "standing"). */
   variant?: string;
 }
@@ -321,6 +360,8 @@ export interface PriceRange {
   mid: number;
 }
 
+export type PriceGroupId = "cabinets" | "counter" | "handles" | "install" | "delivery";
+
 /** What customers see. Never contains costs. */
 export interface CustomerPrice {
   areas: Array<{ areaId: string; name: string } & PriceRange>;
@@ -331,6 +372,12 @@ export interface CustomerPrice {
    * instead of showing numbers. reason is customer words.
    */
   handPriced?: { reason: string };
+  /**
+   * The same total in plain groups, rounded like the other prices, only the groups that cost something.
+   * "delivery" holds design and drawings too; "counter" holds the sink cutouts. The lows add up to
+   * total.low and the highs to total.high. Says nothing about rates, costs or hours.
+   */
+  groups?: Array<{ id: PriceGroupId } & Pick<PriceRange, "low" | "high">>;
   /**
    * Installation: whether this price includes it, and what it adds (whole dollars, the
    * smallest install applied). `amount` is 0 for jobs with nothing to install.

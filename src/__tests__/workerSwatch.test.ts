@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, { SWATCH_HOSTS, SWATCH_MAX_BYTES, handleSwatch, swatchHostAllowed, swatchTarget } from "../../worker/index";
+import worker, { SWATCH_HOSTS, SWATCH_MAX_BYTES, handleSwatch, imageSize, swatchHostAllowed, swatchTarget } from "../../worker/index";
 import { ALL_PANELS } from "@/data/finishes";
 import { EGGER_COLORS } from "@/lib/eggerColors";
 
@@ -114,6 +114,76 @@ describe("handleSwatch", () => {
     expect((await handleSwatch(req(TAFISA), bad as unknown as typeof fetch)).status).toBe(403);
     const loop = vi.fn(async () => new Response(null, { status: 302, headers: { location: TAFISA } }));
     expect((await handleSwatch(req(TAFISA), loop as unknown as typeof fetch)).status).toBe(502);
+  });
+});
+
+// the first bytes of real files of each kind, enough to read the size from
+const be = (n: number, bytes: number) => Array.from({ length: bytes }, (_, i) => (n >>> (8 * (bytes - 1 - i))) & 255);
+const le = (n: number, bytes: number) => be(n, bytes).reverse();
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+const file = {
+  jpeg: (w: number, h: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...ascii("JFIF"), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xff, 0xc2, 0, 17, 8, ...be(h, 2), ...be(w, 2), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]),
+  png: (w: number, h: number) => new Uint8Array([0x89, ...ascii("PNG"), 13, 10, 26, 10, 0, 0, 0, 13, ...ascii("IHDR"), ...be(w, 4), ...be(h, 4), 8, 2, 0, 0, 0]),
+  webpLossy: (w: number, h: number) => new Uint8Array([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBPVP8 "), 0, 0, 0, 0, 0, 0, 0, 0x9d, 0x01, 0x2a, ...le(w, 2), ...le(h, 2)]),
+  webpLossless: (w: number, h: number) => new Uint8Array([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBPVP8L"), 0, 0, 0, 0, 0x2f, ...le(((h - 1) << 14) | (w - 1), 4)]),
+  webpExtended: (w: number, h: number) => new Uint8Array([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBPVP8X"), 0, 0, 0, 0, 0, 0, 0, 0, ...le(w - 1, 3), ...le(h - 1, 3)]),
+  avif: (w: number, h: number) => new Uint8Array([0, 0, 0, 20, ...ascii("ftypavif"), 0, 0, 0, 0, ...ascii("mif1"), 0, 0, 0, 20, ...ascii("ispe"), 0, 0, 0, 0, ...be(w, 4), ...be(h, 4)]),
+};
+const photo = (bytes: Uint8Array<ArrayBuffer>, type = "image/jpeg") => new Response(bytes, { headers: { "content-type": type } });
+
+describe("swatch size", () => {
+  it("reads the size of every kind of photo the suppliers use, without decoding it", () => {
+    for (const [kind, make] of Object.entries(file)) expect([kind, imageSize(make(7200, 4800))]).toEqual([kind, { w: 7200, h: 4800 }]);
+    expect(imageSize(new Uint8Array(16))).toBeNull();
+    expect(imageSize(new Uint8Array([0xff, 0xd8, 0xff]))).toBeNull();
+  });
+
+  it("asks Cloudflare for a smaller copy when the photo is bigger than the page needs", async () => {
+    const fetcher = vi.fn(async (_u: string, init: RequestInit & { cf?: { image?: unknown } }) => photo(init.cf?.image ? file.jpeg(1024, 1024) : file.jpeg(7200, 7200)));
+    const res = await handleSwatch(req(TAFISA), fetcher as unknown as typeof fetch);
+    expect(res.status).toBe(200);
+    expect(imageSize(new Uint8Array(await res.arrayBuffer()))).toEqual({ w: 1024, h: 1024 });
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const [url, init] = fetcher.mock.calls[1] as unknown as [string, RequestInit & { cf: { image: { width: number; fit: string } } }];
+    expect(url).toBe(TAFISA);
+    expect(init.redirect).toBe("manual");
+    expect(init.cf.image).toMatchObject({ width: 1024, fit: "scale-down" });
+  });
+
+  it("a photo that is already small enough is fetched once", async () => {
+    const fetcher = vi.fn(async () => photo(file.png(1080, 720), "image/png"));
+    expect((await handleSwatch(req(TAFISA), fetcher as unknown as typeof fetch)).status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the photo as it is when the smaller copy fails, unless the page set a limit", async () => {
+    const limit = (max: string) => new Request(`${ORIGIN}/swatch?w=1024${max}&u=${encodeURIComponent(TAFISA)}`);
+    const bad: Array<() => Response> = [
+      () => photo(file.jpeg(7200, 7200)), // resizing is off for the zone: the same photo comes back
+      () => new Response("error", { status: 415 }),
+      () => photo(new Uint8Array(10), "text/html"),
+      () => new Response(null, { status: 302, headers: { location: "https://evil.example/x.jpg" } }),
+    ];
+    for (const again of bad) {
+      const fetcher = vi.fn(async (_u: string, init: RequestInit & { cf?: { image?: unknown } }) => (init.cf?.image ? again() : photo(file.jpeg(7200, 7200))));
+      const res = await handleSwatch(limit(""), fetcher as unknown as typeof fetch);
+      expect(res.status).toBe(200);
+      expect(imageSize(new Uint8Array(await res.arrayBuffer()))).toEqual({ w: 7200, h: 7200 });
+      // a phone gets no photo rather than one that fills its memory (it then asks for the small one)
+      const phone = await handleSwatch(limit("&max=4096"), fetcher as unknown as typeof fetch);
+      expect(phone.status).toBe(502);
+      expect(phone.headers.get("cache-control")).toBe("no-store");
+      expect(fetcher.mock.calls.every(([u]) => u === TAFISA)).toBe(true);
+    }
+  });
+
+  it("validates max", () => {
+    const t = (q: string) => swatchTarget(new URL(`${ORIGIN}/swatch${q}&u=${encodeURIComponent(TAFISA)}`));
+    expect(t("?w=1024")).toMatchObject({ ok: true, max: Infinity });
+    expect(t("?max=4096")).toMatchObject({ ok: true, max: 4096 });
+    expect(t("?max=abc")).toMatchObject({ ok: false, status: 400 });
+    expect(t("?max=12")).toMatchObject({ ok: false, status: 400 });
   });
 });
 

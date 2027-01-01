@@ -10,10 +10,10 @@ import { KIND_ORDER } from "./describe";
 import { ChoiceGroup, ResponsiveSheet } from "./ui";
 
 export const PROJECT_QUESTION = "Is this for a home or a business?";
-export const BUSINESS_HINT = "Restaurant, office, shop, building";
+export const BUSINESS_HINT = "We price these by hand within 1 business day";
 
 /** "Is this for a home or a business?" Home / Business. Sets the project type right away. */
-export function ProjectTypeChoice({ className, compact }: { className?: string; compact?: boolean }) {
+export function ProjectTypeChoice({ className, compact, missing }: { className?: string; compact?: boolean; /** They went on without it: say so here. */ missing?: boolean }) {
   const id = useId();
   const value = usePlanFlow((s) => (s.spec as FlowSpec).projectType);
   const set = usePlanFlow((s) => s.setProjectType);
@@ -26,12 +26,17 @@ export function ProjectTypeChoice({ className, compact }: { className?: string; 
         labelledBy={id}
         value={value}
         onChange={set}
-        className="grid-cols-1 min-[440px]:grid-cols-2"
+        className="plan-project grid-cols-1 min-[440px]:grid-cols-2"
         options={[
           { value: "home", title: "Home", visual: <Home className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" /> },
           { value: "business", title: "Business", hint: BUSINESS_HINT, visual: <Building2 className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" /> },
         ]}
       />
+      {missing && !value && (
+        <p role="alert" className="mt-2 font-display text-[0.95rem] text-[#E9AE93]">
+          Please pick one, then we can go on.
+        </p>
+      )}
     </div>
   );
 }
@@ -73,13 +78,13 @@ export function AddRoomSheet({
         picked.current = false;
       }}
     >
-      {askProject && <ProjectTypeChoice className="pb-5 pt-2" />}
+      {askProject && <ProjectTypeChoice className="pb-5 pt-1" />}
       {askProject && (
         <p id={listId} className="mb-1 font-display text-[1rem] font-medium text-ivory">
           Pick a room to start
         </p>
       )}
-      <ul aria-labelledby={askProject ? listId : undefined} className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
+      <ul aria-labelledby={askProject ? listId : undefined} className="plan-rooms grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
         {KIND_ORDER.map((kind) => {
           const Icon = KIND_ICONS[kind];
           return (
@@ -90,14 +95,14 @@ export function AddRoomSheet({
                   picked.current = true;
                   onPick(kind);
                 }}
-                className="plan-press flex min-h-[72px] w-full items-center gap-4 rounded-2xl border border-white/[0.12] bg-white/[0.025] px-4 py-3 text-left hover:border-white/30"
+                className="plan-press flex h-full min-h-[72px] w-full items-center gap-4 rounded-2xl border border-white/[0.12] bg-white/[0.025] px-4 py-3 text-left hover:border-white/30"
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span>
                   <span className="block font-display text-[1rem] font-medium text-ivory">{AREA_WORDS[kind].one}</span>
-                  <span className="mt-0.5 block font-display text-[0.85rem] text-stone">{AREA_WORDS[kind].blurb}</span>
+                  <span className="mt-0.5 block font-display text-sm text-stone book:hidden">{AREA_WORDS[kind].blurb}</span>
                 </span>
               </button>
             </li>

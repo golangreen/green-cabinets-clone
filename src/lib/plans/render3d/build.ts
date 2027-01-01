@@ -6,14 +6,17 @@
 // appliances, open shelving, counters and finished panels.
 
 import * as THREE from "three";
+import { deskLegs } from "@plans/layout.ts";
 import type { AreaLayout, Piece, Run } from "@plans/types.ts";
 import { boxMesh, projectUVs, shadeFrontFace } from "./geom";
 import { addFront, addPull, offset, rod, type Ctx } from "./parts";
 import { FRONT_T, REVEAL, TOE_SET, hangOf, hingeToward, pullFor, rodHeights, splitFronts, toeFor, type FrontRect } from "./fronts";
 import { COUNTER_T, counterSegments, runToPlan, type CounterSeg, type SinkCut } from "./counters";
-import { roomRect } from "./room";
+import { roomRect, wallReturns } from "./room";
+import type { MaterialLib } from "./materials";
 import { basin, dishwasher, faucet, fridge, hood, range } from "./appliances";
 import { bookDecor, foldedStack, garment, stool, bowl, bottles, vase } from "./props";
+import { CASING, baseboards, closetStrips, downlights, mirrorWindows, pendants, splash, wallMesh, windowUnit } from "./dressing";
 
 const LOWER = new Set(["base", "drawer-base", "sink-base", "corner-base", "tall", "vanity"]);
 /** Pieces from this height up are wall-hung (hidden in the plan view). */
@@ -30,6 +33,8 @@ export function runGroup(run: Run): THREE.Group {
 
 /** Vertex shade of a carcass's front edges (they show only through the reveals). */
 const CARCASS_EDGE = 0.22;
+/** Vertex shade of a toe kick: set back under the doors, near the floor, it stands in shade. */
+const TOE_SHADE = 0.42;
 
 /**
  * Body + dark backer (what shows in the 1/8 in reveals) + toe kick. `open`
@@ -52,7 +57,7 @@ function carcass(g: THREE.Object3D, ctx: Ctx, x0: number, x1: number, y0: number
     g.add(boxMesh(ctx.lib.common("reveal"), x0 + FRONT_T, yb + FRONT_T, 0, x1 - FRONT_T, y1 - 0.5, 0.5, { cast: false }));
   } else g.add(shadeFrontFace(boxMesh(ctx.front.mat, x0, y0 + toe, 0, x1, y1, zf - 0.1, { vAxis: "y", offset: offset(ctx) }), CARCASS_EDGE));
   g.add(boxMesh(ctx.lib.common("reveal"), x0 + 0.02, y0 + toe + 0.02, zf - 0.1, x1 - 0.02, y1 - 0.02, zf - 0.004, { cast: false }));
-  if (toe > 0) g.add(boxMesh(ctx.front.mat, x0, y0, 0.5, x1, y0 + toe, zf - TOE_SET, { cast: false, vAxis: "x", offset: offset(ctx) }));
+  if (toe > 0) g.add(shadeFrontFace(boxMesh(ctx.front.mat, x0, y0, 0.5, x1, y0 + toe, zf - TOE_SET, { cast: false, vAxis: "x", offset: offset(ctx) }), TOE_SHADE));
 }
 
 function fronts(g: THREE.Object3D, ctx: Ctx, p: Piece, list: FrontRect[], zBack = p.depth - FRONT_T) {
@@ -141,7 +146,7 @@ function islandBack(g: THREE.Object3D, ctx: Ctx, run: Run) {
   back.position.set(run.length, 0, 0);
   back.rotation.y = Math.PI;
   for (const p of run.pieces) {
-    if (!LOWER.has(p.kind) && p.kind !== "filler") continue;
+    if (!LOWER.has(p.kind) && p.kind !== "filler" && p.kind !== "dishwasher") continue;
     const f: FrontRect = { x: REVEAL / 2, y: REVEAL / 2, w: p.width - REVEAL, h: p.height - REVEAL, type: "panel", grain: "v" };
     addFront(back, ctx, f, run.length - p.x - p.width, 0, 0);
     back.add(boxMesh(ctx.lib.common("reveal"), run.length - p.x - p.width, 0.05, -0.02, run.length - p.x, p.height - 0.05, 0.02, { cast: false }));
@@ -209,6 +214,8 @@ export function slabWindow(len: number, depth: number, tile: [number, number], r
 function counters(g: THREE.Object3D, ctx: Ctx, segs: CounterSeg[]) {
   if (!ctx.stone) return;
   for (const seg of segs) {
+    const run = ctx.layout.runs[seg.run];
+    const mat = !run.island && run.pieces.some((p) => p.kind === "wall") ? ctx.lib.shaded(ctx.stone, "under") : ctx.stone.mat;
     const geo = counterGeo(seg);
     // one continuous slab per piece: run (X, Z) maps into a single window of the photo
     projectUVs(geo, { vAxis: "z" });
@@ -221,7 +228,7 @@ function counters(g: THREE.Object3D, ctx: Ctx, segs: CounterSeg[]) {
       uv.setXY(i, (w.turn ? b : a) + w.offset[0], (w.turn ? a : b) + w.offset[1]);
     }
     uv.needsUpdate = true;
-    const m = new THREE.Mesh(geo, ctx.stone.mat);
+    const m = new THREE.Mesh(geo, mat);
     m.castShadow = true;
     m.receiveShadow = true;
     g.add(m);
@@ -410,13 +417,14 @@ function desk(g: THREE.Object3D, ctx: Ctx, run: Run) {
       fronts(g, ctx, p, splitFronts(p));
     } else {
       g.add(boxMesh(ctx.front.mat, p.x, H - 14, 0, p.x + p.width, H - 4.6, 0.75, { vAxis: "y", offset: offset(ctx) })); // modesty panel
-      g.add(boxMesh(ctx.lib.common("reveal"), p.x, H - 4.6, 0.5, p.x + p.width, H, p.depth - FRONT_T - 0.01, { cast: false }));
+      g.add(boxMesh(ctx.lib.common("reveal"), p.x + 0.1, H - 4.6, 0.5, p.x + p.width - 0.1, H - 0.02, p.depth - FRONT_T - 0.01, { cast: false }));
       fronts(g, ctx, p, splitFronts(p));
     }
   }
   const x0 = Math.min(...pieces.map((p) => p.x));
   const x1 = Math.max(...pieces.map((p) => p.x + p.width));
-  g.add(boxMesh(ctx.front.mat, x0, H, 0, x1, H + 1.25, D + 0.75, { r: 0.08, vAxis: "x", offset: offset(ctx) }));
+  for (const x of deskLegs(run)) gable(g, ctx, x, 0, H, D - FRONT_T);
+  g.add(boxMesh(ctx.front.mat, x0, H, 0, x1, H + 0.75, D + 0.75, { r: 0.08, vAxis: "x", offset: offset(ctx) }));
 }
 
 // ---------------------------------------------------------------- paneling
@@ -558,14 +566,15 @@ export interface Built {
   live: THREE.Object3D[];
 }
 
-export function buildArea(ctx: Ctx): Built {
+/** `rest` lets the page breathe between pieces (see breaths() in index.ts). */
+export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () => {}): Promise<Built> {
   const { layout } = ctx;
   const content = new THREE.Group();
   const segs = counterSegments(layout);
   const facings: Built["facings"] = [];
   const talls: Built["talls"] = [];
   const live: THREE.Object3D[] = [];
-  layout.runs.forEach((run, ri) => {
+  for (const [ri, run] of layout.runs.entries()) {
     for (const p of run.pieces) if (p.kind === "fridge" || p.kind === "tall") talls.push(runToPlan(run, p.x + p.width / 2, p.depth / 2));
     const run0 = runGroup(run);
     run0.userData.run = ri;
@@ -578,6 +587,7 @@ export function buildArea(ctx: Ctx): Built {
     const cuts = segs.filter((s) => s.run === ri).flatMap((s) => s.sinks);
     const closet = sorted.filter((p) => p.kind.startsWith("closet") || (layout.kind === "closet" && p.kind === "filler"));
     for (const p of run.pieces) {
+      await rest();
       const g = isUpper(p) && layout.kind !== "closet" ? up : run0;
       switch (p.kind) {
         case "base":
@@ -606,7 +616,8 @@ export function buildArea(ctx: Ctx): Built {
           range(g, ctx, p);
           break;
         case "fridge":
-          fridge(g, ctx, p);
+          // the opening is 1/2 in wider than the fridge
+          fridge(g, ctx, { ...p, x: p.x + 0.25, width: p.width - 0.5 });
           break;
         case "hood":
           hood(g, ctx, p, layout.ceiling);
@@ -617,6 +628,7 @@ export function buildArea(ctx: Ctx): Built {
           const idx = closet.indexOf(p);
           const next = closet[idx + 1];
           closetSection(g, ctx, run, p, idx, !next || next.x > p.x + p.width + 0.5 || next.kind === "filler");
+          closetStrips(g, ctx, run, p);
           break;
         }
         case "bench":
@@ -638,6 +650,7 @@ export function buildArea(ctx: Ctx): Built {
     if (layout.kind !== "paneling" && layout.kind !== "closet") endPanels(g, up, ctx, run);
     if (run.island) islandBack(g, ctx, run);
     counters(g, ctx, segs.filter((s) => s.run === ri));
+    if (layout.kind === "kitchen" || layout.kind === "bar") splash(g, ctx, ri, segs, slabWindow);
     // props on and around islands and bars (their own group: the angle view frames the cabinets, a stool may crop)
     const seg = segs.find((s) => s.run === ri);
     const props = runGroup(run);
@@ -659,6 +672,9 @@ export function buildArea(ctx: Ctx): Built {
       if (layout.kind === "bar") footRail(g, ctx, run, -FRONT_T);
       else if (seg.x1 - seg.x0 > 60) bowl(props, ctx.lib, seg.x0 + (seg.x1 - seg.x0) * 0.62, seg.base + COUNTER_T, (seg.z0 + seg.z1) / 2 + 2, 6, true);
     }
+    const lamps = runGroup(run);
+    Object.assign(lamps.userData, { run: ri, lamp: true });
+    if (run.island && !run.peninsula && seg) pendants(lamps, ctx, seg, roomRect(layout).height);
     const deco = runGroup(run);
     deco.userData.run = ri;
     deco.userData.decor = true;
@@ -671,14 +687,14 @@ export function buildArea(ctx: Ctx): Built {
     if (up.children.length) content.add(up);
     if (deco.children.length) content.add(deco);
     if (props.children.length) content.add(props);
-  });
+    if (lamps.children.length) content.add(lamps);
+  }
   return { content, facings, talls, live };
 }
 
 /**
  * Mirrors over the sinks: a thin frame in the handle metal (decor: the framing for
- * small pictures may crop it), the live reflection, and a faint glass sheen over it so
- * the glass reads as glass even when it reflects a plain wall.
+ * small pictures may crop it) and the live reflection of the room.
  */
 function vanityExtras(g: THREE.Object3D, deco: THREE.Object3D, liveGroup: THREE.Object3D, ctx: Ctx, run: Run, seg: CounterSeg | undefined) {
   const top = seg ? seg.base + COUNTER_T : 34.5;
@@ -693,12 +709,6 @@ function vanityExtras(g: THREE.Object3D, deco: THREE.Object3D, liveGroup: THREE.
     const mirror = ctx.mirror ? ctx.mirror(mw, mh) : new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), ctx.lib.common("mirror"));
     mirror.position.set(c, y0 + mh / 2, 0.95);
     liveGroup.add(mirror);
-    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), ctx.lib.common("mirror-sheen"));
-    sheen.position.set(c, y0 + mh / 2, 0.97);
-    sheen.castShadow = false;
-    sheen.receiveShadow = false;
-    sheen.renderOrder = 2;
-    deco.add(sheen);
   }
   if (seg) vase(g, ctx.lib, Math.min(run.length - 4, seg.x1 - 5), top, 4.5, 7, ctx.rand);
 }
@@ -707,55 +717,90 @@ function vanityExtras(g: THREE.Object3D, deco: THREE.Object3D, liveGroup: THREE.
  * The room around the cabinets: walls on the four sides of roomRect (the
  * cabinet walls behind the wall runs, end walls 36 in past open run ends),
  * all facing in and one-sided, so a camera outside a side sees through it like
- * a cutaway. A ceiling (hidden in the plan view), and wall tops for the plan.
+ * a cutaway. A ceiling with downlights (hidden in the plan view), baseboards,
+ * the window, and wall tops for the plan.
  */
-export function buildRoom(
-  layout: AreaLayout,
-  wallMat: THREE.Material,
-  ceilingMat: THREE.Material,
-  capMat: THREE.Material,
-  include: Array<[number, number]> = [],
-  surroundMat: THREE.Material = capMat,
-): { group: THREE.Group; ceiling: THREE.Mesh } {
+export function buildRoom(layout: AreaLayout, lib: MaterialLib, include: Array<[number, number]> = []): { group: THREE.Group } {
   const out = new THREE.Group();
   const r = roomRect(layout, include);
   const H = r.height;
   const w = r.x1 - r.x0;
   const d = r.z1 - r.z0;
+  const wallMat = lib.common("wall");
+  // the window stands in the wall behind its run
+  const win = layout.window;
+  const winRun = win ? layout.runs[win.run] : undefined;
+  const ends = win && winRun ? [runToPlan(winRun, win.from + CASING, 0), runToPlan(winRun, win.to - CASING, 0)] : [];
   const wall = (len: number, cx: number, cz: number, rotY: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), wallMat);
-    m.position.set(cx, H / 2, cz);
+    // the window's ends along this wall, when it is this wall's
+    const along = ends.map(([x, z]) => (x - cx) * Math.cos(rotY) - (z - cz) * Math.sin(rotY));
+    const off = ends.map(([x, z]) => Math.abs((x - cx) * Math.sin(rotY) + (z - cz) * Math.cos(rotY)));
+    const facing = winRun ? Math.cos(rotY + (winRun.angle * Math.PI) / 180) > 0.99 : false;
+    const hole = win && facing && Math.max(...off) < 3 ? { x0: Math.min(...along), x1: Math.max(...along), y0: win.sill, y1: win.head - CASING } : undefined;
+    const m = wallMesh(wallMat, len, H, hole);
+    m.position.set(cx, 0, cz);
     m.rotation.y = rotY;
-    m.receiveShadow = true;
     out.add(m);
+    if (hole && winRun) {
+      const unit = windowUnit(lib, win!);
+      const frame = runGroup(winRun);
+      frame.add(...unit.children.slice());
+      out.add(frame);
+    }
   };
-  // plane normals face +z before rotation: back (z0) faces +z, front (z1) faces -z, left (x0) faces +x, right (x1) faces -x
+  // wall normals face +z before rotation: back (z0) faces +z, front (z1) faces -z, left (x0) faces +x, right (x1) faces -x
   wall(w, (r.x0 + r.x1) / 2, r.z0 - 0.06, 0);
   wall(w, (r.x0 + r.x1) / 2, r.z1 + 0.06, Math.PI);
   wall(d, r.x0 - 0.06, (r.z0 + r.z1) / 2, Math.PI / 2);
   wall(d, r.x1 + 0.06, (r.z0 + r.z1) / 2, -Math.PI / 2);
+  // a wall that stops the cabinets where the room has to stay open for the camera: cut to the
+  // outline of what stands against it, so it hides none of the doors
+  for (const e of wallReturns(layout, r)) {
+    const first = e.out[0] * (runToPlan(e.run, 1, 0)[0] - runToPlan(e.run, 0, 0)[0]) + e.out[1] * (runToPlan(e.run, 1, 0)[1] - runToPlan(e.run, 0, 0)[1]) < 0;
+    const [a, b] = first ? [-4.5, -0.06] : [e.run.length + 0.06, e.run.length + 4.5];
+    const near = e.run.pieces.filter((p) => (first ? p.x < 8 : p.x + p.width > e.run.length - 8));
+    const low = near.filter((p) => p.elevation < 40);
+    const top = Math.max(0, ...low.map((p) => p.elevation + p.height)) + (e.run.counter && low.every((p) => p.height < 48) ? COUNTER_T : 0);
+    const deep = Math.max(4, ...low.map((p) => p.depth), top < 48 ? (e.run.counter?.depth ?? 0) : 0);
+    const over = Math.max(4, ...near.filter((p) => p.elevation >= 40).map((p) => p.depth + FRONT_T));
+    const g = runGroup(e.run);
+    for (const [y0, y1, z1] of [[0, top, deep], [top, H, top > 48 ? deep : over]]) {
+      if (y1 - y0 < 1) continue;
+      const m = boxMesh(wallMat, a, y0, 0, b, y1, z1, { cast: false });
+      m.geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(m.geometry.getAttribute("position").count * 3).fill(1), 3));
+      g.add(m);
+    }
+    out.add(g);
+  }
+  const main = layout.runs[0];
+  if (layout.kind === "vanity" && main) out.add(mirrorWindows(lib, r, runToPlan(main, main.length / 2, 0)[0]));
+  // wall panels lie flat on the wall: no baseboard shows past them
+  if (layout.kind !== "paneling") out.add(baseboards(lib, r));
   // ceiling: one big plane facing down (it reaches over a camera standing outside the room too)
   const reach = 1600;
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * reach, d + 2 * reach), ceilingMat);
+  const over = new THREE.Group();
+  over.userData.ceiling = true;
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * reach, d + 2 * reach), lib.common("ceiling"));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set((r.x0 + r.x1) / 2, H, (r.z0 + r.z1) / 2);
-  ceiling.userData.ceiling = true;
-  out.add(ceiling);
+  over.add(ceiling, downlights(lib, r));
+  out.add(over);
   // plan view only: wall tops (poche) and a plain surround, so nothing outside the room shows
   const T = 4.5;
   const caps = new THREE.Group();
   caps.userData.cap = true;
   caps.visible = false;
-  const cap = (mat: THREE.Material, x0: number, z0: number, x1: number, z1: number, h: number) => caps.add(boxMesh(mat, x0, h - 1, z0, x1, h, z1, { cast: false, receive: false }));
-  cap(capMat, r.x0 - T, r.z0 - T, r.x1 + T, r.z0, H);
-  cap(capMat, r.x0 - T, r.z1, r.x1 + T, r.z1 + T, H);
-  cap(capMat, r.x0 - T, r.z0, r.x0, r.z1, H);
-  cap(capMat, r.x1, r.z0, r.x1 + T, r.z1, H);
+  const q = roomRect(layout);
+  const cap = (name: "wall-cap" | "surround", x0: number, z0: number, x1: number, z1: number, h: number) => caps.add(boxMesh(lib.common(name), x0, h - 1, z0, x1, h, z1, { cast: false, receive: false }));
+  cap("wall-cap", q.x0 - T, q.z0 - T, q.x1 + T, q.z0, H);
+  cap("wall-cap", q.x0 - T, q.z1, q.x1 + T, q.z1 + T, H);
+  cap("wall-cap", q.x0 - T, q.z0, q.x0, q.z1, H);
+  cap("wall-cap", q.x1, q.z0, q.x1 + T, q.z1, H);
   const far = 3000;
-  cap(surroundMat, r.x0 - far, r.z0 - far, r.x1 + far, r.z0 - T, H - 0.5);
-  cap(surroundMat, r.x0 - far, r.z1 + T, r.x1 + far, r.z1 + far, H - 0.5);
-  cap(surroundMat, r.x0 - far, r.z0 - T, r.x0 - T, r.z1 + T, H - 0.5);
-  cap(surroundMat, r.x1 + T, r.z0 - T, r.x1 + far, r.z1 + T, H - 0.5);
+  cap("surround", q.x0 - far, q.z0 - far, q.x1 + far, q.z0 - T, H - 0.5);
+  cap("surround", q.x0 - far, q.z1 + T, q.x1 + far, q.z1 + far, H - 0.5);
+  cap("surround", q.x0 - far, q.z0 - T, q.x0 - T, q.z1 + T, H - 0.5);
+  cap("surround", q.x1 + T, q.z0 - T, q.x1 + far, q.z1 + T, H - 0.5);
   out.add(caps);
-  return { group: out, ceiling };
+  return { group: out };
 }

@@ -12,7 +12,7 @@ import { purgeOldFiles } from "@/lib/plans/fileStore";
 import { AreaCard } from "../AreaCard";
 import { AreaEditor } from "../AreaEditor";
 import { PROJECT_QUESTION } from "../AddRoomSheet";
-import { areaSummary, checkWords } from "../describe";
+import { PLANS_CARD_WORDS, areaSummary, checkWords } from "../describe";
 import { resetFlowHistory, useFlowHistory } from "../flowHistory";
 import { BUSINESS_REASON, withHandPricing } from "../price";
 import { forgetReaderCheck, useReading } from "../reading";
@@ -77,17 +77,19 @@ function saved(state: Record<string, unknown>) {
 }
 
 describe("reading off: send my plans as they are", () => {
-  it("is offered under 'Next: add your rooms' once plans are added, and goes to Send priced by hand", async () => {
+  it("is the bright button once plans are added, and goes to Send priced by hand", async () => {
     vi.stubGlobal("fetch", statusFetch(false));
     const { container } = render(page());
-    await screen.findByText(/then tell us your rooms and sizes/i);
+    await screen.findByText(PLANS_CARD_WORDS);
     const input = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
     Object.defineProperty(input, "files", { value: [new File(["x"], "plan.png", { type: "image/png" })], configurable: true });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(await screen.findByRole("button", { name: "Next: add your rooms" })).toBeInTheDocument();
-    const send = screen.getByRole("button", { name: /Send my plans as they are/ });
+    const send = await screen.findByRole("button", { name: "Send my plans" });
+    expect(send).toHaveClass("lux-btn");
+    expect(screen.getByRole("heading", { name: "Got it. 1 file added." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Get an instant range" })).toBeInTheDocument();
     act(() => send.click());
     expect(S().step).toBe("send");
     expect(isHandOnly(S())).toBe(true);
@@ -235,7 +237,7 @@ describe("shared computers", () => {
 describe("home or business", () => {
   it("is the first question when typing sizes, and sets the project", async () => {
     render(page());
-    fireEvent.click(screen.getByRole("button", { name: "Type your sizes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type my sizes" }));
     expect(await screen.findByText(PROJECT_QUESTION)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /Business/ }));
     expect((S().spec as FlowSpec).projectType).toBe("business");

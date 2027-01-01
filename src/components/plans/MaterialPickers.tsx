@@ -5,11 +5,17 @@ import { Check } from "lucide-react";
 import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
 import { counterOptions, finishGroups, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
-import { FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishTabs, type FinishTab } from "@/lib/plans/finishTabs";
+import { FINISH_LOOKS, FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishLook, finishTabs, type FinishLook, type FinishTab } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
 import { roundPrice } from "@plans/sell.ts";
-import { formatMoney, stoneWords } from "./describe";
+import { CLOSE_WORDS, formatMoney, stoneWords } from "./describe";
 import { ChoiceGroup, ResponsiveSheet, SectionTitle } from "./ui";
+
+/** Three across on a phone, up to five where there is room. */
+const SHEET_GRID = "grid-cols-[repeat(auto-fill,minmax(max(88px,17%),1fr))]";
+
+/** What picking this instead does to the price ("Adds about $1,200"). */
+type Change<T> = (v: T) => string | undefined;
 
 // ------------------------------------------------------------ swatches
 
@@ -38,6 +44,7 @@ function SwatchButton({
   selected,
   onPick,
   sub,
+  change,
   tabIndex,
   onKeyDown,
   btnRef,
@@ -46,6 +53,7 @@ function SwatchButton({
   selected: boolean;
   onPick: () => void;
   sub?: string;
+  change?: string;
   tabIndex?: number;
   onKeyDown?: (e: KeyboardEvent) => void;
   btnRef?: (el: HTMLButtonElement | null) => void;
@@ -63,19 +71,20 @@ function SwatchButton({
     >
       <span
         className={cn(
-          "relative block aspect-square overflow-hidden rounded-2xl border-2 transition-colors",
-          selected ? "border-brass" : "border-transparent group-hover:border-white/30",
+          "relative block aspect-square overflow-hidden rounded-2xl after:absolute after:inset-0 after:rounded-2xl after:transition-shadow",
+          selected ? "after:ring-[3px] after:ring-inset after:ring-brass" : "group-hover:after:ring-2 group-hover:after:ring-inset group-hover:after:ring-white/40",
         )}
       >
         <SwatchImage info={info} className="h-full w-full" />
         {selected && (
-          <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-brass text-ink">
+          <span className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-brass text-ink">
             <Check className="h-4 w-4" aria-hidden="true" />
           </span>
         )}
       </span>
-      <span className="mt-2 block font-display text-[0.86rem] leading-tight text-ivory">{info.name}</span>
-      <span className="mt-0.5 block font-display text-[0.74rem] leading-tight text-stone">{sub ?? `${info.brand} · ${info.tierWords}`}</span>
+      <span className="mt-2 block break-words font-display text-sm leading-tight text-ivory">{info.name}</span>
+      <span className="mt-1 block font-display text-[0.8rem] leading-tight text-stone">{sub ?? `${info.brand} · ${info.tierWords}`}</span>
+      {change && !selected && <span className="mt-1 block font-display text-[0.8rem] leading-tight text-ivory/85">{change}</span>}
     </button>
   );
 }
@@ -89,6 +98,7 @@ function SwatchGrid({
   labelledBy,
   className,
   sub,
+  change,
 }: {
   items: FinishInfo[];
   value: string;
@@ -97,6 +107,7 @@ function SwatchGrid({
   labelledBy?: string;
   className?: string;
   sub?: (f: FinishInfo) => string;
+  change?: Change<string>;
 }) {
   const refs: Array<HTMLButtonElement | null> = [];
   const idx = items.findIndex((i) => i.id === value);
@@ -108,7 +119,7 @@ function SwatchGrid({
     refs[j]?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className={cn("grid gap-x-3 gap-y-4", className)}>
+    <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className={cn("grid items-start gap-x-3 gap-y-5", className)}>
       {items.map((f, i) => (
         <SwatchButton
           key={f.id}
@@ -116,6 +127,7 @@ function SwatchGrid({
           selected={f.id === value}
           onPick={() => onPick(f.id)}
           sub={sub?.(f)}
+          change={change?.(f.id)}
           tabIndex={(idx < 0 ? i === 0 : i === idx) ? 0 : -1}
           onKeyDown={(e) => onKey(e, i)}
           btnRef={(el) => (refs[i] = el)}
@@ -140,7 +152,7 @@ export function DoorDrawing({ style, className }: { style: DoorStyle; className?
   );
 }
 
-export function DoorPicker({ value, onChange }: { value: DoorStyle; onChange: (v: DoorStyle) => void }) {
+export function DoorPicker({ value, onChange, change }: { value: DoorStyle; onChange: (v: DoorStyle) => void; change?: Change<DoorStyle> }) {
   const id = useId();
   return (
     <section aria-labelledby={id}>
@@ -152,12 +164,20 @@ export function DoorPicker({ value, onChange }: { value: DoorStyle; onChange: (v
         layout="tile"
         className="grid-cols-3"
         cardClassName="!items-center text-center !px-2 !pb-4 !pt-5"
-        options={DOOR_STYLES.map((d) => ({
-          value: d.id,
-          title: d.name,
-          hint: <span className="hidden sm:block">{d.blurb}</span>,
-          visual: <DoorDrawing style={d.id} />,
-        }))}
+        options={DOOR_STYLES.map((d) => {
+          const more = d.id === value ? undefined : change?.(d.id);
+          return {
+            value: d.id,
+            title: d.name,
+            hint: (
+              <>
+                <span className="hidden sm:block book:!hidden">{d.blurb}</span>
+                {more && <span className="block text-ivory/85 sm:mt-1">{more}</span>}
+              </>
+            ),
+            visual: <DoorDrawing style={d.id} />,
+          };
+        })}
       />
     </section>
   );
@@ -168,7 +188,7 @@ export function DoorPicker({ value, onChange }: { value: DoorStyle; onChange: (v
 // The tab names, their lines and what is in each live in finishTabs.ts (shared with the iPhone app).
 const TAB_LABELS = FINISH_TAB_LABELS;
 
-export function FinishPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function FinishPicker({ value, onChange, change }: { value: string; onChange: (id: string) => void; change?: Change<string> }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const lead = useMemo(() => {
@@ -181,10 +201,15 @@ export function FinishPicker({ value, onChange }: { value: string; onChange: (id
   const current = lookupFinish(value);
   return (
     <section aria-labelledby={id}>
-      <SectionTitle id={id} hint={current ? `${current.name}, ${current.brand === "Paint" ? "painted" : current.brand}. ${current.tierWords}.` : undefined}>
+      <SectionTitle id={id} hint={
+          current
+            ? `${current.name}, ${current.brand === "Paint" ? "painted" : current.brand}. ${current.tierWords}.${current.realPhoto ? "" : ` ${CLOSE_WORDS}`}`
+            : undefined
+        }
+      >
         Finish
       </SectionTitle>
-      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-4" sub={(f) => f.brand} />
+      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-[repeat(auto-fill,minmax(max(76px,22%),1fr))]" sub={(f) => f.brand} change={change} />
       <button type="button" onClick={() => setOpen(true)} className="lux-btn-ghost mt-5 !min-h-[48px] w-full">
         See all finishes
       </button>
@@ -192,6 +217,7 @@ export function FinishPicker({ value, onChange }: { value: string; onChange: (id
         open={open}
         onOpenChange={setOpen}
         value={value}
+        change={change}
         onPick={(f) => {
           onChange(f);
           setOpen(false);
@@ -201,52 +227,89 @@ export function FinishPicker({ value, onChange }: { value: string; onChange: (id
   );
 }
 
-function FinishSheet({ open, onOpenChange, value, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; value: string; onPick: (id: string) => void }) {
-  const groups = useMemo(() => finishGroups(), []);
-  const tabs = useMemo(() => finishTabs(groups), [groups]);
-  const startTab = (tabs.find((t) => t.items.some((i) => i.id === value))?.id || "Tafisa") as FinishTab;
-  const [tab, setTab] = useState<FinishTab>(startTab);
-  const active = tabs.find((t) => t.id === tab) || tabs[0];
-  const blurb = FINISH_TAB_BLURBS;
+/** The list by look (what most people search by), with the supplier tabs under "By brand". */
+function FinishSheet({
+  open,
+  onOpenChange,
+  value,
+  onPick,
+  change,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  value: string;
+  onPick: (id: string) => void;
+  change?: Change<string>;
+}) {
+  const tabs = useMemo(() => finishTabs(finishGroups()), []);
+  const [look, setLook] = useState<FinishLook | "brand">(() => {
+    const cur = lookupFinish(value);
+    return cur ? finishLook(cur) : "light-wood";
+  });
+  const [tab, setTab] = useState<FinishTab>(() => tabs.find((t) => t.items.some((i) => i.id === value))?.id || "Tafisa");
+  const brand = tabs.find((t) => t.id === tab) || tabs[0];
+  const items = useMemo(() => (look === "brand" ? brand.items : tabs.flatMap((t) => t.items).filter((f) => finishLook(f) === look)), [look, brand, tabs]);
+  const label = look === "brand" ? TAB_LABELS[brand.id] : FINISH_LOOKS.find((l) => l.id === look)!.label;
   return (
     <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="All finishes" description="Tap one to use it. The 3D view and price follow." wide>
-      <div role="tablist" aria-label="Suppliers" className="sticky top-0 z-10 -mx-1 mb-4 flex flex-wrap gap-2 bg-ink-2 px-1 py-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`ftab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="finish-panel"
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "plan-press min-h-[44px] shrink-0 rounded-full border px-4 font-display text-[0.92rem]",
-              tab === t.id ? "border-ivory bg-ivory text-ink" : "border-white/20 text-ivory/80",
-            )}
-          >
-            {TAB_LABELS[t.id]}
-          </button>
-        ))}
+      <div className="sticky top-0 z-10 -mx-1 mb-4 bg-ink-2 px-1 py-2">
+        <ChipRow<FinishLook | "brand">
+          label="Look"
+          prefix="flook"
+          value={look}
+          onChange={setLook}
+          chips={[...FINISH_LOOKS, { id: "brand" as const, label: "By brand" }]}
+        />
+        {look === "brand" && (
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <ChipRow<FinishTab> label="Suppliers" prefix="ftab" value={tab} onChange={setTab} chips={tabs.map((t) => ({ id: t.id, label: TAB_LABELS[t.id] }))} />
+          </div>
+        )}
       </div>
-      <div role="tabpanel" id="finish-panel" aria-labelledby={`ftab-${active.id}`}>
-        <p className="mb-4 font-display text-sm text-stone">{blurb[active.id]}</p>
+      <div role="tabpanel" id="finish-panel" aria-labelledby={look === "brand" ? `ftab-${brand.id}` : `flook-${look}`}>
+        {look === "brand" && <p className="mb-4 font-display text-sm text-stone">{FINISH_TAB_BLURBS[brand.id]}</p>}
         <SwatchGrid
-          items={active.items}
+          key={`${look}-${tab}`}
+          items={items}
           value={value}
           onPick={onPick}
-          label={`${TAB_LABELS[active.id]} finishes`}
-          className="grid-cols-3 sm:grid-cols-5"
-          sub={(f) => (active.id === "More" ? `${f.brand} · ${f.tierWords}` : f.tierWords)}
+          label={`${label} finishes`}
+          className={SHEET_GRID}
+          sub={(f) => (f.brand === "Paint" ? "Painted" : look === "brand" && brand.id !== "More" ? f.tierWords : `${f.brand} · ${f.tierWords}`)}
+          change={change}
         />
       </div>
     </ResponsiveSheet>
   );
 }
 
+function ChipRow<T extends string>({ label, prefix, value, onChange, chips }: { label: string; prefix: string; value: T; onChange: (v: T) => void; chips: Array<{ id: T; label: string }> }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex flex-wrap gap-2">
+      {chips.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          role="tab"
+          id={`${prefix}-${c.id}`}
+          aria-selected={value === c.id}
+          aria-controls="finish-panel"
+          onClick={() => onChange(c.id)}
+          className={cn(
+            "plan-press min-h-[44px] shrink-0 rounded-full border px-4 font-display text-[0.92rem]",
+            value === c.id ? "border-ivory bg-ivory text-ink" : "border-white/20 text-ivory/80",
+          )}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------ countertop
 
-export function CounterPicker({ value, onChange, note }: { value: string; onChange: (id: string) => void; note?: string }) {
+export function CounterPicker({ value, onChange, note, change }: { value: string; onChange: (id: string) => void; note?: string; change?: Change<string> }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const lead = useMemo(() => {
@@ -261,7 +324,7 @@ export function CounterPicker({ value, onChange, note }: { value: string; onChan
       <SectionTitle id={id} hint={note || "Quartz and natural stone from Raphael Stone."}>
         Countertop
       </SectionTitle>
-      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} />
+      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
       <div className="mt-4 grid grid-cols-2 gap-3">
         {(
           [
@@ -275,11 +338,12 @@ export function CounterPicker({ value, onChange, note }: { value: string; onChan
             aria-pressed={value === v}
             onClick={() => onChange(v)}
             className={cn(
-              "plan-press min-h-[52px] rounded-2xl border px-3 font-display text-[0.92rem]",
+              "plan-press min-h-[56px] rounded-2xl border px-3 py-2 font-display text-[0.95rem] leading-snug",
               value === v ? "border-brass bg-brass/[0.08] text-ivory" : "border-white/[0.12] text-ivory/80 hover:border-white/30",
             )}
           >
             {label}
+            {value !== v && change?.(v) && <span className="block text-sm text-stone">{change(v)}</span>}
           </button>
         ))}
       </div>
@@ -295,7 +359,7 @@ export function CounterPicker({ value, onChange, note }: { value: string; onChan
             setOpen(false);
           }}
           label="Countertops"
-          className="grid-cols-3 sm:grid-cols-5"
+          className={SHEET_GRID}
           sub={(f) => stoneWords(f.category, f.name)}
         />
       </ResponsiveSheet>
@@ -324,6 +388,8 @@ export function HandleDrawing({ id, hex, className }: { id: HardwareStyle; hex: 
  */
 export function InstallPicker({ value, onChange, adds }: { value: boolean; onChange: (v: boolean) => void; adds?: number }) {
   const id = useId();
+  // A small job can cost the same either way: then there is nothing to add.
+  const more = roundPrice(adds || 0);
   return (
     <section aria-labelledby={id}>
       <SectionTitle id={id}>Installation</SectionTitle>
@@ -331,9 +397,9 @@ export function InstallPicker({ value, onChange, adds }: { value: boolean; onCha
         labelledBy={id}
         value={value ? "yes" : "no"}
         onChange={(v) => onChange(v === "yes")}
-        className="grid-cols-2"
+        className="plan-tight grid-cols-2"
         options={[
-          { value: "yes", title: "We install it", hint: adds && adds > 0 ? `Adds about ${formatMoney(roundPrice(adds))}` : "Our crew sets every cabinet" },
+          { value: "yes", title: "We install it", hint: more > 0 ? `Adds about ${formatMoney(more)}` : "Our crew sets every cabinet" },
           { value: "no", title: "Delivery only", hint: "Your own installer" },
         ]}
       />
@@ -341,7 +407,7 @@ export function InstallPicker({ value, onChange, adds }: { value: boolean; onCha
   );
 }
 
-export function HandlePicker({ value, onChange }: { value: HardwareStyle; onChange: (v: HardwareStyle) => void }) {
+export function HandlePicker({ value, onChange, change }: { value: HardwareStyle; onChange: (v: HardwareStyle) => void; change?: Change<HardwareStyle> }) {
   const id = useId();
   return (
     <section aria-labelledby={id}>
@@ -351,9 +417,24 @@ export function HandlePicker({ value, onChange }: { value: HardwareStyle; onChan
         value={value}
         onChange={onChange}
         layout="tile"
-        className="grid-cols-2 sm:grid-cols-4"
+        className="grid-cols-2 sm:grid-cols-4 book:!grid-cols-2"
         cardClassName="!items-center text-center !px-2 !pb-4 !pt-5"
-        options={HARDWARE_STYLES.map((h) => ({ value: h.id, title: h.name, hint: h.blurb, visual: <HandleDrawing id={h.id} hex={h.hex} /> }))}
+        options={HARDWARE_STYLES.map((h) => {
+          const more = h.id === value ? undefined : change?.(h.id);
+          return {
+            value: h.id,
+            title: h.name,
+            hint: more ? (
+              <>
+                {h.blurb}
+                <span className="mt-1 block text-ivory/85">{more}</span>
+              </>
+            ) : (
+              h.blurb
+            ),
+            visual: <HandleDrawing id={h.id} hex={h.hex} />,
+          };
+        })}
       />
     </section>
   );

@@ -1,18 +1,23 @@
 // Step 5: who you are, then a calm progress dialog while everything is sent.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, Loader2, Paperclip } from "lucide-react";
+import { Check, Loader2, Paperclip } from "lucide-react";
 import { useSpamGuard } from "@/lib/spamGuard";
+import type { Area, CustomerPrice } from "@plans/types.ts";
+import { resolveMaterials } from "@plans/catalog.ts";
 import { isHandOnly, missingPlanFiles, usePlanFiles, usePlanFlow, type ContactDraft, type Role, type Timing } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { addressProblem, emailSuggestion, outsideArea, OUTSIDE_WORDS } from "./contact";
 import { PHOTO_AI_WORDS, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "./describe";
 import { useReading } from "./reading";
-import { HAND_ONLY_TITLE, HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
+import { HAND_ONLY_TITLE, PriceLine } from "./PriceLine";
 import { ReAddPlans } from "./ReAddPlans";
+import { useRoomShots } from "./captures";
 import { usePrice } from "./price";
 import { LIMIT_WORDS, PaymentNeededError, prepareDesign, sendDesign, type SendProgress, type SendStage } from "./submit";
 import { usePayFlow } from "./PaySheet";
-import { ActionBar, ChoiceGroup, StepHeading } from "./ui";
+import { ActionBar, BackButton, ChoiceGroup, DIALOG, DIALOG_BODY, Note, StepHeading } from "./ui";
+import { ORDERS_EMAIL, withEmailLink } from "./words";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -22,11 +27,12 @@ export function validateContact(c: ContactDraft): Errors {
   const e: Errors = {};
   if (!c.name.trim()) e.name = "Please add your name.";
   if (!EMAIL_RE.test(c.email.trim())) e.email = c.email.trim() ? "That email looks off. Please check it." : "Please add your email, so we can send your price.";
-  if (!c.address.trim()) e.address = "Please add the address or the ZIP code.";
+  const where = addressProblem(c.address);
+  if (where) e.address = where;
   return e;
 }
 
-export const ORDERS_EMAIL = "orders@greencabinetsny.com";
+export { ORDERS_EMAIL };
 
 /** Plain words for the server's limit codes, always with a way to reach us now. */
 const CODE_WORDS: Record<string, string> = {
@@ -55,21 +61,6 @@ export function sendErrorWords(err: unknown): string {
 /** Any way to reach the person saved on this device (a shared computer shows "Not you?"). */
 export function hasSavedDetails(c: ContactDraft): boolean {
   return Boolean(c.name.trim() || c.email.trim() || c.phone.trim() || c.address.trim() || c.notes.trim());
-}
-
-/** The email address in a message as a link people can tap. */
-function withEmailLink(text: string): ReactNode {
-  const i = text.indexOf(ORDERS_EMAIL);
-  if (i < 0) return text;
-  return (
-    <>
-      {text.slice(0, i)}
-      <a href={`mailto:${ORDERS_EMAIL}`} className="lux-link text-ivory [overflow-wrap:anywhere]">
-        {ORDERS_EMAIL}
-      </a>
-      {text.slice(i + ORDERS_EMAIL.length)}
-    </>
-  );
 }
 
 export function SendStep({ focus }: { focus: boolean }) {
@@ -101,6 +92,12 @@ export function SendStep({ focus }: { focus: boolean }) {
   // Details remembered from an earlier visit: "Not you?" clears them (shared computers).
   const [remembered, setRemembered] = useState(() => hasSavedDetails(contact));
   const photosToo = spec.areas.length > 0;
+  // "Did you mean bob@gmail.com?" shows once they leave the field; "No, it is right" keeps what they typed.
+  const [emailLeft, setEmailLeft] = useState(false);
+  const [emailSure, setEmailSure] = useState("");
+  const emailAsked = useRef("");
+  const betterEmail = contact.email.trim() === emailSure ? null : emailSuggestion(contact.email);
+  const outside = !errors.address && outsideArea(contact.address);
 
   // Make the pictures and drawings while the person types, so Send mostly just uploads.
   useEffect(() => {
@@ -124,6 +121,13 @@ export function SendStep({ focus }: { focus: boolean }) {
     if (Object.keys(e).length) {
       const first = (["name", "email", "address"] as const).find((k) => e[k]);
       formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus();
+      return;
+    }
+    if (betterEmail && emailAsked.current !== contact.email) {
+      // Ask once: a price sent to a mistyped email never arrives. Sending again keeps it as typed.
+      emailAsked.current = contact.email;
+      setEmailLeft(true);
+      window.setTimeout(() => formRef.current?.querySelector<HTMLElement>("[data-email-fix]")?.focus(), 0);
       return;
     }
     if (handOnly && !usePlanFiles.getState().files.length) {
@@ -172,43 +176,47 @@ export function SendStep({ focus }: { focus: boolean }) {
   };
 
   return (
-    <div>
-      <StepHeading
-        focus={focus}
-        title={handOnly ? "Send your plans to Green Cabinets" : "Send to Green Cabinets"}
-        lede={
-          handOnly
-            ? "Tell us where to send your price. We look at your plans by hand and reply within 1 business day."
-            : "Tell us where to send your price. We check every size by hand and reply within 1 business day."
-        }
-      />
+    <div className="plan-pages">
+      <div className="plan-left plan-stay">
+        <StepHeading
+          focus={focus}
+          title="Where do we send your price?"
+          lede={handOnly ? "We look at your plans by hand and reply within 1 business day." : "We check every size by hand and reply within 1 business day."}
+          className="!mb-5"
+        />
 
-      <ReAddPlans
-        missing={missing}
-        className="mb-6"
-        why={handOnly ? "This page reloaded and your plans were not kept on this device. We need them to price your project." : undefined}
-      />
-      {files.length > 0 && !missing.length && !handOnly && (
-        <p className="mb-6 flex items-start gap-3 rounded-2xl border border-white/10 bg-ink px-4 py-3 font-display text-[0.95rem] text-ivory/85">
-          <Paperclip className="mt-0.5 h-5 w-5 shrink-0 text-brass" aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="block text-ivory">{files.length === 1 ? "Your plan is attached" : "Your plans are attached"}</span>
-            <span className="block text-[0.85rem] text-stone [overflow-wrap:anywhere]">
-              {files.length <= 3 ? files.map((f) => f.name).join(", ") : `${files.slice(0, 2).map((f) => f.name).join(", ")} and ${files.length - 2} more`}
+        <ReAddPlans
+          missing={missing}
+          className="mb-6"
+          why={handOnly ? "This page reloaded and your plans were not kept on this device. We need them to price your project." : undefined}
+        />
+        {files.length > 0 && !missing.length && !handOnly && (
+          <p className="mb-6 flex items-start gap-3 rounded-2xl border border-white/10 bg-ink px-4 py-3 font-display text-[0.95rem] text-ivory/85">
+            <Paperclip className="mt-0.5 h-5 w-5 shrink-0 text-brass" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-ivory">{files.length === 1 ? "Your plan is attached" : "Your plans are attached"}</span>
+              <span className="block text-[0.85rem] text-stone [overflow-wrap:anywhere]">
+                {files.length <= 3
+                  ? files.map((f) => f.name).join(", ")
+                  : `${files
+                      .slice(0, 2)
+                      .map((f) => f.name)
+                      .join(", ")} and ${files.length - 2} more`}
+              </span>
             </span>
-          </span>
-        </p>
-      )}
-      {(handOnly || price?.handPriced) && (
-        <div className="mb-6 rounded-2xl border border-white/10 bg-ink px-4 py-4 sm:px-5">
-          <p className="font-display text-[1rem] text-ivory">{handOnly ? HAND_ONLY_TITLE : HAND_PRICED_TITLE}</p>
-          <p className="mt-1 font-display text-[0.92rem] leading-relaxed text-ivory/75">
-            {handOnly
-              ? `We look at your plans ourselves and send your price. ${files.length === 1 ? "Your plan comes" : "Your plans come"} with this request.`
-              : `${price?.handPriced?.reason || ""} Your final price comes within 1 business day.`.trim()}
           </p>
-        </div>
-      )}
+        )}
+        {handOnly ? (
+          <div className="mb-6 rounded-2xl border border-white/10 bg-ink px-4 py-4 sm:px-5">
+            <p className="font-display text-[1rem] text-ivory">{HAND_ONLY_TITLE}</p>
+            <p className="mt-1 font-display text-[0.95rem] leading-relaxed text-ivory/75">
+              We look at your plans ourselves and send your price. {files.length === 1 ? "Your plan comes" : "Your plans come"} with this request.
+            </p>
+          </div>
+        ) : (
+          spec.areas.length > 0 && <Summary areas={spec.areas} price={price} failed={priceFailed} retry={retry} />
+        )}
+      </div>
 
       <form
         ref={formRef}
@@ -232,7 +240,7 @@ export function SendStep({ focus }: { focus: boolean }) {
                 setErrors({});
                 formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus();
               }}
-              className="lux-link inline-flex min-h-[44px] items-center text-ivory/85"
+              className="plan-link text-ivory/85"
             >
               Not you? Clear my details
             </button>
@@ -251,16 +259,38 @@ export function SendStep({ focus }: { focus: boolean }) {
               autoCapitalize="none"
               spellCheck={false}
               value={contact.email}
+              onFocus={() => setEmailLeft(false)}
+              onBlur={() => setEmailLeft(true)}
               onChange={(e) => setContact({ email: e.target.value })}
             />
           )}
         </Field>
-        <Field label="Phone" name="phone" optional hint="For a quick text or call if a size needs checking.">
+        {betterEmail && emailLeft && !errors.email && (
+          <Note role="status" className="!mt-3">
+            <p>
+              Did you mean <span className="[overflow-wrap:anywhere]">{betterEmail}</span>?
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" data-email-fix onClick={() => setContact({ email: betterEmail })} className="lux-btn-ghost !border-brass/70 !px-5">
+                Yes, use this
+              </button>
+              <button type="button" onClick={() => setEmailSure(contact.email.trim())} className="lux-btn-ghost !px-5">
+                No, mine is right
+              </button>
+            </div>
+          </Note>
+        )}
+        <Field label="Phone" name="phone" optional hint="So we can still reach you if the email bounces.">
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ phone: e.target.value })} />}
         </Field>
         <Field label="Address or ZIP code" name="address" error={errors.address} hint="Where the cabinets go.">
           {(p) => <input {...p} type="text" autoComplete="street-address" value={contact.address} onChange={(e) => setContact({ address: e.target.value })} />}
         </Field>
+        {outside && (
+          <Note role="status" className="!mt-3">
+            {OUTSIDE_WORDS}
+          </Note>
+        )}
 
         <div>
           <p id={roleId} className="mb-2 font-display text-[0.95rem] text-ivory">
@@ -270,7 +300,7 @@ export function SendStep({ focus }: { focus: boolean }) {
             labelledBy={roleId}
             value={contact.role}
             onChange={(role) => setContact({ role })}
-            className="grid-cols-1 sm:grid-cols-3"
+            className="grid-cols-1 sm:grid-cols-3 book:!grid-cols-1"
             options={[
               { value: "homeowner", title: "Homeowner" },
               { value: "designer", title: "Designer or architect" },
@@ -310,30 +340,25 @@ export function SendStep({ focus }: { focus: boolean }) {
           )}
         </Field>
 
-        <p className="font-display text-[0.85rem] leading-relaxed text-stone">
+        <p className="font-display text-sm leading-relaxed text-stone">
           Free, no obligation. {aiRead ? PRIVACY_WORDS : PRIVACY_WORDS_NO_AI} {photosToo ? `${PHOTO_AI_WORDS} ` : ""}See our{" "}
-          <a href="/privacy" className="lux-link text-ivory/80">
+          <a href="/privacy" className="text-ivory/80 underline underline-offset-4">
             privacy policy
           </a>
           .
         </p>
-
       </form>
 
       <ActionBar>
-        <button type="button" onClick={() => goTo(handOnly ? "check" : "design")} className="lux-btn-ghost !min-h-[52px] !px-5">
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          Back
-        </button>
-        <PriceLine price={price} failed={priceFailed} retry={retry} handOnly={handOnly} className="hidden flex-1 px-1 sm:block" />
-        <span className="flex-1 sm:hidden" />
+        <BackButton onClick={() => goTo(handOnly ? "check" : "design")} />
+        <PriceLine price={price} failed={priceFailed} retry={retry} handOnly={handOnly} className="plan-bar-price hidden flex-1 px-1 sm:block" />
         <button
           type="submit"
           form="plan-send-form"
           disabled={(Boolean(progress) && !sendError) || (handOnly && !files.length)}
-          className="lux-btn !min-h-[52px] !px-5 disabled:opacity-40 sm:min-w-[260px]"
+          className="plan-next lux-btn !min-h-[52px] flex-1 !px-5 disabled:opacity-40 sm:flex-none sm:min-w-[260px]"
         >
-          Send to Green Cabinets
+          {handOnly ? "Send my plans" : "Send my design"}
         </button>
       </ActionBar>
 
@@ -351,6 +376,35 @@ export function SendStep({ focus }: { focus: boolean }) {
 }
 
 export default SendStep;
+
+// ------------------------------------------------------------ what is being sent
+
+/** The first room in 3D, the rooms and the price: what this request is about. */
+function Summary({ areas, price, failed, retry }: { areas: Area[]; price: CustomerPrice | null; failed: boolean; retry: () => void }) {
+  const spec = usePlanFlow((s) => s.spec);
+  const { shots, failed: noPicture } = useRoomShots(areas[0], resolveMaterials(spec, areas[0]));
+  const names = areas.map((a) => a.name);
+  return (
+    <section aria-label="What you are sending" className="plan-summary mb-6 flex items-center gap-4 rounded-2xl border border-white/10 bg-ink p-3 sm:p-4">
+      {!noPicture && (
+        <div className="aspect-[4/3] w-[112px] shrink-0 overflow-hidden rounded-xl bg-[#141210] min-[390px]:w-[128px] sm:w-[176px]">
+          {shots ? (
+            <img src={shots.angleUrl} alt={`3D view of the ${names[0].toLowerCase()}`} className="h-full w-full object-cover" />
+          ) : (
+            <div className="plan-shimmer h-full w-full" aria-hidden="true" />
+          )}
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="break-words font-display text-[1rem] leading-snug text-ivory">
+          {names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")}
+        </p>
+        <PriceLine price={price} failed={failed} retry={retry} className="mt-1" />
+        {price?.handPriced && <p className="mt-1 font-display text-sm leading-snug text-ivory/75">{price.handPriced.reason}</p>}
+      </div>
+    </section>
+  );
+}
 
 // ------------------------------------------------------------ field
 
@@ -389,12 +443,12 @@ function Field({
         ),
       })}
       {hint && !error && (
-        <p id={`${id}-hint`} className="mt-1.5 font-display text-[0.82rem] text-stone">
+        <p id={`${id}-hint`} className="mt-1.5 font-display text-sm text-stone">
           {hint}
         </p>
       )}
       {error && (
-        <p id={`${id}-err`} className="mt-1.5 font-display text-[0.85rem] text-[#E9AE93]">
+        <p id={`${id}-err`} className="mt-1.5 font-display text-[0.95rem] text-[#E9AE93]">
           {error}
         </p>
       )}
@@ -425,61 +479,63 @@ function SendingDialog({ progress, error, onRetry, onClose }: { progress: SendPr
       }}
     >
       <DialogContent
-        className="w-[calc(100%-2rem)] max-w-md gap-0 rounded-3xl border-white/10 bg-ink-2 p-6 text-ivory sm:p-8 [&>button:last-child]:hidden"
+        className={cn(DIALOG, "w-[calc(100%-2rem)] max-w-md [&>button:last-child]:!hidden")}
         onEscapeKeyDown={(e) => !error && e.preventDefault()}
         onPointerDownOutside={(e) => !error && e.preventDefault()}
         onInteractOutside={(e) => !error && e.preventDefault()}
       >
-        <DialogTitle className="font-lux text-[1.9rem] font-medium leading-tight text-ivory">{error ? "We could not finish sending" : "Sending your design"}</DialogTitle>
-        <DialogDescription className="mt-2 font-display text-[0.95rem] text-ivory/75">
-          {error ? withEmailLink(error) : "Please keep this page open. It takes less than a minute."}
-        </DialogDescription>
+        <div className={DIALOG_BODY}>
+          <DialogTitle className="font-lux text-[1.9rem] font-medium leading-tight text-ivory">{error ? "We could not finish sending" : "Sending your design"}</DialogTitle>
+          <DialogDescription className="mt-2 font-display text-[0.95rem] text-ivory/75">
+            {error ? withEmailLink(error) : "Please keep this page open. It takes less than a minute."}
+          </DialogDescription>
 
-        {!error && (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Sending your design"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={pct}
-              className="plan-progress mt-6 h-2 overflow-hidden rounded-full bg-white/10"
-            >
-              <div className="h-full rounded-full bg-brass" style={{ width: `${Math.max(3, pct)}%` }} />
+          {!error && (
+            <>
+              <div
+                role="progressbar"
+                aria-label="Sending your design"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={pct}
+                className="plan-progress mt-6 h-2 overflow-hidden rounded-full bg-white/10"
+              >
+                <div className="h-full rounded-full bg-brass" style={{ width: `${Math.max(3, pct)}%` }} />
+              </div>
+              <ol className="mt-5 space-y-3" aria-live="polite">
+                {STAGES.map((s, i) => (
+                  <li key={s.id} className={cn("flex items-center gap-3 font-display text-[0.95rem]", i <= at ? "text-ivory" : "text-ivory/35")}>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                      {i < at ? (
+                        <Check className="h-4 w-4 text-brass" aria-hidden="true" />
+                      ) : i === at ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-brass motion-reduce:animate-none" aria-hidden="true" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white/30" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span>
+                      {s.label}
+                      {i === at && progress?.detail && s.id === "upload" ? <span className="text-stone">, {progress.detail.toLowerCase()}</span> : null}
+                      {i < at && <span className="sr-only"> (done)</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+
+          {error && (
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <button type="button" onClick={onRetry} className="lux-btn !min-h-[52px] flex-1">
+                Try again
+              </button>
+              <button type="button" onClick={onClose} className="lux-btn-ghost !min-h-[52px] flex-1">
+                Close
+              </button>
             </div>
-            <ol className="mt-5 space-y-3" aria-live="polite">
-              {STAGES.map((s, i) => (
-                <li key={s.id} className={cn("flex items-center gap-3 font-display text-[0.95rem]", i <= at ? "text-ivory" : "text-ivory/35")}>
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                    {i < at ? (
-                      <Check className="h-4 w-4 text-brass" aria-hidden="true" />
-                    ) : i === at ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-brass motion-reduce:animate-none" aria-hidden="true" />
-                    ) : (
-                      <span className="h-1.5 w-1.5 rounded-full bg-white/30" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span>
-                    {s.label}
-                    {i === at && progress?.detail && s.id === "upload" ? <span className="text-stone">, {progress.detail.toLowerCase()}</span> : null}
-                    {i < at && <span className="sr-only"> (done)</span>}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-
-        {error && (
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <button type="button" onClick={onRetry} className="lux-btn !min-h-[52px] flex-1">
-              Try again
-            </button>
-            <button type="button" onClick={onClose} className="lux-btn-ghost !min-h-[52px] flex-1">
-              Close
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

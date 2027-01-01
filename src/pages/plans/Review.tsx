@@ -436,7 +436,7 @@ export default function Review() {
               id="final-price"
               ref={priceAside}
               className="min-w-0 scroll-mt-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start lg:sticky print:hidden"
-              style={{ top: `min(5.5rem, calc(100vh - ${asideH}px - 1rem))` }}
+              style={{ top: `min(5.5rem, calc(100dvh - ${asideH}px - 1rem))` }}
               aria-label="Final price"
             >
               <ReviewPriceBox

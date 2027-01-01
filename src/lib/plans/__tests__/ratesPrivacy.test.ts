@@ -5,8 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { RATES } from "@plans/rates.ts";
 import { RATES as EXAMPLE } from "@plans/rates.example.ts";
-import { markup } from "@plans/engine.ts";
+import { markup, sellTable } from "@plans/engine.ts";
+import { customerPrice } from "@plans/sell.ts";
+import { defaultKitchen } from "@plans/layout.ts";
+import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import type { Rates } from "@plans/rates.ts";
+import type { Area, ProjectSpec } from "@plans/types.ts";
 
 const same = JSON.stringify(RATES) === JSON.stringify(EXAMPLE);
 
@@ -64,5 +68,33 @@ describe("example rates", () => {
       const median = sorted[Math.floor(sorted.length / 2)];
       expect(logs.filter((x) => Math.abs(x - median) < 0.005).length / logs.length, group).toBeLessThan(0.3);
     }
+  });
+});
+
+describe("the price in plain groups", () => {
+  const spec = (areas: Area[]): ProjectSpec => ({ version: 1, areas, materials: DEFAULT_MATERIALS, projectType: "home" });
+  const jobs: Record<string, ProjectSpec> = {
+    "a kitchen": spec([{ id: "k", kind: "kitchen", name: "Kitchen", kitchen: defaultKitchen() }]),
+    "a kitchen and a vanity": spec([
+      { id: "k", kind: "kitchen", name: "Kitchen", kitchen: defaultKitchen() },
+      { id: "v", kind: "vanity", name: "Bath", vanity: { width: 48, depth: 21, sinks: 1, mount: "floating" } },
+    ]),
+    "a bench at the minimum": spec([{ id: "b", kind: "builtin", name: "Bench", builtin: { type: "bench", length: 36, height: 18, depth: 18 } }]),
+  };
+  // the numbers themselves never reach the test output: only booleans are compared
+  for (const [name, job] of Object.entries(jobs)) {
+    it(`${name}: only rounded ranges that add up to the range on screen`, () => {
+      const p = customerPrice(job, sellTable(RATES));
+      const groups = p.groups!;
+      expect(groups.length).toBeGreaterThan(1);
+      expect(groups.every((g) => Object.keys(g).sort().join() === "high,id,low")).toBe(true);
+      expect(groups.every((g) => g.low % 50 === 0 && g.high % 50 === 0 && g.low > 0 && g.high >= g.low)).toBe(true);
+      expect(groups.reduce((s, g) => s + g.low, 0) === p.total.low).toBe(true);
+      expect(groups.reduce((s, g) => s + g.high, 0) === p.total.high).toBe(true);
+    });
+  }
+  it("names no rate, hour, margin or cost", () => {
+    const text = JSON.stringify(customerPrice(jobs["a kitchen"], sellTable(RATES)).groups);
+    expect(/rate|hour|labor|overhead|profit|margin|cost|qty|unit/i.test(text)).toBe(false);
   });
 });

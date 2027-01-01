@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleDirection, boxCorners, easeInOut, fitLevel, fitToPoints, frameView, frontDirection, lensFor, orthoFit, EYE_HEIGHT, LOW_EYE_HEIGHT, type Facing, type Framing, type Vec3 } from "../frame";
+import { angleDirection, boxCorners, easeInOut, fitLevel, fitToPoints, frameView, frontDirection, insideView, lensFor, orthoFit, EYE_HEIGHT, LOW_EYE_HEIGHT, type Facing, type Framing, type RunSpace, type Vec3 } from "../frame";
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -188,6 +188,12 @@ describe("angleDirection", () => {
     expect(left[0]).toBeGreaterThan(0.3);
     expect(right[1]).toBeGreaterThan(0.7);
   });
+  it("one wall with tall things at both ends: a smaller turn, to look in between them", () => {
+    const one: Facing[] = [{ n: [0, 1], dir: [1, 0], length: 168 }];
+    const turn = (d: [number, number]) => Math.abs(Math.atan2(d[0], d[1]));
+    expect(turn(angleDirection(one, [1, 0], true))).toBeLessThan(turn(angleDirection(one, [1, 0])));
+    expect(angleDirection(one, [1, 0], true)[0]).toBeLessThan(0);
+  });
   it("galley: straight down the aisle from the end without the fridge", () => {
     const d = angleDirection(galley, [1, 0]);
     expect(d[0]).toBeCloseTo(-1, 5);
@@ -202,6 +208,99 @@ describe("angleDirection", () => {
   it("front direction is the longest wall run's facing", () => {
     expect(frontDirection(L)).toEqual([0, 1]);
     expect(frontDirection([{ n: [1, 0], dir: [0, 1], length: 50 }, { n: [0, -1], dir: [-1, 0], length: 200, island: true }])).toEqual([1, 0]);
+  });
+});
+
+describe("insideView", () => {
+  const space = (n: [number, number], min: Vec3, max: Vec3, island = false): RunSpace => ({ n, min, max, island });
+  const galley = [space([0, 1], [0, 0, 0], [144, 96, 25.5]), space([0, -1], [0, 0, 74.5], [132, 96, 100])];
+  const u = [space([0, 1], [0, 0, 0], [156, 96, 25.5]), space([1, 0], [0, 0, 25], [25.5, 96, 120]), space([-1, 0], [130.5, 0, 25], [156, 96, 120])];
+
+  it("galley: the camera stands in the aisle, between the counters, at every shape of picture", () => {
+    for (const aspect of [0.6, 1, 4 / 3, 1.6, 21 / 9]) {
+      const f = insideView(galley, [1, 0], aspect, 60)!;
+      expect(f).not.toBeNull();
+      expect(f.position[1]).toBe(60);
+      expect(f.position[2]).toBeGreaterThan(25.5 + 8);
+      expect(f.position[2]).toBeLessThan(74.5 - 8);
+      // the far part of both runs is in the picture
+      const pts = galley.flatMap((r) => [r.min[0], r.min[0] + 40].flatMap((x) => [r.min[2], r.max[2]].map((z): Vec3 => [x, 40, z])));
+      for (const [x, , z] of project(f, aspect, pts)) {
+        expect(z).toBeGreaterThan(0);
+        expect(Math.abs(x)).toBeLessThanOrEqual(1.01);
+      }
+    }
+  });
+
+  it("U: in line with the open floor between the legs, the whole back wall in view", () => {
+    for (const aspect of [0.6, 1.6]) {
+      const f = insideView(u, [0, 1], aspect, 60)!;
+      expect(f.position[0]).toBeGreaterThan(25.5 + 8);
+      expect(f.position[0]).toBeLessThan(130.5 - 8);
+      for (const [x] of project(f, aspect, [[0, 40, 0], [156, 40, 0]])) expect(Math.abs(x)).toBeLessThanOrEqual(1.01);
+    }
+  });
+
+  it("turns away from the tall things", () => {
+    const a = insideView(galley, [1, 0], 1.6, 60, [0, 1])!;
+    const b = insideView(galley, [1, 0], 1.6, 60, [0, -1])!;
+    expect(Math.sign(a.position[2] - a.target[2])).toBe(-Math.sign(b.position[2] - b.target[2]));
+  });
+
+  it("is not for an L, one wall, or an aisle too tight to stand in", () => {
+    expect(insideView([u[0], u[1]], [0, 1], 1.6, 60)).toBeNull();
+    expect(insideView([u[0]], [0, 1], 1.6, 60)).toBeNull();
+    expect(insideView([galley[0], space([0, -1], [0, 0, 50], [132, 96, 75])], [1, 0], 1.6, 60)).toBeNull();
+  });
+});
+
+describe("heading", () => {
+  it("a box that changes shape is framed again from the same side, all of the room in it", () => {
+    const first = frameView("angle", kitchenBox, { aspect: 0.82, facings: L });
+    const heading: [number, number] = [first.position[0] - first.target[0], first.position[2] - first.target[2]];
+    for (const aspect of [0.84, 2.6, 0.89, 2.12]) {
+      const f = frameView("angle", kitchenBox, { aspect, facings: L, heading });
+      const d = [f.position[0] - f.target[0], f.position[2] - f.target[2]];
+      expect(Math.atan2(d[1], d[0])).toBeCloseTo(Math.atan2(heading[1], heading[0]), 6);
+      for (const [x, y] of project(f, aspect, boxCorners(kitchenBox))) {
+        expect(Math.abs(x)).toBeLessThanOrEqual(1.001);
+        expect(Math.abs(y)).toBeLessThanOrEqual(1.001);
+      }
+    }
+  });
+});
+
+describe("side walls", () => {
+  const wall: Facing[] = [{ n: [0, 1], dir: [1, 0], length: 144 }];
+  const box = { min: [0, 0, 0] as Vec3, max: [144, 96, 25] as Vec3 };
+  const at = (aspect: number, sides?: { x0?: number; x1?: number }, away?: [number, number]) => frameView("angle", box, { aspect, facings: wall, away, sides });
+
+  it("the picture is taken from between two side walls, still at an angle, with everything in it", () => {
+    for (const aspect of [0.6, 1, 1.6, 21 / 9]) {
+      const f = at(aspect, { x0: 0, x1: 144 });
+      expect(f.position[0]).toBeGreaterThanOrEqual(13.9);
+      expect(f.position[0]).toBeLessThanOrEqual(130.1);
+      for (const [x, y] of project(f, aspect, boxCorners(box))) {
+        expect(Math.abs(x)).toBeLessThanOrEqual(1.001);
+        expect(Math.abs(y)).toBeLessThanOrEqual(1.001);
+      }
+      expect(Math.abs(f.position[0] - f.target[0])).toBeGreaterThan(5);
+    }
+  });
+
+  it("one side wall: the camera goes to the open side when nothing tall stands there", () => {
+    const open = at(1.6);
+    const side = Math.sign(open.position[0] - 72);
+    const walled = at(1.6, side < 0 ? { x0: 0 } : { x1: 144 });
+    expect(Math.sign(walled.position[0] - 72)).toBe(-side);
+    expect(Math.abs(walled.position[0] - 72)).toBeCloseTo(Math.abs(open.position[0] - 72), 3);
+  });
+
+  it("never goes to the side with the tall things, and changes nothing without side walls", () => {
+    const f = at(1.6, { x0: 0 }, [1, 0]);
+    expect(f.position[0]).toBeLessThan(72);
+    expect(f.position[0]).toBeGreaterThanOrEqual(13.9);
+    expect(at(1.6, {})).toEqual(at(1.6));
   });
 });
 

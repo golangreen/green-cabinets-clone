@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { defaultKitchen, layoutArea } from "@plans/layout.ts";
-import type { AreaLayout, Piece } from "@plans/types.ts";
+import type { AreaLayout, KitchenSpec } from "@plans/types.ts";
 import { LAB_CASES } from "../cases";
-import { chainSizes, mergeSlivers, sizedPlainLabel } from "../plan";
+import { mergeSlivers, walkways } from "../plan";
+import { formatFtIn } from "../format";
+import { plainLabel } from "../words";
 import { fitWarning } from "../svg";
 import { elevationSvg, planSvg } from "../index";
 import { hangOf, rodHeights } from "../../render3d/fronts";
@@ -42,33 +44,25 @@ describe("mergeSlivers", () => {
   });
 });
 
-describe("plain labels say the size their dimension shows", () => {
-  const piece = (kind: Piece["kind"], x: number, width: number, label: string): Piece => ({ id: label, kind, x, width, height: 34.5, depth: 24, elevation: 0, doors: 1, drawers: 0, label });
+describe("plain labels say the size we build", () => {
+  const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
 
-  it("a cabinet that took in a filler reads the merged size", () => {
-    const b12 = piece("base", 0, 12, "B12");
-    const f = piece("filler", 12, 2.25, "F2");
-    const b30 = piece("base", 14.25, 30, "B30");
-    const sizes = chainSizes([b12, f, b30], [], 44.25);
-    expect(mergeSlivers([{ a: 0, b: 12 }, { a: 12, b: 14.25 }, { a: 14.25, b: 44.25 }])[0]).toEqual({ a: 0, b: 14.25 });
-    expect(sizes.get(b12)).toBe(14.25);
-    expect(sizes.has(b30)).toBe(false);
-    expect(sizedPlainLabel(b12, sizes)[0]).toBe("Cabinet 14 1/4 in");
-    expect(sizedPlainLabel(b30, sizes)[0]).toBe("Cabinet 30 in");
-  });
-
-  it("every sized word on a customer front view has the same size on its dimension string", () => {
-    const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
+  it("every sized word on a customer drawing is the true width of a cabinet, never with a filler added", () => {
     for (const c of LAB_CASES) {
       const l = layoutArea(c.area);
-      l.runs.forEach((_, i) => {
-        const t = texts(elevationSvg(l, i, { width: 800, area: c.area, materials: c.materials, labels: "plain" }));
-        for (const word of t) {
-          const m = word.match(/(?:^| )(\d+(?: \d\/\d)?) in$/);
-          if (m) expect(t, `${c.id} wall ${i}: "${word}"`).toContain(`${m[1]}"`);
-        }
-      });
+      const real = new Set(l.runs.flatMap((r) => r.pieces.flatMap((p) => plainLabel(p).concat(plainLabel(p, false)))));
+      const words = [planSvg(l, { width: 800, area: c.area, labels: "plain" }), ...l.runs.map((_, i) => elevationSvg(l, i, { width: 800, area: c.area, materials: c.materials, labels: "plain" }))]
+        .flatMap(texts)
+        .filter((t) => /(?:^| )\d+(?: \d\/\d)? in$/.test(t));
+      for (const word of words) expect(real.has(word), `${c.id}: "${word}"`).toBe(true);
     }
+  });
+
+  it("a cabinet beside a filler keeps its own size while the dimension takes the filler in", () => {
+    const l = layoutArea({ id: "k", kind: "kitchen", name: "Kitchen", kitchen: { ...defaultKitchen(), shape: "L", walls: [157.75, 122.25] } });
+    const shown = l.runs.flatMap((_, i) => texts(elevationSvg(l, i, { width: 900, labels: "plain" }))).filter((t) => /^(Cabinet|Drawers|Upper) \d.* in$/.test(t));
+    expect(shown.length).toBeGreaterThan(3);
+    for (const t of shown) expect(Number(t.match(/(\d+) in$/)?.[1]) % 3, t).toBe(0);
   });
 });
 
@@ -105,5 +99,61 @@ describe("closet hanging (3D and drawings agree)", () => {
     const set = (hang: "single" | "double"): AreaLayout => ({ ...l, runs: l.runs.map((r) => ({ ...r, pieces: r.pieces.map((p) => (p.kind === "closet-hang" ? ({ ...p, hang } as typeof p) : p)) })) });
     expect(elevationSvg(set("double"), run, { labels: "plain", width: 900 })).toContain("Double hanging");
     expect(elevationSvg(set("single"), run, { labels: "plain", width: 900 })).not.toContain("Double hanging");
+  });
+});
+
+describe("walkways on the plan", () => {
+  const kitchen = (over: Partial<KitchenSpec>) => ({ id: "k", kind: "kitchen" as const, name: "Kitchen", kitchen: { ...defaultKitchen(), ...over } });
+  const words = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
+  const ROOMS: Array<[string, Partial<KitchenSpec>]> = [
+    ["L 12x10 with a 6 ft island", { shape: "L", walls: [144, 120], island: { length: 72, depth: 40, seats: true }, across: 180 }],
+    ["U 10x12x10", { shape: "U", walls: [120, 144, 120] }],
+    ["U 12x18x12 with an 8 ft island", { shape: "U", walls: [144, 216, 144], island: { length: 96, depth: 40, seats: true } }],
+    ["galley 12x12, 8 ft apart", { shape: "galley", walls: [144, 144], across: 96 }],
+  ];
+  for (const [name, over] of ROOMS) {
+    it(`${name}: the tightest size drawn is the number in the list`, () => {
+      const area = kitchen(over);
+      const l = layoutArea(area);
+      const check = l.checks.find((c) => c.id === "aisle");
+      const drawn = walkways(l);
+      const min = Math.min(...drawn.map((w) => w.gap));
+      if (check) expect(min).toBeCloseTo(check.value!, 1);
+      expect(words(planSvg(l, { width: 1000, area, labels: "plain" }))).toContain(formatFtIn(min));
+    });
+  }
+
+  it("a galley nobody measured shows no walkway size", () => {
+    expect(walkways(layoutArea(kitchen({ shape: "galley", walls: [144, 144] })))).toEqual([]);
+  });
+});
+
+describe("what else the plan and front views show", () => {
+  const kitchen = (over: Partial<KitchenSpec>) => ({ id: "k", kind: "kitchen" as const, name: "Kitchen", kitchen: { ...defaultKitchen(), ...over } });
+  it("a window, in the wall on the plan and over the counter in its front view", () => {
+    const area = kitchen({ window: { wall: 0, width: 36 } });
+    const l = layoutArea(area);
+    expect(l.window).toBeTruthy();
+    expect(planSvg(l, { area })).toContain(">Window<");
+    expect(elevationSvg(l, l.window!.run, { area, width: 900 })).toContain(">Window<");
+    for (let i = 0; i < l.runs.length; i++) if (i !== l.window!.run) expect(elevationSvg(l, i, { area, width: 900 })).not.toContain(">Window<");
+  });
+  it("a closed corner says so", () => {
+    const area = kitchen({ shape: "L", walls: [96, 72] });
+    const l = layoutArea(area);
+    expect(l.runs.some((r) => r.pieces.some((p) => p.kind === "corner-base"))).toBe(false);
+    expect(planSvg(l, { area, width: 900, labels: "plain" })).toContain("Closed corner");
+  });
+  it("a vanity says where the sink is and where the drawers are", () => {
+    const area = { id: "v", kind: "vanity" as const, name: "Bath", vanity: { width: 48, depth: 21, sinks: 1 as const, mount: "floating" as const } };
+    const svg = elevationSvg(layoutArea(area), 0, { area, width: 900, labels: "plain" });
+    expect(svg).toContain(">Sink 24 in<");
+    expect(svg).toMatch(/>(Drawers 12 in|Drawers|12 in)</);
+  });
+  it("the stove is called a stove", () => {
+    const area = kitchen({});
+    const l = layoutArea(area);
+    for (const labels of ["plain", "shop"] as const)
+      for (const svg of [planSvg(l, { area, labels }), ...l.runs.map((_, i) => elevationSvg(l, i, { area, labels }))]) expect(svg).not.toMatch(/>[Rr]ange</);
   });
 });

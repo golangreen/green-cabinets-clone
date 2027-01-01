@@ -50,8 +50,12 @@ const kitchen = z.object({
     fridgeWidth: num(18, 72).optional(),
     hood: z.boolean(),
   }),
+  // asked since 2027-01; older designs do not have them
+  window: z.object({ wall: int(0, 3), width: num(6, 240) }).optional(),
+  across: num(36, 720).optional(),
+  stops: z.object({ left: z.boolean(), right: z.boolean() }).optional(),
   cabinets: z.array(cabinetCode).max(300).optional(),
-});
+}).refine((k) => !k.window || k.window.wall < k.walls.length, { path: ["window", "wall"], message: "The window is on a wall without cabinets" });
 
 const vanity = z.object({
   width: num(6, 300),

@@ -9,6 +9,8 @@
   touch-action: manipulation;
 }
 .plan-press:active:not(:disabled) { transform: scale(0.97); }
+/* A long press on a button never selects its words (the text on the page still can be). */
+:is(.plan-wrap, .plan-sheet, .plan-dialog, .plan-viewer) :is(button, [role="button"], label.lux-btn-ghost) { -webkit-user-select: none; user-select: none; }
 
 /* Loading shimmer (textures, renderings). Reduced motion: a still, soft tone. */
 .plan-shimmer {
@@ -55,3 +57,263 @@
   .plan-progress > div { transition: none; }
 }
 @keyframes plan-fade { from { opacity: 0; } }
+
+/* Each step starts at its top: the browser must not move the page while a step's pieces load. */
+:root:has(.plan-wrap) { overflow-anchor: none; }
+.plan-sheet-note { display: none; }
+
+/* A quiet link or button in the text: the line right under the words, 44 px to tap. */
+.plan-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.4);
+  text-underline-offset: 4px;
+}
+
+/* Words that are longer where there is room. */
+.plan-long { display: none; }
+@media (min-width: 640px) {
+  .plan-long { display: inline; }
+  .plan-short { display: none; }
+}
+
+/* ------------------------------------------------------------------ sheets
+   Drawers on phones and folding phones. The Close button, the title and the
+   footer stay put; the middle scrolls. */
+.plan-sheet-picture { min-height: 0; min-width: 0; }
+/* The sheet itself takes focus after Return closes the keyboard: no ring around the whole screen. */
+.plan-sheet.plan-sheet:focus-visible { outline: none; }
+/* Only the middle of a sheet scrolls: moving to a box further down never pushes the title or the buttons away. */
+.plan-sheet.plan-sheet { overflow: clip; }
+.plan-sheet.plan-sheet::after { display: none; }
+/* Three words side by side on a phone: the brass edge alone shows the choice, so the check never covers a word. */
+@media (max-width: 439.98px) {
+  .plan-tight > .flex-col > span[aria-hidden] { display: none; }
+}
+
+/* ------------------------------------------------------------------ two pages
+   Any phone held sideways, and a folding phone open sideways: the picture (or
+   the title) on the left page, everything to choose and tap on the right.
+   The split is the exact middle of the screen, where the fold is. Browsers
+   that tell us where the fold is get that exact place. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) {
+  .plan-short { display: inline; }
+  .plan-long { display: none; }
+
+  .plan-wrap.plan-wrap {
+    --pl: max(20px, env(safe-area-inset-left, 0px));
+    --pr: max(20px, env(safe-area-inset-right, 0px));
+    /* air on each side of the fold */
+    --mid: 20px;
+    --head: calc(4rem + env(safe-area-inset-top, 0px));
+    --left: calc(50% + (var(--pr) - var(--pl)) / 2);
+    display: grid;
+    grid-template-columns: var(--left) minmax(0, 1fr);
+    padding-left: var(--pl);
+    padding-right: var(--pr);
+  }
+  .plan-main:has(.plan-wrap) { padding-top: calc(5rem + 12px + env(safe-area-inset-top, 0px)); }
+  .plan-wrap .plan-flow > nav { margin-bottom: 20px; }
+  .plan-wrap .plan-step-label svg { display: none; }
+  .plan-wrap h2 { font-size: 2rem; }
+  /* The wrappers step aside, so every piece of a step finds its page. */
+  .plan-wrap .plan-flow.plan-flow,
+  .plan-wrap .plan-pages.plan-pages { display: contents; }
+
+  .plan-wrap .plan-flow > *,
+  .plan-wrap .plan-pages > * { grid-column: 2; min-width: 0; margin-left: 0; margin-right: 0; padding-left: var(--mid); }
+  .plan-wrap > .plan-wide,
+  .plan-wrap .plan-pages > .plan-wide { grid-column: 1 / -1; padding-left: 0; }
+  .plan-wrap > .plan-left,
+  .plan-wrap .plan-pages > .plan-left,
+  .plan-wrap .plan-pages > .plan-left-head { grid-column: 1; padding-left: 0; padding-right: var(--mid); margin-left: 0; margin-right: 0; }
+  .plan-wrap .plan-pages > .plan-left-head { grid-row: 1 / span 3; }
+  /* A left page that stays while the right one scrolls. */
+  .plan-wrap .plan-left { grid-row: 1 / span 40; align-self: start; position: sticky; top: calc(var(--head) + 12px); }
+  .plan-wrap .plan-stick.plan-stick { display: flex; flex-direction: column; height: calc(100svh - var(--head) - 24px); padding-top: 0; padding-bottom: 0; }
+  .plan-wrap .plan-stick-fill.plan-stick-fill { flex: 1; min-height: 0; height: auto; }
+  .plan-wrap .plan-stay { max-height: calc(100svh - var(--head) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .plan-wrap .plan-small-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-wrap .plan-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+  /* A card that holds both pages: its own split sits on the same line. */
+  .plan-wrap .plan-split.plan-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(var(--mid) * 2); }
+  .plan-wrap .plan-card-split.plan-card-split { column-gap: 0; }
+
+  /* The bar with the main button belongs to the right page. */
+  .plan-wrap .plan-pages > .plan-bar { margin-right: calc(-1 * var(--pr)); padding-left: var(--mid); padding-right: var(--pr); }
+  .plan-wrap .plan-bar-top, .plan-wrap .plan-bar-price { display: none; }
+  .plan-wrap .plan-bar .plan-next { flex: 0 1 auto; min-width: 0; }
+  .plan-wrap .plan-bar-price ~ .plan-next { flex: 1 1 auto; }
+  /* The design step fills both pages: the price on the left, the buttons on the right. */
+  .plan-wrap .plan-pages > .plan-bar-wide { grid-column: 1 / -1; margin-left: calc(-1 * var(--pl)); padding-left: var(--pl); }
+  .plan-wrap .plan-bar-wide .plan-bar-in { display: grid; grid-template-columns: var(--left) auto minmax(0, 1fr); gap: 0; }
+  .plan-wrap .plan-bar-wide .plan-bar-price { display: block; order: -1; padding: 0 var(--mid) 0 0; }
+  .plan-wrap .plan-bar-wide .plan-back { margin: 0 12px 0 var(--mid); }
+
+  /* What is being sent: a bigger picture with the words under it. */
+  .plan-wrap .plan-summary { flex-direction: column; align-items: stretch; gap: 12px; }
+  .plan-wrap .plan-summary > div:first-child:not(:last-child) { width: 100%; aspect-ratio: 2 / 1; }
+
+  .plan-wrap .plan-pages > .plan-sent-head,
+  .plan-wrap .plan-pages > .plan-sent-rooms { grid-column: 1; padding-left: 0; padding-right: var(--mid); margin-top: 0; }
+  .plan-wrap .plan-pages > .plan-sent-next { grid-row: 1 / span 2; margin-left: var(--mid); padding-left: 20px; align-self: start; }
+  .plan-wrap .plan-pages > .plan-sent-rooms { grid-row: 2; }
+  .plan-wrap:has(.plan-sent-next) { grid-template-rows: auto 1fr; }
+
+  /* A drawing up close: the drawing on the left page, its name and buttons on the right. */
+  .plan-viewer.plan-viewer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .plan-viewer .plan-viewer-stage { grid-column: 1; grid-row: 1 / -1; border-right: 1px solid rgba(255, 255, 255, 0.1); margin-left: env(safe-area-inset-left, 0px); }
+  .plan-viewer .plan-viewer-head, .plan-viewer .plan-viewer-foot { grid-column: 2; border: 0; padding-left: 20px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .plan-viewer .plan-viewer-head { grid-row: 1; }
+  .plan-viewer .plan-viewer-foot { grid-row: 3; }
+
+  /* Sheets use nearly the whole height. */
+  /* Top and bottom make the height (the drawer moves its bottom above the keyboard). */
+  .plan-sheet.plan-sheet { top: max(8px, env(safe-area-inset-top, 0px)); height: auto !important; max-height: none; margin-top: 0; }
+  .plan-sheet.plan-sheet > :first-child { display: none; }
+  .plan-sheet[data-pages] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .plan-sheet .plan-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-sheet .plan-rooms button { min-height: 60px; }
+  .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px max(16px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+}
+@media (min-width: 768px) and (max-width: 1023.98px) and (orientation: landscape) {
+  .plan-wrap.plan-wrap { --head: calc(5rem + env(safe-area-inset-top, 0px)); }
+  .plan-wrap .plan-halves-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(var(--mid) * 2); }
+  .plan-wrap .plan-halves-in .plan-half { margin-top: 0; }
+  .plan-wrap .plan-halves.plan-halves { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(var(--mid) * 2); }
+  .plan-dialog.plan-dialog {
+    left: calc(50% + 12px);
+    right: max(12px, env(safe-area-inset-right, 0px));
+    width: auto;
+    max-width: none;
+    max-height: calc(100svh - 24px);
+    --tw-translate-x: 0;
+    --tw-enter-translate-x: 0;
+    --tw-exit-translate-x: 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 430.02px) {
+  /* A sheet without a picture sits wholly on the right page. */
+  .plan-sheet.plan-sheet:not([data-pages]) {
+    left: calc(50% + 12px);
+    right: max(12px, env(safe-area-inset-right, 0px));
+    top: max(12px, env(safe-area-inset-top, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    border-radius: 24px;
+  }
+}
+
+/* Narrow pages (a small phone held sideways): only the step you are on has its name, the price drops its label. */
+@media (min-width: 560px) and (max-width: 767.98px) and (orientation: landscape) {
+  .plan-main:has(.plan-wrap) { padding-top: calc(4rem + 12px + env(safe-area-inset-top, 0px)); }
+  .plan-wrap .plan-step-label { white-space: nowrap; }
+  .plan-wrap .plan-step-label:not(.plan-step-on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-wrap .plan-bar .plan-price-label, .plan-wrap .plan-pages > .plan-bar:not(.plan-bar-wide) .plan-price[data-hand] { display: none; }
+  .plan-wrap .plan-bar .plan-next { margin-left: auto; }
+  .plan-wrap .plan-bar .plan-figures { font-size: 1.15rem; }
+  .plan-wrap .plan-bar:not(.plan-bar-wide) .plan-next { padding-left: 1.1rem !important; padding-right: 1.1rem !important; }
+  .plan-wrap .plan-summary { flex-direction: row; align-items: center; }
+  .plan-wrap .plan-summary > div:first-child:not(:last-child) { width: 104px; aspect-ratio: 1; }
+  .plan-sheet .plan-rooms button { gap: 10px; padding: 8px 10px; }
+  .plan-wrap .plan-sent-icon { display: none; }
+  .plan-wrap .plan-project { grid-template-columns: minmax(0, 1fr); }
+  .plan-sheet[data-pages] .plan-pair { grid-template-columns: minmax(0, 1fr); }
+  .plan-sheet .plan-rooms button > span:first-child { width: 36px; height: 36px; }
+}
+@media (max-width: 349.98px), (min-width: 560px) and (max-width: 767.98px) and (orientation: landscape) {
+  .plan-shape > span[aria-hidden] { display: none; }
+  /* Two words side by side on a narrow page: the brass edge alone shows the choice, so no word breaks. */
+  .plan-tight > [role="radio"]:not(.flex-col) { padding-left: 12px; padding-right: 8px; }
+  .plan-tight > [role="radio"] > span[aria-hidden] { display: none; }
+}
+
+/* Held sideways on a small phone there is little height: the site bar scrolls away, everything is tighter. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) and (max-height: 430px) {
+  body:has(.plan-wrap) header.fixed { position: absolute; }
+  .plan-wrap.plan-wrap { --head: 0px; }
+  .plan-wrap .plan-flow { scroll-margin-top: 8px; }
+  .plan-wrap .plan-flow > nav { margin-bottom: 12px; }
+  .plan-wrap > .plan-hero ~ .plan-flow nav { display: none; }
+  .plan-wrap h2 { font-size: 1.6rem; }
+  .plan-wrap .plan-head-tight { margin-bottom: 12px; }
+  .plan-wrap .plan-head-tight p { display: none; }
+  .plan-wrap .plan-stay > div:first-child { margin-bottom: 12px; }
+  .plan-sheet[data-pages] .plan-sheet-desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-sheet .plan-sheet-note { display: block; }
+  .plan-sheet .plan-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .plan-wrap .plan-left-head { margin-bottom: 12px; }
+  .plan-wrap .plan-card-split > :first-child { align-items: flex-start; }
+  .plan-sheet .plan-shape { padding-top: 8px !important; padding-bottom: 6px !important; gap: 4px !important; }
+  .plan-sheet .plan-shape svg { width: 28px; height: 28px; }
+  .plan-wrap .plan-bar { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); margin-top: 16px; }
+  .plan-dialog .plan-dialog-body { padding: 16px 20px; }
+  .plan-sheet .plan-sheet-head { padding-top: 8px; padding-bottom: 4px; }
+  .plan-sheet .plan-sheet-title { font-size: 1.35rem; }
+  .plan-sheet .plan-sheet-close { top: 0; }
+  .plan-sheet .plan-sheet-foot { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .plan-sheet .plan-sheet-foot button { min-height: 46px !important; }
+  /* The keyboard is up: what is left of the screen is for the box being typed in. */
+  .plan-sheet[data-typing] .plan-sheet-foot { display: none; }
+}
+
+/* ------------------------------------------------------------------ one page above, one below
+   A folding phone open upright: the picture on the top page, the choices under the fold. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
+  .plan-wrap .plan-hero { min-height: calc(50svh - 9.5rem - 40px); display: flex; flex-direction: column; justify-content: center; }
+  .plan-wrap .plan-small-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-wrap .plan-flow > nav { margin-bottom: 16px; }
+  .plan-wrap .plan-pages:has(> .plan-pages > .plan-stick) { display: flex; flex-direction: column; }
+  .plan-wrap .plan-pages > .plan-pages:has(> .plan-stick) { display: contents; }
+  /* The steps and the picture fill the top page, the title and the choices start under the fold. */
+  .plan-wrap .plan-stick.plan-stick { order: -1; display: flex; flex-direction: column; height: calc(50svh - 8.5rem - env(safe-area-inset-top, 0px)); margin-bottom: 16px; }
+  .plan-wrap .plan-stick-fill.plan-stick-fill { flex: 1; min-height: 0; height: auto; }
+  .plan-sheet[data-pages] { top: 8px; height: auto !important; max-height: none; margin-top: 0; display: grid; grid-template-rows: minmax(0, calc(50svh - 8px)) minmax(24rem, 1fr); }
+  .plan-sheet[data-pages] > :first-child { display: none; }
+  .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px; overflow: hidden; }
+  /* A small dialog keeps to the lower page. */
+  .plan-dialog.plan-dialog { top: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)); --tw-translate-y: 0; max-height: calc(50svh - 32px); }
+}
+
+/* Short phones (a folding phone when closed): the first choice and its button show without scrolling. */
+@media (max-width: 559.98px) and (max-height: 640px) {
+  .plan-wrap .plan-hero .lux-eyebrow { display: none; }
+  .plan-wrap .plan-hero h1 { font-size: 1.9rem; }
+  .plan-wrap .plan-small-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-wrap h2 { font-size: 1.7rem; }
+  .plan-wrap .plan-head-tight { margin-bottom: 16px !important; }
+  .plan-wrap .plan-head-tight p { display: none; }
+  /* The shape tiles already show the outline: the questions come first. */
+  .plan-sheet .plan-outline { display: none; }
+  .plan-sheet > div:first-child { margin-top: 8px; height: 6px; }
+  .plan-sheet .plan-sheet-head { padding-top: 6px; }
+  .plan-sheet .plan-sheet-close { top: 2px; }
+  .plan-sheet[data-typing] .plan-sheet-foot, .plan-sheet[data-typing] .plan-sheet-desc { display: none; }
+}
+
+/* ------------------------------------------------------------------ browsers that report the fold */
+@media (horizontal-viewport-segments: 2) {
+  .plan-wrap.plan-wrap {
+    --left: calc(env(viewport-segment-width 0 0) - var(--pl));
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+  }
+  .plan-sheet[data-pages] {
+    grid-template-columns: env(viewport-segment-width 0 0) minmax(0, 1fr);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+  }
+  .plan-viewer.plan-viewer { grid-template-columns: env(viewport-segment-width 0 0) minmax(0, 1fr); column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)); }
+  .plan-dialog.plan-dialog { left: calc(env(viewport-segment-left 1 0) + 12px); }
+}
+@media (horizontal-viewport-segments: 2) and (min-height: 430.02px) {
+  .plan-sheet.plan-sheet:not([data-pages]) { left: calc(env(viewport-segment-left 1 0) + 12px); }
+}
+@media (vertical-viewport-segments: 2) {
+  .plan-wrap .plan-stick.plan-stick { height: calc(env(viewport-segment-height 0 0) - 8.5rem - env(safe-area-inset-top, 0px)); }
+  .plan-sheet[data-pages] {
+    grid-template-rows: minmax(0, calc(env(viewport-segment-height 0 0) - 8px)) minmax(24rem, 1fr);
+    row-gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
+  }
+}

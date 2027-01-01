@@ -15,14 +15,14 @@ function eighthsOf(inches: number): number {
   return Math.round(Math.abs(Number.isFinite(inches) ? inches : 0) * 8);
 }
 
-/** Feet and inches to the nearest 1/8 in: 126 -> `10' 6"`, 86.75 -> `7' 2 3/4"`, 9 -> `9"`. */
+/** Feet and inches to the nearest 1/8 in: 126 -> `10' 6"`, 86.75 -> `7' 2 3/4"`, 72.5 -> `6' 0 1/2"`, 9 -> `9"`. */
 export function formatFtIn(inches: number): string {
   const e = eighthsOf(inches);
   const sign = inches < 0 && e > 0 ? "-" : "";
   const ft = Math.floor(e / 96);
   const rest = e - ft * 96;
   if (!ft) return `${sign}${inchText(rest)}"`;
-  return `${sign}${ft}' ${inchText(rest)}"`;
+  return `${sign}${ft}' ${rest > 0 && rest < 8 ? "0 " : ""}${inchText(rest)}"`;
 }
 
 /** Inches only, nearest 1/8 in: 34.5 -> `34 1/2"`, 90 -> `90"`. */

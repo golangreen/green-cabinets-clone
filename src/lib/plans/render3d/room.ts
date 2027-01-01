@@ -15,7 +15,7 @@ export interface RoomRect {
   z1: number;
   /** Wall height: the area's ceiling (96 in default), never lower than the tallest piece. */
   height: number;
-  /** Sides that are cabinet walls (the others are end walls past the cabinets). */
+  /** Sides that are real walls: behind cabinets, or given by the customer (the others just close the room past the cabinets). */
   walls: Array<"x0" | "x1" | "z0" | "z1">;
 }
 
@@ -41,6 +41,59 @@ export function runFootprint(run: Run): [number, number, number, number] {
   }
   const pts = [runToPlan(run, X0, Z0), runToPlan(run, X1, Z0), runToPlan(run, X0, Z1), runToPlan(run, X1, Z1)];
   return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+}
+
+/** One end of a run that a wall stops: the point on the back wall and the unit direction out of the run. */
+export interface StoppedEnd {
+  run: Run;
+  at: [number, number];
+  out: [number, number];
+}
+
+/**
+ * The cabinet ends the customer says a wall stops ("left" and "right" as you face the main wall;
+ * the leg of an L or a U ends at the wall across from the main one).
+ */
+export function stoppedEnds(layout: AreaLayout): StoppedEnd[] {
+  if (layout.kind !== "kitchen" || !layout.stops) return [];
+  const { left, right } = layout.stops;
+  const runs = layout.runs.filter((r) => !r.island && r.pieces.length);
+  const all = runs.flatMap((run): StoppedEnd[] => {
+    const [a, b] = [runToPlan(run, 0, 0), runToPlan(run, run.length, 0)];
+    const d: [number, number] = [(b[0] - a[0]) / run.length, (b[1] - a[1]) / run.length];
+    return [{ run, at: a, out: [-d[0], -d[1]] }, { run, at: b, out: d }];
+  });
+  // of two runs across from each other (a galley) the wall stops the one that reaches it
+  const side = (s: number) => {
+    const ends = all.filter((e) => e.out[0] * s > 0.99);
+    return ends.filter((e) => ends.every((o) => o.at[0] * s < e.at[0] * s + 1));
+  };
+  // the far end of the leg that faces `s`
+  const leg = (s: number) => all.filter((e) => e.out[1] > 0.99 && runToPlan(e.run, 0, 1)[0] * s > runToPlan(e.run, 0, 0)[0] * s + 0.9);
+  const [l, r] = [leg(1), leg(-1)];
+  return [...(left ? (l.length ? l : side(-1)) : []), ...(right ? (r.length ? r : side(1)) : [])];
+}
+
+/** Walls the customer told us about besides the ones behind the cabinets: side walls, and the one across the room. */
+export function knownWalls(layout: AreaLayout): Partial<Record<"x0" | "x1" | "z1", number>> {
+  const out: Partial<Record<"x0" | "x1" | "z1", number>> = {};
+  const main = layout.runs.find((r) => !r.island && r.pieces.length && Math.abs(r.angle % 360) < 0.01);
+  if (layout.kind !== "kitchen" || !main) return out;
+  if (layout.across) out.z1 = main.origin[1] + layout.across;
+  for (const e of stoppedEnds(layout)) {
+    if (e.out[0] < -0.99) out.x0 = Math.min(out.x0 ?? Infinity, e.at[0]);
+    else if (e.out[0] > 0.99) out.x1 = Math.max(out.x1 ?? -Infinity, e.at[0]);
+    else if (!layout.across) out.z1 = Math.max(out.z1 ?? -Infinity, e.at[1]);
+  }
+  return out;
+}
+
+/** Stopped ends with no room wall behind them (the camera stands past it): a short piece of wall is drawn there. */
+export function wallReturns(layout: AreaLayout, r: RoomRect): StoppedEnd[] {
+  return stoppedEnds(layout).filter((e) => {
+    const key = e.out[0] < -0.99 ? "x0" : e.out[0] > 0.99 ? "x1" : "z1";
+    return !r.walls.includes(key) || Math.abs(r[key] - e.at[key === "z1" ? 1 : 0]) > 3;
+  });
 }
 
 /**
@@ -92,6 +145,14 @@ export function roomRect(layout: AreaLayout, include: Array<[number, number]> = 
     height,
     walls,
   };
+  // a wall the customer gave stands where it is, unless it would cut a cabinet or a camera has to stand past it
+  for (const [key, v] of Object.entries(knownWalls(layout)) as Array<["x0" | "x1" | "z1", number]>) {
+    if (walls.includes(key)) continue;
+    const past = (at: number) => (key === "x0" ? v - at : at - v);
+    if (past({ x0, x1, z1 }[key]) > 2 || include.some((p) => past(p[key === "z1" ? 1 : 0]) > -12)) continue;
+    r[key] = v;
+    walls.push(key);
+  }
   const room = 24;
   for (const [px, pz] of include) {
     if (!Number.isFinite(px) || !Number.isFinite(pz)) continue;
