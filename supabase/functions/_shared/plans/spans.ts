@@ -6,7 +6,7 @@
 // tower between two counters or bare floor beside a cabinet: the stone stops there and goes on
 // after it. Price, 3D and drawings all ask here, so they agree.
 
-import type { Piece, Run } from "./types.ts";
+import type { AreaLayout, Piece, Run } from "./types.ts";
 
 export type Span = [number, number];
 
@@ -54,7 +54,7 @@ export interface OpenSide {
 /** Cabinet sides that face bare floor inside a run (drawn kitchens only): they get a finished panel like a run end does. */
 export function openSides(run: Run): OpenSide[] {
   const out: OpenSide[] = [];
-  const floor = run.pieces.filter((p) => p.elevation < 1 && p.kind !== "end-panel" && !p.appliance);
+  const floor = run.pieces.filter((p) => p.elevation < 1 && p.kind !== "end-panel" && p.kind !== "range");
   for (const [a, b] of run.gaps || []) {
     const left = floor.find((p) => Math.abs(p.x + p.width - a) < 0.6);
     const right = floor.find((p) => Math.abs(p.x - b) < 0.6);
@@ -62,4 +62,13 @@ export function openSides(run: Run): OpenSide[] {
     if (right) out.push({ at: b, piece: right, side: "left" });
   }
   return out;
+}
+
+/** The runs of a kitchen that follows a plan, once for every stretch of countertop. Any other layout: its runs as they are. */
+export function topRuns(layout: AreaLayout): Run[] {
+  if (!layout.drawn) return layout.runs;
+  return layout.runs.flatMap((run) => {
+    const spans = counterSpans(run);
+    return spans.length ? spans.map(([from, to]) => ({ ...run, counter: { from, to, depth: run.counter!.depth } })) : [{ ...run, counter: undefined }];
+  });
 }

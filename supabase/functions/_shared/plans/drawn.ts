@@ -44,6 +44,7 @@ import {
   type Corner,
   COUNTER_DEPTH,
   COUNTER_HEIGHT,
+  faceRects,
   fillBase,
   FRIDGE_DEPTH,
   type IslandFit,
@@ -320,6 +321,13 @@ interface Line {
 /** What fills a leftover: a filler strip, or bare wall when it is wide. */
 const leftover = (d: number): DrawnFloor => ({ kind: d <= STRIP ? "filler" : "open", width: round2(d) });
 
+/** Where the last wall cabinet of a list ends. */
+function reach(list: DrawnUpper[] = []): number {
+  let n = list.length;
+  while (n > 0 && list[n - 1].kind === "open") n--;
+  return sumOf(list.slice(0, n));
+}
+
 function lineUp(w: DrawnWall, wall: number, ends: { left: WallEnd; right: WallEnd }): Line {
   const list = w.floor.map((f) => ({ ...f }));
   const off = round2(sumOf(list) - wall);
@@ -336,6 +344,9 @@ function lineUp(w: DrawnWall, wall: number, ends: { left: WallEnd; right: WallEn
       list.splice(last?.kind === "corner" && ends.right !== "wall" ? list.length - 1 : list.length, 0, leftover(d));
     }
   }
+  // wall cabinets that reach past the floor pieces at an open end: bare floor under them
+  const past = round2(upAt + reach(w.upper) - sumOf(list));
+  if (past > 0.01 && ends.right === "open") list.push({ kind: "open", width: past });
   const full = sumOf(list);
   // bare floor at an open end is not part of the run, unless wall cabinets hang over it
   let u0 = full;
@@ -490,10 +501,11 @@ function buildListed(run: Run, list: DrawnUpper[], at: number, ends: { left: Wal
   const floor = run.pieces.filter((p) => p.elevation < 1);
   let x = at;
   for (const u of list) {
-    const w = u.width;
     const from = x;
-    x = round2(x + w);
-    if (u.kind === "open") continue;
+    x = round2(x + u.width);
+    // the wall ends here (drawnCheck says that the list is too long)
+    const w = round2(Math.min(u.width, L - from));
+    if (u.kind === "open" || w < 0.5) continue;
     const mid = from + w / 2;
     const under = floor.find((p) => mid > p.x && mid < p.x + p.width);
     const over = (p: Piece) => Math.min(from + w, p.x + p.width) - Math.max(from, p.x) > 1;
@@ -501,7 +513,7 @@ function buildListed(run: Run, list: DrawnUpper[], at: number, ends: { left: Wal
       put(run, { kind: "hood", width: w, height: top - 66, depth: 20, elevation: 66, doors: 0, drawers: 0, label: `HOOD${Math.round(w)}`, appliance: true }, from);
       continue;
     }
-    const c = codeOf(u, ["wall", "filler"]);
+    const c = codeOf({ ...u, width: w }, ["wall", "filler"]);
     const asked = u.height ?? (c?.kind === "wall" ? c.height : undefined);
     const fridge = under?.kind === "fridge" ? under : undefined;
     // wall cabinets line up at the top; a taller one than usual keeps its bottom and reaches higher
@@ -755,31 +767,39 @@ function hang(g: KGeo, plan: KitchenPlan, r: number, spot?: WindowSpot) {
 /** The window on a wall: in the opening its wall cabinets leave, over the sink when that is there. */
 function windowOn(g: KGeo, plan: KitchenPlan, line: Line, wall: DrawnWall): WindowSpot | undefined {
   const r = g.window!.run;
-  if (!wall.upper) return windowSpot(g, plan);
+  if (!wall.upper?.some((u) => u.kind !== "open")) return windowSpot(g, plan);
   const L = g.runs[r].length;
+  // the wall cabinets around the corner take their 12 in of this wall
+  const lo = g.cornerLo[r] ? WALL_DEPTH : 0;
+  const hi = L - (g.cornerHi[r] && g.pen === undefined ? WALL_DEPTH : 0);
   const sink = plan.sink?.run === r ? (plan.sink.from + plan.sink.to) / 2 : undefined;
   const tall = g.runs[r].pieces.filter(standsThrough);
   let free: Array<[number, number]> = [];
   let x = line.upAt;
   for (const u of wall.upper) {
-    if (u.kind === "open") free.push([Math.max(0, x), Math.min(L, x + u.width)]);
+    if (u.kind === "open") free.push([Math.max(lo, x), Math.min(hi, x + u.width)]);
     x = round2(x + u.width);
   }
-  if (x < L) free.push([Math.max(0, x), L]);
+  if (x < hi) free.push([Math.max(lo, x), hi]);
   for (const p of tall) free = free.flatMap(([a, b]): Array<[number, number]> => (p.x + p.width <= a || p.x >= b ? [[a, b]] : [[a, p.x], [p.x + p.width, b]]));
-  free = free.filter(([a, b]) => b - a >= 6);
+  // an opening much smaller than the window is not where it is (drawnCheck says so)
+  free = free.filter(([a, b]) => b - a >= Math.max(6, g.window!.width * 0.6));
   if (!free.length) return undefined;
   const best = free.find(([a, b]) => sink !== undefined && a <= sink && b >= sink) || free.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
   const w = Math.min(g.window!.width, best[1] - best[0]);
-  const mid = (best[0] + best[1]) / 2;
-  // centered in its opening, which is how plans draw it
+  // over the sink when that is under the opening, else in the middle of it
+  const over = sink !== undefined && best[0] <= sink && best[1] >= sink;
+  const mid = over ? sink : (best[0] + best[1]) / 2;
   const from = round2(Math.min(best[1] - w, Math.max(best[0], mid - w / 2)));
   const to = round2(from + w);
   const R = plan.range;
-  return { run: r, from, to, off: sink === undefined ? undefined : round2(Math.abs(mid - sink)), hit: !!R && R.run === r && from < R.to - 0.01 && R.from < to - 0.01 };
+  return { run: r, from, to, off: sink === undefined ? undefined : round2(Math.abs((from + to) / 2 - sink)), hit: !!R && R.run === r && from < R.to - 0.01 && R.from < to - 0.01 };
 }
 
-/** The island at its drawn size: where the walkways are best, and in its place even when they are tight. */
+/**
+ * The island at its drawn size. The plan reader does not know how far it stands from the wall, so it
+ * goes where every walkway is comfortable: in front of the main wall, or past the side walls' cabinets.
+ */
 function standIsland(g: KGeo, runs: Run[], length: number, across?: number): Run {
   const spec = { ...g.island!, length };
   const fit = placeIsland({ ...g, island: spec }, runs).run;
@@ -795,6 +815,21 @@ function standIsland(g: KGeo, runs: Run[], length: number, across?: number): Run
     const a = g.cornerLo[g.main] ? COUNTER_DEPTH : 0;
     const b = main.length - (g.cornerHi[g.main] ? COUNTER_DEPTH : 0);
     cx = (a + b) / 2;
+    const obs = runs.flatMap(faceRects);
+    const D = spec.depth;
+    const y0 = COUNTER_DEPTH + AISLE;
+    const far = Math.min(Math.max(y0, ...obs.map((o) => o.y1)) + AISLE, across !== undefined ? across - AISLE - D : Infinity);
+    for (let at = y0; at <= far + 0.01; at += 3) {
+      for (let off = 0; off <= Math.max(0, (b - a) / 2); off += 3) {
+        for (const mid of off ? [cx - off, cx + off] : [cx]) {
+          const box = { x0: mid - length / 2, x1: mid + length / 2, y0: at, y1: at + D };
+          if (obs.every((o) => Math.hypot(Math.max(0, o.x0 - box.x1, box.x0 - o.x1), Math.max(0, o.y0 - box.y1, box.y0 - o.y1)) >= AISLE - 0.01)) {
+            run.origin = [round2(mid + length / 2), round2(at + BASE_DEPTH + ISLAND_FRONT)];
+            return run;
+          }
+        }
+      }
+    }
     const room = across !== undefined ? (across - COUNTER_DEPTH - (g.shape === "galley" ? COUNTER_DEPTH : 0) - spec.depth) / 2 : AISLE;
     y = COUNTER_DEPTH + Math.max(0, Math.min(AISLE, room)) + BASE_DEPTH + ISLAND_FRONT;
   }
@@ -1026,7 +1061,7 @@ export function drawnCheck(k: KitchenSpec): DrawnIssue[] {
       const up = round2(sumOf(w.upper) - Math.max(wall, sumOf(w.floor)));
       if (up > 0.5) say(r, `The wall cabinets are ${inches(up)} longer than the wall.`);
       if (clash(w)) say(r, "A wall cabinet hangs where a tall cabinet stands. We leave that wall cabinet out.");
-      if (k.window && Math.round(k.window.wall) === r && !w.upper.some((u) => u.kind === "open" && u.width >= 6) && sumOf(w.upper) > wall - 6) say(r, "There is no open space for the window between the wall cabinets.");
+      if (k.window && Math.round(k.window.wall) === r && !w.upper.some((u) => u.kind === "open" && u.width >= k.window!.width * 0.6) && sumOf(w.upper) > wall - k.window.width * 0.6) say(r, "There is no open space for the window between the wall cabinets.");
     }
   });
   for (const [a, b] of joints({ ...k, drawn: d })) {

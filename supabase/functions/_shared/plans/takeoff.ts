@@ -9,6 +9,7 @@ import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials
 import { BASE_DEPTH, builtinHeight, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
 import { hasCounter, resolveMaterials, tierOf } from "./catalog.ts";
 import { codeFronts, isCornerBase, isSinkBase } from "./codes.ts";
+import { openSides, topRuns } from "./spans.ts";
 
 /** Reference heights the per-foot prices are set at. */
 export const WALL_REF = 36;
@@ -172,12 +173,13 @@ function finishedEnds(layout: AreaLayout): number {
   for (const run of layout.runs) {
     for (const p of run.pieces) if (p.kind === "end-panel") n += panelCount(p.height);
     const ends = endPieces(run);
-    const open = run.peninsula ? (run.pieces.length ? (["end"] as const) : []) : run.finishedEnds;
+    const open = run.finishedEnds;
     for (const e of open) {
       const p = e === "start" ? ends.start : ends.end;
       if (p?.kind === "end-panel") continue;
       n += run.peninsula ? 1 : p && (p.kind === "tall" || p.kind === "fridge") ? 2 : 1;
     }
+    for (const s of openSides(run)) n += s.piece.kind === "tall" || s.piece.kind === "fridge" ? 2 : 1;
   }
   return n;
 }
@@ -229,6 +231,12 @@ function topsJoin(a: [number, number, number, number], b: [number, number, numbe
   return ox > -tol && oy > -tol && Math.max(ox, oy) > 1;
 }
 
+/** Square inches two tops have in common. */
+function shared(a?: [number, number, number, number], b?: [number, number, number, number]): number {
+  if (!a || !b) return 0;
+  return Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+}
+
 /**
  * Stone pieces: the top of every run with a counter (range opening left out;
  * where two runs meet in a corner the shared square is counted once, on the run
@@ -237,18 +245,20 @@ function topsJoin(a: [number, number, number, number], b: [number, number, numbe
  * one piece, so the small piece minimum applies to the whole connected top.
  */
 function topPieces(layout: AreaLayout, opts: { shape?: string; backsplash?: boolean } = {}): TopPiece[] {
-  const r = layout.runs;
+  const r = topRuns(layout);
   const sq = r.map((run) => counterLength(run) * (run.counter?.depth || 0));
   const reaches = (run: Run | undefined, at: "start" | "end") =>
     !!run?.counter && (at === "start" ? run.counter.from <= 0.5 : run.counter.to >= run.length - 0.5);
   const overlap = (a: Run, b: Run) => a.counter!.depth * b.counter!.depth;
-  if (opts.shape === "L" && reaches(r[0], "start") && reaches(r[1], "end")) sq[1] -= overlap(r[0], r[1]);
-  if (opts.shape === "U") {
+  const rects = r.map(counterRect);
+  // a kitchen that follows a plan can have more than one top on a wall: each shared corner square once
+  if (layout.drawn) r.forEach((run, i) => r.forEach((q, j) => j < i && isWallRun(run) && isWallRun(q) && (sq[i] -= shared(rects[i], rects[j]))));
+  else if (opts.shape === "L" && reaches(r[0], "start") && reaches(r[1], "end")) sq[1] -= overlap(r[0], r[1]);
+  if (!layout.drawn && opts.shape === "U") {
     if (reaches(r[0], "end") && reaches(r[1], "start")) sq[0] -= overlap(r[0], r[1]);
     if (reaches(r[1], "end") && reaches(r[2], "start")) sq[2] -= overlap(r[1], r[2]);
   }
   // connected tops: a tiny union-find over the runs with a counter
-  const rects = r.map(counterRect);
   const root = r.map((_, i) => i);
   const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
   for (let i = 0; i < r.length; i++) {
@@ -312,8 +322,10 @@ function frontsOf(p: Piece) {
  * that part of its back is the wall run's end, not a finished back. Up to BASE_DEPTH (24 in).
  */
 function underCorner(pen: Run, layout: AreaLayout): number {
-  const o = planPoint(pen, 0, 0);
-  const a = planPoint(pen, 1, 0);
+  // from the end at the wall: its start, or its end when it leaves the left end of a drawn wall
+  const at = pen.finishedEnds.includes("start") ? pen.length : 0;
+  const o = planPoint(pen, at, 0);
+  const a = planPoint(pen, at ? at - 1 : 1, 0);
   const dir = [a[0] - o[0], a[1] - o[1]];
   let best = 0;
   for (const w of layout.runs) {
@@ -388,7 +400,9 @@ function fromCodes(codes: CabinetCode[], upperHeight: number) {
 
 function kitchenLines(c: Ctx, layout: AreaLayout) {
   const k = c.area.kitchen;
-  const codes = k?.cabinets?.filter((x) => x && x.width > 0);
+  // A kitchen that follows the plan piece by piece is priced from those pieces (they carry the plan's
+  // codes), so the price and the pictures always say the same. A bare code list has no places.
+  const codes = layout.drawn ? undefined : k?.cabinets?.filter((x) => x && x.width > 0);
   let base = 0;
   let wall = 0;
   let wallReal = 0;
