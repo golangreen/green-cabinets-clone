@@ -40,6 +40,7 @@ export function makeRig(shadow: number): Rig {
   let SKY_DIR = skyDir(-1);
   let c = new THREE.Vector3(0, 34, 10);
   let R = 60;
+  let blur = 50;
   const u = new THREE.Vector3();
   const v = new THREE.Vector3();
   const d = new THREE.Vector3();
@@ -61,6 +62,8 @@ export function makeRig(shadow: number): Rig {
     aim(center, radius) {
       c = center.clone();
       R = radius;
+      // 3.2 in of blur, in points of the shadow picture
+      blur = (3.2 * shadow) / (2 * R);
       for (const l of [win, sky]) {
         const s = l.shadow.camera;
         s.left = s.bottom = -R;
@@ -76,22 +79,27 @@ export function makeRig(shadow: number): Rig {
     },
     place(i) {
       if (i === "rest") {
-        win.shadow.radius = 9;
-        sky.shadow.radius = 14;
+        // one picture while the vanity turns: the window's shadow blurred about as wide as the finished one,
+        // the sky's only a breath. Two sharp shadows at once would look like two lamps.
+        win.shadow.radius = blur;
+        sky.shadow.radius = blur * 1.9;
+        win.shadow.intensity = 0.92;
+        sky.shadow.intensity = 0.5;
         put(win, WINDOW_DIR, SHARE.window / WINDOW_DIR.z);
         put(sky, SKY_DIR, SHARE.sky / SKY_DIR.z);
         return;
       }
       win.shadow.radius = sky.shadow.radius = 1.5;
-      const [a, b] = spread(i);
+      win.shadow.intensity = sky.shadow.intensity = 1;
+      let s = spread(i);
       // the window: a tall rectangle seen from the vanity
       basis(WINDOW_DIR);
-      d.copy(WINDOW_DIR).addScaledVector(u, (a - 0.5) * 0.5).addScaledVector(v, (b - 0.5) * 0.75).normalize();
+      d.copy(WINDOW_DIR).addScaledVector(u, (s[0] - 0.5) * 0.5).addScaledVector(v, (s[1] - 0.5) * 0.75).normalize();
       put(win, d, SHARE.window / WINDOW_DIR.z);
       // the sky: a wide dome over the open front of the room
-      const [p, q] = spread(i + 1000);
-      const ang = p * 2 * PI;
-      const rad = Math.sqrt(q) * 0.86;
+      s = spread(i + 1000);
+      const ang = s[0] * 2 * PI;
+      const rad = Math.sqrt(s[1]) * 0.86;
       basis(SKY_DIR);
       d.copy(SKY_DIR).multiplyScalar(Math.sqrt(Math.max(0.02, 1 - rad * rad))).addScaledVector(u, Math.cos(ang) * rad).addScaledVector(v, Math.sin(ang) * rad).normalize();
       // a dome sample from the side gives a door less light: even it out so the average stays true
@@ -129,7 +137,7 @@ export function makeEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRende
   plane(10, 10, 0.95, 0, 2.95, 0, 0, 0, 0.001); // ceiling
   plane(10, 10, 0.34, 0, -2.95, 0, 0, 0, 0.001); // floor
   plane(3, 3.6, 7, -4.8, 0.7, 1.6, 0, 0.7, 1.6); // window, left
-  plane(1.1, 2.4, 3.2, 2.2, 0.9, 4.85, 2.2, 0.9, 0); // a second, smaller light
+  plane(1.1, 2, 4.8, 2.2, 1.9, 4.85, 2.2, 1.9, 0); // a second, smaller light, high up: an upright face never mirrors it
   plane(2, 5, 0.08, 4.85, -0.5, 1, 0, -0.5, 1); // dark doorway: gives brass and chrome their contrast
   plane(1.4, 4.4, 0.16, -1.6, -0.6, 4.85, -1.6, -0.6, 0);
   const pm = new THREE.PMREMGenerator(renderer);

@@ -4,7 +4,8 @@ import { Minus, Plus } from "lucide-react";
 import { ResponsiveSheet, RoundButton } from "@/components/plans/ui";
 import { parseLength } from "@/lib/plans/units";
 import { inches } from "@/lib/vanity/price";
-import { DEPTH, WIDTH, styleOf } from "@/lib/vanity/rules";
+import { isFlatMirror } from "@/lib/vanity/cabinet";
+import { DEPTH, WIDTH, heightRange, styleOf } from "@/lib/vanity/rules";
 import { Pills, StepTitle } from "./parts";
 import { useVanity } from "./store";
 
@@ -164,20 +165,20 @@ export function SizeStep() {
       </button>
       <div className="mt-5 border-t border-white/10 pt-3">
         <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="plan-press flex min-h-[52px] w-full items-center justify-between gap-3 text-left font-display text-[0.98rem] text-ivory">
-          <span>{mirror ? `Depth ${inches(design.cabinet.depth)} in, height ${inches(design.cabinet.height)} in` : `Depth ${inches(design.depth)} in, height ${inches(design.height)} in`}</span>
+          <span>{mirror ? `${isFlatMirror(design.cabinet) ? "Height" : `Depth ${inches(design.cabinet.depth)} in, height`} ${inches(design.cabinet.height)} in` : `Depth ${inches(design.depth)} in, height ${inches(design.height)} in`}</span>
           <span className="text-brass underline underline-offset-4">{more ? "Close" : "Change"}</span>
         </button>
         {more && (
           <div className="space-y-4 pb-2 pt-2">
             {mirror ? (
               <>
-                <Amount label="Depth, wall to front" value={design.cabinet.depth} min={4} max={6} step={0.5} onChange={(depth) => setCabinet({ depth })} />
+                {!isFlatMirror(design.cabinet) && <Amount label="Depth, wall to front" value={design.cabinet.depth} min={4} max={6} step={0.5} onChange={(depth) => setCabinet({ depth })} />}
                 <Amount label="Height" value={design.cabinet.height} min={26} max={40} onChange={(height) => setCabinet({ height })} />
               </>
             ) : (
               <>
                 <Amount label="Depth, wall to front" value={design.depth} min={style.id === "powder" ? 16 : DEPTH[0]} max={DEPTH[1]} step={0.5} onChange={(depth) => set({ depth })} />
-                {design.mount === "floating" && <Amount label="Cabinet height" value={design.height} min={style.height[0]} max={style.height[1]} onChange={(height) => set({ height })} />}
+                {design.mount === "floating" && <Amount label="Cabinet height" value={design.height} min={heightRange(design)[0]} max={heightRange(design)[1]} onChange={(height) => set({ height })} />}
                 <Amount label="Floor to the stone top" value={design.counterHeight} min={design.sink === "vessel" ? 28 : 32} max={design.sink === "vessel" ? 31 : 36} step={0.5} onChange={(counterHeight) => set({ counterHeight })} />
               </>
             )}

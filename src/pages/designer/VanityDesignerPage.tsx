@@ -1,3 +1,4 @@
+import { POSTERS } from "@/components/vanity/posters";
 import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -65,9 +66,9 @@ export default function VanityDesignerPage() {
         <meta property="og:url" content="https://greencabinetsny.com/designer" />
         <meta property="og:type" content="website" />
         <meta name="robots" content="index,follow" />
-        <link rel="preload" as="image" href="/finishes/vanity/first-phone.webp" media="(max-width: 559.98px), (max-width: 1023.98px) and (orientation: portrait), (max-width: 1023.98px) and (max-height: 480.98px)" />
-        <link rel="preload" as="image" href="/finishes/vanity/first-book.webp" media="(min-width: 560px) and (max-width: 1023.98px) and (min-height: 481px) and (orientation: landscape)" />
-        <link rel="preload" as="image" href="/finishes/vanity/first-wide.webp" media="(min-width: 1024px)" />
+        {POSTERS.map((p) => (
+          <link key={p.file} rel="preload" as="image" href={p.file} media={p.media} />
+        ))}
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",

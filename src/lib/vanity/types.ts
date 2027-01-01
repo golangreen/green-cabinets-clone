@@ -105,13 +105,36 @@ export interface SinkPlace {
   h: number;
 }
 
+/** An upright panel between banks and bays. */
+export interface Upright {
+  /** Its middle. */
+  x: number;
+  y0: number;
+  y1: number;
+  /** Its front edge: behind the fronts, or flush with them beside an open shelf. */
+  z1: number;
+  /** One of its sides shows in an open shelf. */
+  open: boolean;
+  /** One of the two that are bolted together where a wide vanity comes apart. */
+  joint: boolean;
+}
+
 export interface VanityLayout {
+  /** The width the customer gave. With a wall at a side it is the space, and the cabinet is smaller. */
   W: number;
   H: number;
   D: number;
   /** Bottom and top of the cabinet box above the finished floor. */
   y0: number;
   y1: number;
+  /** Left and right end of the cabinet box. */
+  cabX0: number;
+  cabX1: number;
+  /** Loose strip between the cabinet and a wall. 0: no wall there. */
+  scribeLeft: number;
+  scribeRight: number;
+  /** Where a wide cabinet comes apart (x between its two uprights). null: one piece. */
+  split: number | null;
   /** Panel thickness. */
   t: number;
   counterT: number;
@@ -126,6 +149,10 @@ export interface VanityLayout {
   base: Rect | null;
   /** Upright panels between banks and bays (x centers). */
   dividers: number[];
+  /** The same panels with their heights and depth. */
+  uprights: Upright[];
+  /** Clear openings for drawers and doors, between ends and uprights. */
+  openings: Array<{ x0: number; x1: number }>;
   /** Gap above each row: the finger channel, or a 1/8 in joint. */
   channel: number;
   sinks: SinkPlace[];

@@ -1,7 +1,7 @@
 // The customer's vanity while they design it. Saved on their own device after every change.
 import { create } from "zustand";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
-import { fromOld, fromQuery, toQuery } from "@/lib/vanity/link";
+import { fromOld, fromQuery, openLink, toQuery } from "@/lib/vanity/link";
 import { fit, styleOf, withStyle, withWidth } from "@/lib/vanity/rules";
 import { inches } from "@/lib/vanity/price";
 import type { CabinetDesign, StyleId, VanityDesign } from "@/lib/vanity/types";
@@ -117,11 +117,12 @@ export const useVanity = create<VanityState>((put, get) => {
     setSent: (sent) => put({ sent }),
     load: () => {
       const q = new URLSearchParams(window.location.search);
-      const fromLink = fromQuery(window.location.search);
-      if (fromLink) {
+      const opened = openLink(window.location.search);
+      if (opened) {
+        const { design: fromLink, left } = opened;
         const mine = savedHere();
         const theirs = !mine || toQuery(mine) !== toQuery(fromLink);
-        put({ design: fromLink, visiting: theirs, notice: theirs ? { text: "This is the design from your link. Change anything you like.", key: ++notes } : null });
+        put({ design: fromLink, visiting: theirs, notice: left.length ? { text: left.join(" "), stay: true, key: ++notes } : theirs ? { text: "This is the design from your link. Change anything you like.", key: ++notes } : null });
         return;
       }
       if ((q.get("s") ?? "").length > 40) {

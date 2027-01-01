@@ -11,6 +11,7 @@ import type { VanityDesign } from "@/lib/vanity/types";
 import { say } from "./words";
 import { useVanity } from "./store";
 import { Photo } from "./parts";
+import { POSTERS } from "./posters";
 import { StylePicture } from "./StylePicture";
 import { useBackCloses } from "@/components/plans/flowHistory";
 
@@ -172,10 +173,10 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
     >
       {/* the picture that ships with the page, until the 3D has drawn the real wood */}
       <picture aria-hidden="true" className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", live || plain ? "opacity-0" : first ? "opacity-100" : "opacity-40")}>
-        <source media="(min-width: 1024px)" srcSet="/finishes/vanity/first-wide.webp" />
-        <source media="(min-width: 560px) and (min-height: 481px) and (orientation: landscape)" srcSet="/finishes/vanity/first-book.webp" />
-        <source media="(min-width: 560px) and (max-width: 640px) and (orientation: landscape)" srcSet="/finishes/vanity/first-slim.webp" />
-        <img src="/finishes/vanity/first-phone.webp" alt="" width={1188} height={642} className="h-full w-full object-cover" {...({ fetchpriority: "high" } as object)} />
+        {POSTERS.slice(0, -1).map((p) => (
+          <source key={p.file} media={p.media} srcSet={p.file} />
+        ))}
+        <img src={POSTERS[POSTERS.length - 1].file} alt="" className="h-full w-full object-cover" {...({ fetchpriority: "high" } as object)} />
       </picture>
       <div ref={box} tabIndex={broken ? -1 : 0} onKeyDown={onKey} role="img" aria-label={`${label} Use the left and right arrow keys to turn it.`} className={cn("absolute inset-0 transition-opacity duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brass", live ? "opacity-100" : "opacity-0")} />
 

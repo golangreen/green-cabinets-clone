@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEAD_STONES, OWN_TOP, STONES, stoneOf, stoneTile, type Stone } from "@/lib/vanity/catalog";
 import { LED, SHELF, dollars, inches, rateFor } from "@/lib/vanity/price";
-import { canOpenBase, shelfChoices, shelfMax, styleOf } from "@/lib/vanity/rules";
+import { canOpenBase, shelfChoices, shelfMax, sinkSides, styleOf } from "@/lib/vanity/rules";
 import { checks } from "@/lib/vanity/sheet";
 import { CABINET_NAMES, SHELF_NAMES } from "./words";
 import { Photo, Pills, StepTitle, Switch, Tick, toStepTop, useRadioKeys } from "./parts";
@@ -99,7 +99,7 @@ function MoreOptions() {
   const set = useVanity((s) => s.set);
   const shelves = shelfChoices(d);
   const pipe = d.openBase && checks(d).find((n) => n.includes("open bottom shelf"));
-  const sides = d.sinks === 1 && d.style === "stone-apron" ? true : d.sinks === 1 && d.style === "four-drawer";
+  const sides = sinkSides(d);
   return (
     <details className="vd-more group mt-6 border-t border-white/10">
       <summary className="plan-press flex min-h-[60px] cursor-pointer items-center justify-between gap-3 font-display text-[1rem] font-medium text-ivory">
@@ -146,15 +146,11 @@ function MoreOptions() {
             onPick={(sink) => set({ sink, counterHeight: sink === "vessel" ? 31 : 34 })}
           />
         )}
-        {sides && (
+        {sides.length > 1 && (
           <Pills
             label="Where is the sink?"
             value={d.sinkSide}
-            options={[
-              { value: "left" as const, name: "Left" },
-              { value: "center" as const, name: "Middle" },
-              { value: "right" as const, name: "Right" },
-            ]}
+            options={sides.map((side) => ({ value: side, name: { left: "Left", center: "Middle", right: "Right" }[side] }))}
             onPick={(sinkSide) => set({ sinkSide })}
           />
         )}

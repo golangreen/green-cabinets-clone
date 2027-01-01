@@ -1130,7 +1130,7 @@
 "group": "dark",
 "wood": true,
 "real": false,
-"hint": "Dark red wood",
+"hint": "Dark brown wood",
 "hex": "#674E3F",
 "size": [
 24,
@@ -1232,7 +1232,7 @@
 "group": "dark",
 "wood": true,
 "real": false,
-"hint": "Almost black wood",
+"hint": "Dark red wood",
 "hex": "#42241C",
 "size": [
 11.4,
@@ -1946,7 +1946,7 @@
 "group": "color",
 "wood": false,
 "real": false,
-"hint": "Warm gray",
+"hint": "Sage green",
 "hex": "#9D9D81",
 "size": [
 24,
@@ -1963,7 +1963,7 @@
 "group": "color",
 "wood": false,
 "real": false,
-"hint": "Dark brown",
+"hint": "Dark olive",
 "hex": "#5B553D",
 "size": [
 24,
@@ -1980,7 +1980,7 @@
 "group": "color",
 "wood": false,
 "real": false,
-"hint": "Dark blue",
+"hint": "Dark green",
 "hex": "#2E4B46",
 "size": [
 24,
@@ -2337,7 +2337,7 @@
 "group": "color",
 "wood": false,
 "real": false,
-"hint": "Warm gray",
+"hint": "Sage green",
 "hex": "#787C60",
 "size": [
 24,
@@ -2354,7 +2354,7 @@
 "group": "color",
 "wood": false,
 "real": false,
-"hint": "Warm gray",
+"hint": "Gray brown",
 "hex": "#6D6153",
 "size": [
 24,

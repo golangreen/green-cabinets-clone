@@ -43,7 +43,7 @@ describe("the build sheet: numbers from the shop's own calculator", () => {
     expect([row(d48, "Top of the cabinet"), row(d48, "Bottom of the cabinet")]).toEqual(["32 13/16", "12 13/16"]);
     expect(row(d48, "Top drawer front")).toBe("46 1/4 x 9, 1 piece, bottom edge 22 13/16 above the floor");
     expect(row(d48, "Bottom drawer front")).toBe("46 1/4 x 9, 1 piece, bottom edge 12 13/16 above the floor");
-    expect(row(d48, "Finish")).toBe("Tafisa Muse");
+    expect(row(d48, "Finish")).toBe("Tafisa Muse, wood look panel");
     expect(row(d48, "Maker's code")).toBe(finishOf("tafisa-muse")!.code);
     expect(row(d48, "Stone", "Stone")).toBe(`Raphael Stone ${stoneOf(D.counter)!.name}`);
   });
@@ -63,7 +63,7 @@ describe("the build sheet: numbers from the shop's own calculator", () => {
     expect(row(d48, "Top", "Stone")).toBe("48 1/2 x 21 1/2 x 1 3/16");
     expect(row(d48, "Square feet")).toMatch(/^7\.24/);
     expect(row(d48, "Weight to hold")).toMatch(/^About 330 lb/);
-    expect(row(d48, "Blocking at the top")).toContain("from 32 13/16 down to 22 13/16");
+    expect(row(d48, "Blocking at the top")).toContain("from 32 13/16 down to 23 9/16");
   });
   it.each([
     [60, "four-drawer", "15 and 45"],
@@ -104,14 +104,17 @@ describe("the build sheet says only what is true", () => {
     expect(checks(d)).toEqual([]);
   });
   it("names the drain answer", () => {
-    expect(row(of({}), "Drain pipe")).toBe("Comes out of the wall");
+    expect(row(of({ drain: "wall" }), "Drain pipe")).toBe("Comes out of the wall");
     expect(row(of({ drain: "floor" }), "Drain pipe")).toContain("FROM THE FLOOR");
-    expect(row(of({ drain: "unsure" }), "Drain pipe")).toContain("PIPE NOT CONFIRMED");
+    expect(row(of({}), "Drain pipe")).toMatch(/^NOT ASKED\. Check at the measure before cutting the drawers/);
+    // behind doors there is no drawer to cut, the back is what waits
+    for (const style of ["doors", "doors-drawers"] as const) expect(row(of({ style }), "Drain pipe")).toContain("before cutting the back");
   });
   it("wide, recessed and lit pieces carry their notes", () => {
-    const d = of({ style: "six-drawer", width: 96, sinks: 2, piece: "set", cabinet: { ...D.cabinet, style: "led", mount: "recessed" } });
+    const d = of({ style: "six-drawer", width: 96, sinks: 2, piece: "set", cabinet: { ...D.cabinet, style: "led" } });
     const notes = shopSheet(d).notes.join("\n");
-    for (const w of ["two pieces", "power wire", "stud bay", "PC 1002.3", "Field measure"]) expect(notes).toContain(w);
+    for (const w of ["two pieces", "power wire", "PC 1002.3", "Field measure"]) expect(notes).toContain(w);
+    expect(shopSheet(of({ piece: "cabinet", cabinet: { ...D.cabinet, style: "framed", mount: "recessed" } })).notes.join()).toContain("stud bay");
     expect(shopSheet(of({ width: 84, style: "four-drawer" })).notes.join()).not.toContain("two pieces");
   });
   it("stone at a wall has no overhang and no polished end there", () => {
@@ -132,7 +135,7 @@ describe("warnings for the customer", () => {
   it("none for the first design", () => expect(checks(D)).toEqual([]));
   it("each one only when it is true", () => {
     expect(checks(of({ width: 24 }))).toEqual(["The top front is fixed on this size. The sink is behind it."]);
-    expect(checks(of({ width: 24, style: "doors", wallLeft: true }))[0]).toMatch(/12 inches from the left wall.*asks for 15/);
+    expect(checks(of({ width: 24, style: "doors", wallLeft: true }))[0]).toMatch(/12 1\/4 inches from the left wall.*asks for 15/);
     expect(checks(of({ style: "six-drawer", width: 96 }))).toEqual(["A vanity this wide comes in two pieces, so it fits in the elevator."]);
     expect(checks(of({ drain: "floor" }))).toEqual(["Your drain pipe comes from the floor. We will check this with your plumber. New York City does not allow S-traps."]);
     expect(checks(of({ width: 36, openBase: true }))).toEqual(["The pipe under the sink will show on the open bottom shelf."]);

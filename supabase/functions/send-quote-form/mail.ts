@@ -8,7 +8,11 @@ import { safeFirstName, stripUrls } from "../_shared/plans-server/words.ts";
 
 export const ORDERS = "orders@greencabinetsny.com";
 export const FROM = "Green Cabinets <quotes@greencabinetsny.com>";
-export const CABINET_ONLY = "Cabinet only. Stone, sink, faucet and installation are quoted separately.";
+/** The office, as on every page of the site. */
+export const OFFICE_PHONE = "(718) 804-5488";
+const OFFICE_TEL = "tel:+17188045488";
+/** When they want it. Only these words, as the page asks them. */
+export const WHEN = ["As soon as we can", "In 1 to 3 months", "Just looking"];
 export const MIN_DWELL_MS = 3000;
 const TEST_INBOX = "delivered@resend.dev";
 const LOGO = "https://greencabinetsny.com/email-logo.png";
@@ -28,6 +32,8 @@ export interface Customer {
   totalNote: string;
   link: string;
   wants: string[];
+  /** Good to know: what the page told them about this design. */
+  notes: string[];
 }
 
 export interface QuoteForm {
@@ -38,6 +44,8 @@ export interface QuoteForm {
   emailTyped: string;
   phone: string;
   borough: string;
+  /** One of WHEN, or "". */
+  when: string;
   notes: string;
   subject: string;
   quote: string;
@@ -94,12 +102,14 @@ export function readCustomer(raw: string): Customer | null {
     .filter(([l, t]) => l && t);
   const total = words(c.total, 20);
   const link = words(c.link, 2001);
+  const list = (x: unknown, count: number, max: number) => (Array.isArray(x) ? x : []).slice(0, count).map((w) => words(w, max)).filter(Boolean);
   return {
     summary,
     total: /^\$\d{1,3}(?:,?\d{3}){0,2}$/.test(total) ? total : "",
     totalNote: words(c.totalNote, 200),
     link: isDesignLink(link) ? link : "",
-    wants: (Array.isArray(c.wants) ? c.wants : []).slice(0, 10).map((w) => words(w, 80)).filter(Boolean),
+    wants: list(c.wants, 10, 80),
+    notes: list(c.notes, 6, 200),
   };
 }
 
@@ -108,12 +118,14 @@ export function readForm(get: (field: string) => string): QuoteForm {
   const email = get("email").trim();
   const waited = get("elapsedMs").trim();
   const design = get("design");
+  const when = get("when").trim();
   return {
     name: oneLine(get("name"), MAX_TEXT.name),
     email: isEmail(email) ? email : "",
     emailTyped: isEmail(email) ? "" : oneLine(email, MAX_TEXT.email),
     phone: oneLine(get("phone"), MAX_TEXT.phone),
     borough: oneLine(get("borough"), MAX_TEXT.borough),
+    when: WHEN.includes(when) ? when : "",
     notes: manyLines(get("notes"), MAX_TEXT.notes).trim(),
     subject: oneLine(get("_subject"), MAX_TEXT.subject),
     quote: manyLines(get("quote"), MAX_TEXT.quote).trimEnd(),
@@ -252,7 +264,7 @@ ${body}
 const row = (inner: string, pad = "8px 24px") => `<tr><td style="padding:${pad};">${inner}</td></tr>`;
 const h1 = (t: string) => row(`<h1 style="margin:0;font-family:${SERIF};font-weight:normal;font-size:28px;line-height:34px;color:${C.text};">${t}</h1>`, "10px 24px 4px 24px");
 const h2 = (t: string) => row(`<h2 style="margin:0;font-family:${SERIF};font-weight:normal;font-size:21px;line-height:27px;color:${C.text};">${t}</h2>`, "18px 24px 2px 24px");
-const p = (t: string, size = 16) => row(`<p style="margin:0;font-family:${SANS};font-size:${size}px;line-height:${Math.round(size * 1.55)}px;color:${C.text};">${t}</p>`);
+const p = (t: string, size = 16) => row(`<p style="margin:0;font-family:${SANS};font-size:${size}px;line-height:${Math.round(size * 1.55)}px;color:${C.text};word-break:break-word;">${t}</p>`);
 
 function button(href: string, label: string): string {
   return row(
@@ -309,12 +321,73 @@ export function sheetHtml(text: string): string {
   return out.join("\n");
 }
 
+// ---------------------------------------------------------------- what was designed, in a few words
+
+export interface Designed {
+  piece: "vanity" | "set" | "cabinet";
+  /** Widths in inches. null: not known. */
+  vanity: number | null;
+  mirror: number | null;
+  /** The mirror is a flat one with a light, not a cabinet. */
+  flat: boolean;
+  qty: number;
+}
+
+/** What they designed: from the design itself, or from the rows when it did not come. Numbers and our own words only. */
+export function whatIsIt(f: QuoteForm): Designed {
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && v >= lo && v <= hi ? v : null);
+  const d = f.design ? (JSON.parse(f.design) as Record<string, unknown> | null) : null;
+  if (d && typeof d === "object" && (d.piece === "vanity" || d.piece === "set" || d.piece === "cabinet")) {
+    const c = (d.cabinet && typeof d.cabinet === "object" ? d.cabinet : {}) as Record<string, unknown>;
+    return { piece: d.piece, vanity: num(d.width, 10, 200), mirror: num(c.width, 10, 200), flat: c.style === "led", qty: Math.floor(num(d.piece === "cabinet" ? c.qty : d.qty, 1, 50) ?? 1) };
+  }
+  const rows = f.customer?.summary ?? [];
+  const mirror = rows.find(([l]) => /mirror/i.test(l));
+  const vanity = rows.find(([l]) => /^(?:vanity|size)$/i.test(l));
+  const width = (r?: Row) => {
+    const m = r?.[1].match(/^(\d{2,3})(?: (\d{1,2})\/(\d{1,2}))? (?:in )?wide/);
+    return m ? num(Number(m[1]) + (m[2] ? Number(m[2]) / Number(m[3]) : 0), 10, 200) : null;
+  };
+  return { piece: mirror ? (vanity ? "set" : "cabinet") : "vanity", vanity: width(vanity), mirror: width(mirror), flat: Boolean(mirror && /light/i.test(mirror.join(" "))), qty: 1 };
+}
+
+/** 35.5 -> "35 1/2", to the sixteenth, as on the page. */
+function inches(v: number): string {
+  const n = Math.round(v * 16);
+  const whole = Math.floor(n / 16);
+  let [a, b] = [n % 16, 16];
+  while (a && a % 2 === 0) [a, b] = [a / 2, b / 2];
+  return a ? `${whole || ""}${whole ? " " : ""}${a}/${b}` : String(whole);
+}
+const mirrorWord = (w: Designed) => (w.flat ? "lighted mirror" : "mirror cabinet");
+/** "vanity", "vanity and mirror cabinet", "lighted mirror". */
+const pieceWords = (w: Designed) => (w.piece === "vanity" ? "vanity" : w.piece === "set" ? `vanity and ${mirrorWord(w)}` : mirrorWord(w));
+
+/** "Vanity 36 in, Brooklyn, $648: Maria Lopez": the office sees what it is without opening it. */
+function shopSubject(f: QuoteForm): string {
+  const w = whatIsIt(f);
+  const one = (word: string, width: number | null, qty = 1) => `${qty > 1 ? `${qty} ${word.replace(/y$/, "ie")}s` : word}${width ? ` ${inches(width)} in` : ""}`;
+  const main = w.piece === "cabinet" ? one(mirrorWord(w), w.mirror, w.qty) : `${one("vanity", w.vanity, w.qty)}${w.piece === "set" ? ` and ${one(mirrorWord(w), w.mirror)}` : ""}`;
+  const what = [main.charAt(0).toUpperCase() + main.slice(1), f.borough, f.customer?.total].filter(Boolean).join(", ");
+  return f.name ? `${what}: ${f.name}` : what;
+}
+
+/** What the total does not have in it: the same words as on the page (src/lib/vanity/say.ts). */
+export function notInPrice(piece: Designed["piece"]): string {
+  const more = piece === "cabinet" ? "delivery" : piece === "set" ? "stone top, sink, faucet, delivery" : "stone top, sink, faucet, mirror, delivery";
+  return `Not in this price: ${more}, installation and sales tax. Your quote will list them.`;
+}
+
 // ---------------------------------------------------------------- the email to the shop
 
 export interface Mail {
   subject: string;
   html: string;
+  /** The same in plain text, for programs and watches that show no HTML. */
+  text?: string;
 }
+/** Plain text: parts with an empty line between, nothing where a part is missing. */
+const plain = (...parts: Array<string | string[]>) => parts.map((x) => (Array.isArray(x) ? x.filter(Boolean).join("\n") : x)).filter(Boolean).join("\n\n") + "\n";
 
 /** The pictures that came in, by field name. */
 export type Pictures = string[];
@@ -327,19 +400,24 @@ const contactRows = (f: QuoteForm): Row[] => {
   if (f.emailTyped) rows.push(["Email, as typed", `${esc(f.emailTyped)} (this address does not work)`]);
   if (f.phone) rows.push(["Phone", link(`tel:${f.phone.replace(/[^\d+]/g, "")}`, f.phone)]);
   if (f.borough) rows.push(["Borough", esc(f.borough)]);
+  if (f.when) rows.push(["When", `<strong>${esc(f.when)}</strong>`]);
   return rows;
 };
 
 export function shopMail(f: QuoteForm, pictures: Pictures, left: string[], copy: boolean): Mail {
   const c = f.customer;
+  const w = whatIsIt(f);
+  const title = `New ${pieceWords(w)} design`;
+  const note = c?.totalNote || notInPrice(w.piece);
+  const foot = `${f.email ? "Reply to this email to write to the customer." : "The customer left no email address that works."} ${copy ? "We are sending them a short copy, without the build sheet." : "They get no copy from us, so please write or call."}`;
   const has = (field: string) => pictures.includes(field);
   const drawings = FILES.filter((r) => r.kind === "picture" && r.field !== "design_image" && has(r.field));
   const body = [
-    h1("New vanity design"),
+    h1(title),
     contactRows(f).length ? table(contactRows(f)) : "",
     f.notes ? callout(`<strong>Their note:</strong> ${esc(f.notes).replace(/\n/g, "<br>")}`) : "",
     c?.wants.length ? p(`<strong>They also want:</strong> ${c.wants.map(esc).join(", ")}`, 15) : "",
-    c?.total ? p(`<strong>Price they saw: ${esc(c.total)}.</strong> ${esc(c.totalNote || CABINET_ONLY)}`, 15) : "",
+    c?.total ? p(`<strong>Price they saw: ${esc(c.total)}.</strong> ${esc(note)}`, 15) : "",
     has("design_image") ? picture(cidOf("design_image"), "The customer's design") : "",
     c?.link ? button(c.link, "Open the design") : "",
     c?.summary.length ? table(c.summary.map(([l, v]): Row => [esc(l), esc(v)])) : "",
@@ -348,11 +426,18 @@ export function shopMail(f: QuoteForm, pictures: Pictures, left: string[], copy:
     ...drawings.map((r) => h2(esc(r.title)) + picture(cidOf(r.field), r.title)),
   ].join("\n");
   return {
-    subject: f.subject || `New vanity design${f.name ? ` from ${f.name}` : ""}`,
-    html: frame(
-      `${f.name || "A customer"} sent a vanity design.${c?.total ? ` ${c.total}.` : ""}`,
-      body,
-      `${f.email ? "Reply to this email to write to the customer." : "The customer left no email address that works."} ${copy ? "We are sending them a short copy, without the build sheet." : "They get no copy from us, so please write or call."}`,
+    subject: f.subject || shopSubject(f),
+    html: frame(`${f.name || "A customer"} sent a ${pieceWords(w)} design.${c?.total ? ` ${c.total}.` : ""}${f.when ? ` ${f.when}.` : ""}`, body, foot),
+    text: plain(
+      title,
+      [f.name && `Name: ${f.name}`, f.email && `Email: ${f.email}`, f.emailTyped && `Email, as typed: ${f.emailTyped} (this address does not work)`, f.phone && `Phone: ${f.phone}`, f.borough && `Borough: ${f.borough}`, f.when && `When: ${f.when}`],
+      f.notes && `Their note:\n${f.notes}`,
+      c?.wants.length ? `They also want: ${c.wants.join(", ")}` : "",
+      c?.total ? `Price they saw: ${c.total}. ${note}` : "",
+      c?.link ? `The design: ${c.link}` : "",
+      left.length ? `Left out: ${left.join(", ")}. Open the design to see it.` : "",
+      f.quote.trim() ? `BUILD SHEET\n\n${f.quote}` : "",
+      foot,
     ),
   };
 }
@@ -371,42 +456,66 @@ export function customerText(t: string): string {
 
 export function customerMail(f: QuoteForm, pictures: Pictures): Mail {
   const c = f.customer!;
+  const w = whatIsIt(f);
+  const words = pieceWords(w);
+  const width = w.piece === "cabinet" ? w.mirror : w.vanity;
   const first = safeFirstName(f.name);
   const rows = c.summary.map(([l, v]): Row => [PIPES.test(l) ? "" : customerText(l), customerText(v)]).filter(([l, v]) => l && v);
   const wants = c.wants.map(customerText).filter(Boolean);
-  const step = (n: number, t: string) =>
-    `<tr><td width="34" style="padding:7px 0;vertical-align:top;font-family:${SERIF};font-size:20px;line-height:24px;color:#8A6A2C;">${n}</td><td style="padding:7px 0;font-family:${SANS};font-size:16px;line-height:24px;color:${C.text};">${t}</td></tr>`;
+  const notes = c.notes.map(customerText).filter(Boolean);
+  const notIn = customerText(c.totalNote) || notInPrice(w.piece);
+  const hello = `${first ? `Hi ${first},` : "Hello,"} thank you for designing your ${words} with Green Cabinets. Here is what you picked.`;
+  const steps = ["We check your size and price the rest.", "You hear from us within 1 business day.", "We measure before we build, and we bring real samples so you can see the color in your own bathroom."];
+  const change = "Want to change something? Open your design, change it and send it again. Or just reply to this email.";
+  const why = "You get this email because this address was typed in our vanity designer. Not you? You can ignore it.";
+  const step = (t: string, i: number) =>
+    `<tr><td width="34" style="padding:7px 0;vertical-align:top;font-family:${SERIF};font-size:20px;line-height:24px;color:#8A6A2C;">${i + 1}</td><td style="padding:7px 0;font-family:${SANS};font-size:16px;line-height:24px;color:${C.text};">${t}</td></tr>`;
+  const dot = (t: string) => `<tr><td width="20" style="padding:4px 0;vertical-align:top;font-family:${SANS};font-size:15px;line-height:22px;color:#8A6A2C;">&bull;</td><td style="padding:4px 0;font-family:${SANS};font-size:15px;line-height:22px;color:${C.text};">${esc(t)}</td></tr>`;
+  const list = (items: string) => row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items}</table>`, "4px 24px");
   const body = [
     h1("We got your design"),
-    p(`${first ? `Hi ${esc(first)},` : "Hello,"} thank you for designing your vanity with Green Cabinets. Here is what you picked.`),
+    p(esc(hello)),
     pictures.includes("design_image") ? picture(cidOf("design_image"), "Your design") : "",
     rows.length ? table(rows.map(([l, v]): Row => [esc(l), esc(v)])) : "",
     c.total
       ? row(
           `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${C.soft}" style="padding:16px 14px;background:${C.soft};border-radius:12px;">
-        <div style="font-family:${SANS};font-size:14px;line-height:20px;color:${C.muted};">Your price</div>
+        <div style="font-family:${SANS};font-size:15px;line-height:21px;color:${C.muted};">Your cabinet estimate</div>
         <div style="font-family:'Times New Roman', Times, serif;font-variant-numeric:lining-nums;font-size:38px;line-height:46px;color:${C.text};">${esc(c.total)}</div>
-        <div style="font-family:${SANS};font-size:14px;line-height:20px;color:${C.muted};">${esc(customerText(c.totalNote) || CABINET_ONLY)}</div>
+        <div style="font-family:${SANS};font-size:15px;line-height:21px;color:${C.text};">The final price comes after we measure.</div>
+        <div style="padding-top:8px;font-family:${SANS};font-size:14px;line-height:20px;color:${C.muted};">${esc(notIn)}</div>
       </td></tr></table>`,
           "10px 24px",
         )
       : "",
-    wants.length ? p(`<strong>You also asked about:</strong> ${wants.map(esc).join(", ")}.`, 15) : "",
+    wants.length ? p(`<strong>We will also price:</strong> ${wants.map(esc).join(", ")}.`, 15) : "",
     button(c.link, "See my design"),
+    notes.length ? h2("Good to know") + list(notes.map(dot).join("")) : "",
     h2("What happens next"),
-    row(
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${step(1, "We check your size and price the rest.")}${step(2, "You hear from us within 1 business day.")}${step(3, "We measure before we build, and we bring real samples so you can see the color in your own bathroom.")}</table>`,
-      "4px 24px",
-    ),
-    p("Want to change something? Open your design, change it and send it again. Or just reply to this email.", 15),
+    list(steps.map(step).join("")),
+    p(change, 15),
+    p(`Call or text the office: <a href="${OFFICE_TEL}" style="color:${C.text};font-weight:bold;white-space:nowrap;">${OFFICE_PHONE}</a>`, 16),
     row(`<p style="margin:0;font-family:${SANS};font-size:16px;line-height:25px;color:${C.text};">Thank you,<br><strong>Green Cabinets NY</strong></p>`, "8px 24px 22px 24px"),
   ].join("\n");
   return {
-    subject: "We got your vanity design",
+    subject: `Your ${width ? `${inches(width)} in ` : ""}${words} design${c.total ? " and estimate" : ""}`,
     html: frame(
-      "You hear from us within 1 business day.",
+      `${c.total ? `Your cabinet estimate: ${c.total}. ` : ""}You hear from us within 1 business day.`,
       body,
-      `Custom cabinets and millwork. Designed in Bushwick.<br><a href="https://greencabinetsny.com" style="color:${C.muted};">greencabinetsny.com</a><br>You get this email because this address was typed in our vanity designer. Not you? You can ignore it.`,
+      `Custom cabinets and millwork. Designed in Bushwick.<br><a href="https://greencabinetsny.com" style="color:${C.muted};">greencabinetsny.com</a><br>${why}`,
+    ),
+    text: plain(
+      hello,
+      rows.map(([l, v]) => `${l}: ${v}`),
+      c.total ? [`Your cabinet estimate: ${c.total}`, "The final price comes after we measure.", notIn] : "",
+      wants.length ? `We will also price: ${wants.join(", ")}.` : "",
+      `See your design: ${c.link}`,
+      notes.length ? ["Good to know", ...notes.map((t) => `- ${t}`)] : "",
+      ["What happens next", ...steps.map((t, i) => `${i + 1}. ${t}`)],
+      change,
+      `Call or text the office: ${OFFICE_PHONE}`,
+      "Thank you,\nGreen Cabinets NY\ngreencabinetsny.com",
+      why,
     ),
   };
 }

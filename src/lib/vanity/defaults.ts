@@ -22,7 +22,8 @@ export const DEFAULT_DESIGN: VanityDesign = {
   handle: "channel",
   metal: "brass",
   counter: "raphael-borghini-extra",
-  drain: "wall",
+  // nobody asked yet: the shop sheet says so
+  drain: "unsure",
   wallLeft: false,
   wallRight: false,
   qty: 1,

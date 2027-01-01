@@ -2,21 +2,30 @@
 // shop sheet and the tests. x runs along the wall (0 = middle), y up from the finished floor,
 // z out from the finished wall. Numbers from the shop spec (Blum 563H slides, Kohler K-20000
 // bowl, 1 1/4 in P-trap, NYC Plumbing Code 405.3.1 and 1002.3).
-import { APRON_T, SINK_EDGE, SINK_TO_SINK, SINK_TO_WALL, STONE_T, TOE_KICK, styleOf } from "./rules";
-import type { DrawerBox, FrontPart, Notch, Rect, ShelfBay, SinkPlace, VanityDesign, VanityLayout } from "./types";
+import { APRON_T, SCRIBE, SINK_EDGE, SINK_TO_SINK, SINK_TO_WALL, STONE_T, TOE_KICK, splits, styleOf } from "./rules";
+import type { DrawerBox, FrontPart, Notch, Rect, ShelfBay, SinkPlace, Upright, VanityDesign, VanityLayout } from "./types";
 
 export const PANEL = 0.75;
 export const JOINT = 0.125;
 export const CHANNEL = 1;
+/** The 1/4 back and the 3/4 hanging rails behind it: the inside of the cabinet starts here. */
+export const BACK = 1;
+/** Over this a cabinet does not go in an elevator in one piece. */
+export const TWO_PIECES_OVER = 84;
 const SLIDE_SIDE = 0.40625; // opening minus this = outside width of the drawer box
 const BOX_SIDE = 0.625;
 const BOX_UNDER = 0.5625;
-const SLIDES: Array<[length: number, needs: number]> = [[21, 21.9375], [18, 18.90625], [15, 15.90625], [12, 12.90625], [9, 10.46875]];
+export const SLIDES: Array<[length: number, needs: number]> = [[21, 21.9375], [18, 18.90625], [15, 15.90625], [12, 12.90625], [9, 10.46875]];
 export const BOWL_FULL = { w: 17.625, d: 13.125, h: 7.3125 };
 export const BOWL_SMALL = { w: 14, d: 11, h: 7 };
 const BOWL_WALL = 0.5;
 const CLEAR = 0.75;
 const RIM = 3.75; // front edge of the stone to the sink cutout
+const RIM_MIN = 3.375; // closer, and the bowl touches the rail behind the finger channel
+const RIM_STONE = 4.125; // a stone sink also clears the front board of the frame under it
+const FAUCET_ROOM = 4.125; // wall to the inside of the bowl: the faucet hole, its nut and 1 1/8 in of stone
+const FAUCET_ROOM_STONE = 4.5; // the same with the 3 cm wall of a stone sink
+const STONE_WALL = 1.1875;
 const TRAP_DROP = 5.3; // drain center to the lowest point of the trap
 const DRAIN_UNDER_BOWL = 3.25;
 const TRAP_NOTCH = 6;
@@ -40,7 +49,7 @@ function banks(d: VanityDesign, x0: number, x1: number): Array<[number, number]>
     const outer = Math.max(24.5, inner / 3);
     w = [outer, inner - 2 * outer, outer];
   } else {
-    const split = d.style === "four-drawer" ? clear >= 44 : d.style === "stone-apron" ? clear > 47 : clear > 46.6;
+    const split = splits(d.style, clear);
     // one stone sink in the middle: three drawers, so its pipe never comes down on an upright
     const n = !split ? 1 : d.style === "stone-apron" && d.sinks === 1 && d.sinkSide === "center" ? 3 : 2;
     w = Array.from({ length: n }, () => (clear - (n - 1) * p) / n);
@@ -64,7 +73,11 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
   const y1 = counterTop - counterT;
   const y0 = y1 - H;
   const channel = d.handle === "channel" ? CHANNEL : JOINT;
-  const [xl, xr] = [-W / 2 + t, W / 2 - t];
+  // a wall at a side: the cabinet is a little smaller than the space, a loose strip fills the gap
+  const scribeLeft = d.wallLeft ? SCRIBE : 0;
+  const scribeRight = d.wallRight ? SCRIBE : 0;
+  const [cabX0, cabX1] = [-W / 2 + scribeLeft, W / 2 - scribeRight];
+  const [xl, xr] = [cabX0 + t, cabX1 - t];
 
   // open shelf bays first, drawers take the rest
   const bays: ShelfBay[] = [];
@@ -134,8 +147,10 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
   const mid = (c: [number, number]) => (c[0] + c[1]) / 2;
   let centers: number[];
   if (d.sinks === 2) {
-    const e = Math.max(SINK_TO_WALL, Math.min((W - SINK_TO_SINK) / 2, mid(cols[0]) + W / 2));
-    centers = spans.length > 1 || d.shelf === "both" ? [mid(cols[0]), mid(cols[cols.length - 1])] : [-W / 2 + e, W / 2 - e];
+    // each over its own bank. One wall moves the cabinet a little, so the two sides are worked out apart.
+    const first = Math.max(SINK_TO_WALL - W / 2, Math.min(-SINK_TO_SINK / 2, mid(cols[0])));
+    const last = Math.min(W / 2 - SINK_TO_WALL, Math.max(SINK_TO_SINK / 2, mid(cols[cols.length - 1])));
+    centers = spans.length > 1 || d.shelf === "both" ? [mid(cols[0]), mid(cols[cols.length - 1])] : [first, last];
     if (d.shelf === "both" || d.shelf === "left" || d.shelf === "right") {
       // 30 in apart, as near the middle of each half as the ends and the walls allow
       const [a, b] = spans[0];
@@ -146,7 +161,6 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
       centers = [c - gap / 2, c + gap / 2];
     }
   } else if (apron && d.sinkSide === "center") centers = [mid(cols[(cols.length - 1) / 2])];
-  else if (cols.length % 2 === 1 && d.sinkSide === "center") centers = [mid(cols[cols.length === 3 ? 0 : (cols.length - 1) / 2])];
   else centers = [mid(d.sinkSide === "right" ? cols[cols.length - 1] : cols[0])];
   // 15 in from a side wall, as far as the drawers under the sink allow
   const keepIn = (c: number) => {
@@ -159,17 +173,60 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
   };
   if (d.sinks === 1 && !apron) centers = centers.map(keepIn);
 
+  // fronts run from end to end and meet over the uprights. Taken before a joint needs its room.
+  const edges = cols.map((c, col) => {
+    const first = col === 0 || spanOf[col - 1] !== spanOf[col];
+    const last = col === cols.length - 1 || spanOf[col + 1] !== spanOf[col];
+    return [first ? c[0] + JOINT : c[0] - t / 2 + JOINT / 2, last ? c[1] - JOINT : c[1] + t / 2 - JOINT / 2] as const;
+  });
+
+  // over 84 in the cabinet comes apart at the upright nearest the middle: two uprights there, bolted together
+  const byBay = (x: number) => bays.some((b) => Math.abs(b.x0 - x - t / 2) < 0.01 || Math.abs(b.x1 - x + t / 2) < 0.01);
+  const floorUp = (base ? base.y1 : y0) + t;
+  let split: number | null = null;
+  const uprights: Upright[] = dividers.map((x) => ({ x, y0: floorUp, y1, z1: byBay(x) ? D : D - t, open: byBay(x), joint: false }));
+  if (cabX1 - cabX0 > TWO_PIECES_OVER && uprights.length) {
+    const u = uprights.reduce((best, q) => (Math.abs(q.x) < Math.abs(best.x) - 0.01 ? q : best));
+    const l = cols.find((c) => Math.abs(c[1] - u.x + t / 2) < 0.01);
+    const r = cols.find((c) => Math.abs(c[0] - u.x - t / 2) < 0.01);
+    // the drawers give the room, never the open shelf
+    split = l && r ? u.x : l ? u.x - t / 2 : u.x + t / 2;
+    if (l) l[1] = split - t;
+    if (r) r[0] = split + t;
+    const pair = [split - t / 2, split + t / 2].map((x): Upright => {
+      const open = u.open && Math.abs(x - u.x) < 0.01;
+      return { x, y0, y1, z1: open ? D : D - t, open, joint: true };
+    });
+    uprights.splice(uprights.indexOf(u), 1, ...pair);
+  }
+  uprights.sort((p, q) => p.x - q.x);
+
   const overFront = 0.5;
-  const sinkCol = cols.find(([a, b]) => centers[0] >= a && centers[0] <= b) ?? cols[0];
+  const depth = D + overFront;
+  const colOf = (x: number) => cols.find(([p, q]) => x >= p && x <= q) ?? cols[0];
+  const sinkCol = colOf(centers[0]);
   const doorsUnder = d.style === "doors" || d.style === "doors-drawers";
   const under = d.sink === "undermount";
-  const full = (D >= 20.5 || d.faucet === "wall") && sinkCol[1] - sinkCol[0] >= (doorsUnder ? 24.5 : 28);
+  const deck = d.faucet === "deck";
+  const cutFor = (w: number) => up8(w + 2 * BOWL_WALL + 2 * CLEAR);
+  /** What stays of a drawer beside a cut this wide, on its narrow side. */
+  const wingOf = (x: number, cut: number) => {
+    const [a, b] = colOf(x);
+    return Math.min(x - cut / 2 - a, b - x - cut / 2) - SLIDE_SIDE / 2 - 2 * BOX_SIDE;
+  };
+  // the big bowl where it still leaves a drawer on both sides
+  const full = (D >= 20.5 || !deck) && (doorsUnder ? sinkCol[1] - sinkCol[0] >= 24.5 : centers.every((x) => wingOf(x, cutFor(BOWL_FULL.w)) >= WING));
   const bowl = d.sink === "vessel" ? { w: 15, d: 15, h: 0 } : d.sink === "stone" ? { w: 0, d: 13, h: 0 } : full ? BOWL_FULL : BOWL_SMALL;
-  const vesselD = Math.min(15, D - (d.faucet === "wall" ? 3 : 5), sinkCol[1] - sinkCol[0]);
-  const depth = D + overFront;
-  const bd = d.sink === "vessel" ? vesselD : bowl.d;
-  const fromWall = d.sink === "vessel" ? depth - Math.max(1.5, (depth - vesselD) * 0.3) - vesselD / 2 : depth - RIM - bd / 2;
-  const sinks: SinkPlace[] = centers.map((x) => ({ x, z: fromWall, w: d.sink === "vessel" ? vesselD : d.sink === "stone" ? stoneBowl(W, d.sinks) : bowl.w, d: bd, h: bowl.h }));
+  const vesselD = Math.min(15, D - (deck ? 5 : 3), sinkCol[1] - sinkCol[0]);
+  // a shallow vanity: the bowl moves forward, so the faucet hole keeps its stone
+  const rim = d.sink === "stone" ? RIM_STONE : deck ? Math.min(RIM, Math.max(RIM_MIN, depth - FAUCET_ROOM - bowl.d)) : RIM;
+  const stoneD = Math.min(13, dn8(depth - rim - (deck ? FAUCET_ROOM_STONE : t + STONE_WALL + 0.125)));
+  const bd = d.sink === "vessel" ? vesselD : d.sink === "stone" ? stoneD : bowl.d;
+  const fromWall = d.sink === "vessel" ? depth - Math.max(1.5, (depth - vesselD) * 0.3) - vesselD / 2 : depth - rim - bd / 2;
+  // a stone sink stays inside the frame that carries it
+  const roomAt = (x: number) => Math.min(x - frameX(cabX0, d.wallLeft, 1), frameX(cabX1, d.wallRight, -1) - x) - STONE_WALL - t - 0.25;
+  const stoneW = Math.floor(Math.min(stoneBowl(W, d.sinks), ...centers.map((x) => 2 * roomAt(x))) * 2 + 1e-6) / 2;
+  const sinks: SinkPlace[] = centers.map((x) => ({ x, z: fromWall, w: d.sink === "vessel" ? vesselD : d.sink === "stone" ? stoneW : bowl.w, d: bd, h: bowl.h }));
 
   // the drain: low enough for the bowl, high enough to keep the trap inside the cabinet
   const high = y1 - bowl.h - DRAIN_UNDER_BOWL;
@@ -178,17 +235,14 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
   const drain = { fromWall, low, high, at, trapBottom: at - TRAP_DROP };
 
   // slides: as long as fits; over a sink the box also stays clear of the water valves
-  const inside = D - 1.5;
+  const inside = D - t - BACK;
   const sinkL = (SLIDES.find(([l, need]) => inside >= need && D - t - l >= VALVES) ?? [9])[0];
   const plainL = (SLIDES.find(([, need]) => inside >= need) ?? [9])[0];
   const behind = D - t - sinkL;
 
   const fronts: FrontPart[] = [];
   cols.forEach((c, col) => {
-    const first = col === 0 || spanOf[col - 1] !== spanOf[col];
-    const last = col === cols.length - 1 || spanOf[col + 1] !== spanOf[col];
-    const x0 = first ? c[0] + JOINT : c[0] - t / 2 + JOINT / 2;
-    const x1 = last ? c[1] - JOINT : c[1] + t / 2 - JOINT / 2;
+    const [x0, x1] = edges[col];
     const doors = d.style === "doors" || (d.style === "doors-drawers" && col !== 1);
     if (doors) {
       const n = x1 - x0 > 21 ? 2 : 1;
@@ -215,15 +269,14 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
     const h = r.y1 - r.y0;
     const sinkRow = over.length > 0;
     const length = sinkRow ? sinkL : plainL;
-    const by0 = r.y0 + (bottomRow && !base ? t : 0.25) + BOX_UNDER;
+    const by0 = r.y0 + (bottomRow ? t : 0.25) + BOX_UNDER;
     const bh = Math.max(3, Math.min(h >= 9 ? 6 : 4, Math.floor(h - 1.75)));
     const [bx0, bx1] = [c[0] + SLIDE_SIDE / 2, c[1] - SLIDE_SIDE / 2];
     const notches: Notch[] = [];
     for (const s of over) {
       if (under && by0 + bh > y1 - s.h - 0.5) {
-        const w = up8(s.w + 2 * BOWL_WALL + 2 * CLEAR);
-        const wing = Math.min(s.x - w / 2 - bx0, bx1 - s.x - w / 2) - 2 * BOX_SIDE;
-        if (wing < WING) return null;
+        const w = cutFor(s.w);
+        if (wingOf(s.x, w) < WING) return null;
         notches.push({ around: "bowl", x: s.x, w, d: Math.min(length - 1.25, up8(fromWall + s.d / 2 + BOWL_WALL + 0.5 - behind)) });
       } else if (by0 + bh > drain.trapBottom && by0 < y1 - s.h) {
         notches.push({ around: "trap", x: s.x, w: TRAP_NOTCH, d: Math.min(length - 1.25, up8(fromWall + 2 - behind)) });
@@ -232,7 +285,54 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
     return { x0: bx0, x1: bx1, y0: by0, y1: by0 + bh, length, notches };
   }
 
-  return { W, H, D, y0, y1, t, counterT, counterTop, overFront, overLeft: d.wallLeft ? 0 : 0.25, overRight: d.wallRight ? 0 : 0.25, toeKick, fronts, bays, base, dividers, channel, sinks, apron, drain };
+  return {
+    W,
+    H,
+    D,
+    y0,
+    y1,
+    cabX0,
+    cabX1,
+    scribeLeft,
+    scribeRight,
+    split,
+    t,
+    counterT,
+    counterTop,
+    overFront,
+    overLeft: d.wallLeft ? 0 : 0.25,
+    overRight: d.wallRight ? 0 : 0.25,
+    toeKick,
+    fronts,
+    bays,
+    base,
+    dividers: uprights.map((u) => u.x),
+    uprights,
+    openings: cols.map(([x0, x1]) => ({ x0, x1 })),
+    channel,
+    sinks,
+    apron,
+    drain,
+  };
+}
+
+/** End of the plywood frame in a stone front: behind the stone at an open end, at the end of the cabinet by a wall. */
+export const frameX = (end: number, wall: boolean, inward: 1 | -1) => (wall ? end : end + inward);
+
+/** What is really on a vanity. A style name can say two drawers where the size has one. */
+export interface FrontCount {
+  drawers: number;
+  doors: number;
+  /** Fronts that do not open: the sink is behind them. */
+  fixedFronts: number;
+  /** Open places for towels: each open column, and the open shelf at the bottom. */
+  openShelves: number;
+}
+export function countFronts(d: VanityDesign): FrontCount {
+  if (d.piece === "cabinet") return { drawers: 0, doors: 0, fixedFronts: 0, openShelves: 0 };
+  const L = layoutVanity(d);
+  const n = (kind: FrontPart["kind"]) => L.fronts.filter((f) => f.kind === kind).length;
+  return { drawers: n("drawer"), doors: n("door"), fixedFronts: n("fixed"), openShelves: L.bays.length + (L.base ? 1 : 0) };
 }
 
 /** Width of a sink carved in a stone front. */

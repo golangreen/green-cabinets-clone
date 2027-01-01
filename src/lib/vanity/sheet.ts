@@ -1,11 +1,14 @@
 // The build sheet for the shop, its plain text, and the short warnings a customer sees.
 // Every size comes from layoutVanity(), so the sheet, the drawings and the 3D describe one vanity.
 // Shop rules: Blum 563H slides, Kohler K-20000 bowl, 1 1/4 in P-trap, 2022 NYC Plumbing Code.
-import { layoutCabinet } from "./cabinet";
+import { LED_THICK, isFlatMirror, layoutCabinet } from "./cabinet";
 import { OWN_TOP, finishOf, stoneName, stoneOf } from "./catalog";
-import { layoutVanity } from "./layout";
+import { SLIDES, TWO_PIECES_OVER, countFronts, layoutVanity } from "./layout";
+import { bowlCut, mirrorParts, panelCut, railCut, vanityParts, type Part } from "./parts";
+import { PIPE_W, pipeZone, type PipeZone } from "./pipes";
 import { dollars, inches, type Price } from "./price";
-import { APRON_T, SINK_TO_WALL, VESSEL_H, styleOf } from "./rules";
+import { APRON_T, SINK_TO_SINK, SINK_TO_WALL, VESSEL_H, styleOf } from "./rules";
+import { finishKind, notInPrice } from "./say";
 import type { FrontPart, VanityDesign, VanityLayout } from "./types";
 
 export type Row = [label: string, value: string];
@@ -19,13 +22,10 @@ export interface ShopSheet {
   notes: string[];
 }
 
-/** Over this a cabinet does not go in an elevator in one piece. */
-export const TWO_PIECES_OVER = 84;
-const TRAP_DROP = 5.3; // drain center to the lowest point of the trap
+export { TWO_PIECES_OVER, pipeZone, type PipeZone };
+
 const TRAP_CUT = 6;
 const VALVES = 4; // kept free behind a drawer box under a sink
-const SLIDE_LENGTHS = [21, 18, 15, 12, 9];
-const BACK = 0.75; // 1/4 back and the 1/2 hanging rail behind it
 const STONE_LB = 18; // pounds a square foot, 3 cm
 const SPLASH_H = 4;
 
@@ -38,27 +38,6 @@ const pieces = (n: number) => (n === 1 ? "1 piece" : `${n} pieces`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------------------------------------------------------------- pipes and drawer boxes
-
-export interface PipeZone {
-  /** Drain center out from the finished wall. */
-  fromWall: number;
-  /** Lowest and highest drain center above the floor, and the height to aim for. */
-  low: number;
-  high: number;
-  at: number;
-  trapBottom: number;
-  /** The trap stays inside the cabinet, over its bottom. */
-  hidden: boolean;
-}
-
-/** Where the drain may come out of the wall. With an open shelf at the bottom, the trap has to stay over that shelf. */
-export function pipeZone(L: VanityLayout): PipeZone {
-  const deck = (L.base ? L.base.y1 : L.y0) + L.t;
-  const { fromWall, high } = L.drain;
-  const low = Math.max(L.drain.low, deck + TRAP_DROP + 0.25);
-  const at = Math.min(high, Math.max(Math.min(low, high), L.drain.at));
-  return { fromWall, low, high, at, trapBottom: at - TRAP_DROP, hidden: at - TRAP_DROP >= deck - 0.01 };
-}
 
 /** A cut in a drawer box, open at the back. x from the middle of the vanity. */
 export interface Cut {
@@ -98,7 +77,7 @@ export function shopBoxes(L: VanityLayout): ShopBox[] {
       const [x0, x1] = [Math.max(b.x0, s.x - TRAP_CUT / 2), Math.min(b.x1, s.x + TRAP_CUT / 2)];
       if (x1 - x0 < 0.5 || cuts.some((c) => Math.abs(c.sink - s.x) < 1)) continue;
       if (b.y1 <= z.trapBottom - 0.5 || b.y0 >= L.y1 - s.h) continue;
-      length = SLIDE_LENGTHS.find((l) => l <= b.length && L.D - L.t - l >= VALVES) ?? 9;
+      length = SLIDES.find(([l]) => l <= b.length && L.D - L.t - l >= VALVES)?.[0] ?? 9;
       cuts.push({ around: "trap", sink: s.x, x0, x1, d: 0 });
     }
     const behind = L.D - L.t - length;
@@ -134,29 +113,36 @@ function frontNames(L: VanityLayout): Map<FrontPart, string> {
 
 const MOUNT = { floating: "On the wall (floating)", standing: "On the floor" } as const;
 const METAL = { brass: "brass", black: "black", nickel: "nickel", chrome: "chrome" } as const;
-const CABINET = { "framed-shelf": "Framed, with open shelves", framed: "Framed", led: "Mirror with light" } as const;
+const CABINET = { "framed-shelf": "Framed, with open shelves", framed: "Framed", led: "Flat mirror with light, no storage" } as const;
+const NOT_MARKED = "Not marked by the customer. Check at the measure.";
 const WHERE = { none: "", left: "on the left", right: "on the right", both: "on both sides", middle: "in the middle" } as const;
 
 const PIPE_WARNING = "We will check this with your plumber. New York City does not allow S-traps.";
 
 /** What the drain question was answered with. */
-export function drainAnswer(d: Pick<VanityDesign, "drain">): string {
-  return d.drain === "wall" ? "Comes out of the wall" : d.drain === "floor" ? "COMES UP FROM THE FLOOR. Check with the plumber before cutting" : "PIPE NOT CONFIRMED. Ask before cutting";
+const doorsAtSink = (style?: VanityDesign["style"]) => style === "doors" || style === "doors-drawers";
+export function drainAnswer(d: Pick<VanityDesign, "drain"> & Partial<Pick<VanityDesign, "style">>): string {
+  if (d.drain === "wall") return "Comes out of the wall";
+  if (d.drain === "floor") return "COMES UP FROM THE FLOOR. Check with the plumber before cutting";
+  return `NOT ASKED. Check at the measure before cutting the ${doorsAtSink(d.style) ? "back" : "drawers"}`;
 }
 
 const size3 = (w: number, h: number, t: string) => `${fits(w)} x ${fits(h)} x ${t}`;
-const fromLeft = (L: VanityLayout, x: number) => x + L.W / 2;
+/** From the left end of the cabinet box. */
+const fromLeft = (L: VanityLayout, x: number) => x - L.cabX0;
+/** For the plumber, who comes before the cabinet: from a wall when there is one. */
+function plumb(L: VanityLayout): string {
+  const list = (f: (x: number) => number) => L.sinks.map((s) => inches(f(s.x))).join(" and ");
+  if (L.scribeLeft) return `${list((x) => x + L.W / 2)} from the left wall`;
+  if (L.scribeRight) return `${list((x) => L.W / 2 - x)} from the right wall`;
+  return `${list((x) => x + L.W / 2)} from the left end of the cabinet`;
+}
 const fixedFronts = (L: VanityLayout) => L.fronts.filter((f) => f.kind === "fixed");
 const fixedText = (L: VanityLayout) => {
   const n = fixedFronts(L).length;
   const top = Math.max(0, ...L.fronts.map((f) => f.row)) > 0 ? "top " : "";
   return n > 1 ? `The ${n} ${top}fronts under the sinks are fixed on this size. The sinks are behind them.` : `The ${top}front is fixed on this size. The sink is behind it.`;
 };
-/** Where a wide vanity comes apart: the upright nearest the middle. */
-function splitAt(L: VanityLayout): number | null {
-  if (L.W <= TWO_PIECES_OVER || !L.dividers.length) return null;
-  return fromLeft(L, [...L.dividers].sort((a, b) => Math.abs(a) - Math.abs(b))[0]);
-}
 /** Ends of the vanity where the middle of a sink is too close to a side wall. */
 function closeWalls(d: VanityDesign, L: VanityLayout): Array<{ side: "left" | "right"; gap: number }> {
   const out: Array<{ side: "left" | "right"; gap: number }> = [];
@@ -173,15 +159,18 @@ export function checks(d: VanityDesign): string[] {
   const out: string[] = [];
   if (d.piece !== "cabinet") {
     const L = layoutVanity(d);
-    for (const w of closeWalls(d, L))
-      out.push(`The middle of the sink is ${inches(w.gap)} inches from the ${w.side} wall. New York City code asks for ${SINK_TO_WALL}. We will fix this with you before we build.`);
+    const close = closeWalls(d, L);
+    if (d.wallLeft && d.wallRight && L.W < 2 * SINK_TO_WALL) out.push(`There are ${inches(L.W)} inches between your walls. New York City code asks for ${2 * SINK_TO_WALL} inches between the walls for a sink. We will talk about what is possible.`);
+    else for (const w of close) out.push(`The middle of the sink is ${inches(w.gap)} inches from the ${w.side} wall. New York City code asks for ${SINK_TO_WALL}. We will talk about what is possible.`);
     if (fixedFronts(L).length) out.push(fixedText(L));
-    if (L.W > TWO_PIECES_OVER) out.push("A vanity this wide comes in two pieces, so it fits in the elevator.");
+    if (L.split !== null) out.push("A vanity this wide comes in two pieces, so it fits in the elevator.");
+    const apart = L.sinks.length > 1 ? L.sinks[1].x - L.sinks[0].x : 0;
+    if (apart && apart < 36 && !(d.wallLeft && d.wallRight)) out.push(`The two sinks are ${inches(apart)} inches apart. City code asks for ${SINK_TO_SINK}. If you have room for a wider vanity, 36 is more comfortable.`);
     if (!pipeZone(L).hidden) out.push(L.base ? "The pipe under the sink will show on the open bottom shelf." : "The pipe under the sink may show under the cabinet.");
     if (d.drain === "floor") out.push(`Your drain pipe comes from the floor. ${PIPE_WARNING}`);
   }
   if (d.piece !== "vanity") {
-    if (d.cabinet.style === "led") out.push("The light around the mirror needs a power wire in the wall.");
+    if (isFlatMirror(d.cabinet)) out.push("The lighted mirror is flat. There is no storage behind it.", "The light around the mirror needs a power wire in the wall.");
     if (d.cabinet.mount === "recessed") out.push("We must open the wall to set the mirror cabinet into it. We check the studs when we measure.");
   }
   return out;
@@ -195,8 +184,9 @@ export function shopSheet(d: VanityDesign): ShopSheet {
   const vanity = d.piece !== "cabinet";
   const mirror = d.piece !== "vanity";
   const c = d.cabinet;
-  const vanityTitle = `${d.qty > 1 ? `${d.qty} vanities` : "Vanity"} ${inches(d.width)} wide x ${inches(d.height)} high x ${inches(d.depth)} deep, ${styleOf(d.style).name.toLowerCase()}`;
-  const mirrorTitle = `${c.qty > 1 ? `${c.qty} mirror cabinets` : "mirror cabinet"} ${inches(c.width)} wide x ${inches(c.height)} high x ${inches(c.depth)} deep`;
+  const vanityTitle = `${d.qty > 1 ? `${d.qty} vanities` : "Vanity"} ${inches(d.width)} wide x ${inches(d.height)} high x ${inches(d.depth)} deep, ${lookText(d)}`;
+  const flat = isFlatMirror(c);
+  const mirrorTitle = flat ? `${c.qty > 1 ? `${c.qty} lighted mirrors` : "lighted mirror"} ${inches(c.width)} wide x ${inches(c.height)} high x ${inches(LED_THICK)} thick, no storage` : `${c.qty > 1 ? `${c.qty} mirror cabinets` : "mirror cabinet"} ${inches(c.width)} wide x ${inches(c.height)} high x ${inches(c.depth)} deep`;
   const title = vanity ? (mirror ? `${vanityTitle}, with ${mirrorTitle}` : vanityTitle) : cap(mirrorTitle);
 
   if (vanity) vanitySections(d, sections, notes);
@@ -207,10 +197,25 @@ export function shopSheet(d: VanityDesign): ShopSheet {
 
 function finishRows(d: VanityDesign): Row[] {
   const f = finishOf(d.finish);
-  const rows: Row[] = [["Finish", f ? `${f.brand} ${f.name}${f.real ? ", real wood veneer" : ""}` : `${d.finish} (not in our color list, ask the customer)`]];
+  const rows: Row[] = [["Finish", f ? `${f.brand} ${f.name}, ${finishKind(d.finish)}` : `${d.finish} (not in our color list, ask the customer)`]];
   rows.push(["Maker's code", f?.code || "Not listed. Ask the supplier"]);
   rows.push(["Grain", d.grain === "across" ? "Side to side. One sheet runs across all fronts, no flipping" : "Up and down. Top and bottom fronts cut from one sheet, no flipping"]);
   return rows;
+}
+
+/** The same places the customer saw them. */
+function handlePlace(d: VanityDesign, L: VanityLayout): string {
+  const out: string[] = [];
+  const drawers = L.fronts.filter((f) => f.kind !== "door");
+  if (drawers.length) {
+    if (d.handle === "edge") out.push("Drawer fronts: on the top edge, in the middle");
+    else {
+      const two = d.handle === "knob" ? [...new Set(drawers.map((f) => f.x1 - f.x0).filter((w) => w > 30).map((w) => inches(Math.round(w * 0.22 * 8) / 8)))] : [];
+      out.push(`Drawer fronts: half way up, in the middle${two.length ? `. Where there are two, each ${two.join(" or ")} in from its end` : ""}`);
+    }
+  }
+  if (L.fronts.length > drawers.length) out.push(d.handle === "edge" ? "Doors: on the free edge, top end 2 down from the top" : d.handle === "bar" ? "Doors: 1 3/4 in from the free edge, top end 2 down from the top" : "Doors: 1 3/4 in from the free edge, 2 5/8 down from the top");
+  return out.join(". ");
 }
 
 function hardwareRows(d: VanityDesign, L: VanityLayout): Row[] {
@@ -218,15 +223,142 @@ function hardwareRows(d: VanityDesign, L: VanityLayout): Row[] {
   const wide = (f: FrontPart) => f.x1 - f.x0;
   const count = (sizes: string[]) => [...new Set(sizes)].map((s) => `${sizes.filter((x) => x === s).length} at ${s}`).join(", ");
   const rows: Row[] = [];
-  if (d.handle === "channel") rows.push(["Handles", "None. Finger channel 1 high x 1 deep above each row, same finish"]);
+  if (d.handle === "channel") rows.push(["Handles", "None. Finger channel above each row, 1 high and 1 clear behind the fronts, same finish"]);
   else if (d.handle === "push") rows.push(["Handles", "None. Push to open slides and hinges"]);
   else if (d.handle === "bar")
     rows.push(["Handles", `Bar pulls, 3/8 bar, ${metal}: ${count(L.fronts.map((f) => (f.kind === "door" ? "5 long, upright" : `${inches(wide(f) <= 24 ? 5 : wide(f) <= 36 ? 9 : 12.5)} long`)))}`]);
   else if (d.handle === "knob") rows.push(["Handles", `Knobs, 1 1/4, ${metal}: ${L.fronts.reduce((n, f) => n + (f.kind !== "door" && wide(f) > 30 ? 2 : 1), 0)} in all (two on a front over 30 wide)`]);
   else rows.push(["Handles", `Edge pulls, ${metal}: ${L.fronts.length} in all`]);
+  if (d.handle === "bar" || d.handle === "knob" || d.handle === "edge") rows.push(["Where the handles go", handlePlace(d, L)]);
   rows.push(["Metal color", `${cap(metal)}, for the faucet and the pipes you can see too`]);
   return rows;
 }
+
+/** "2 drawers", "4 doors and 2 drawers", "1 drawer and 1 fixed front". Counted from the parts, not from the style's name. */
+/** What it is, in a title: the real count, because "Two drawers" has one in a small size and three on the floor. */
+export const lookText = (d: VanityDesign) => `${d.style === "stone-apron" ? "stone front, " : ""}${frontsText(d)}`;
+export function frontsText(d: VanityDesign): string {
+  const n = countFronts(d);
+  const many = (k: number, one: string) => (k ? [`${k} ${one}${k > 1 ? "s" : ""}`] : []);
+  return [...many(n.doors, "door"), ...many(n.drawers, "drawer"), ...many(n.fixedFronts, "fixed front")].join(" and ");
+}
+
+/** Rows for a cut list: the same name on one row, the same size counted together. */
+function grouped(parts: Part[], note: (name: string) => string, which?: (p: Part) => string): Row[] {
+  return [...new Set(parts.map((p) => p.name))].map((name): Row => {
+    const sizes = new Map<string, number>();
+    for (const p of parts.filter((q) => q.name === name)) {
+      const k = `${size3(...p.size)}|${which?.(p) ?? ""}`;
+      sizes.set(k, (sizes.get(k) ?? 0) + 1);
+    }
+    const text = [...sizes].map(([k, n]) => `${k.split("|")[0]}, ${pieces(n)}${k.split("|")[1]}`).join("; ");
+    return [name, `${text}${note(name) ? `. ${note(name)}` : ""}`];
+  });
+}
+
+/** The cut list, in the order the cabinet goes together. */
+const PART_ORDER = [
+  "Ends", "Uprights at the joint", "Uprights between fronts", "Uprights beside open shelves", "Bottom", "Panel over the bottom shelf", "Stiffener under the bottom",
+  "Hanging rail, top", "Hanging rail, bottom", "Back", "Channel rails", "Front top rail", "Cleats for the fixed front", "Top of the open shelves", "Open shelves",
+  "Toe kick", "Back board of the base", "Cross pieces in the base", "Frame boards", "Frame cross pieces", "Scribe strip", "Scribe strip at the toe kick",
+];
+/** What each part is for, and where it goes. */
+function partRows(d: VanityDesign, L: VanityLayout): Row[] {
+  const z = pipeZone(L);
+  const channel = d.handle === "channel";
+  const standing = L.toeKick > 0;
+  const shows = Boolean(L.base || L.bays.length);
+  const at = L.sinks.length > 1 ? "at each sink" : "at the sink";
+  const cut = panelCut(L);
+  const note: Record<string, string> = {
+    Ends: `Finished face and front edge, flush with the fronts.${standing ? ` They run to the floor. Toe notch at the front, 3 deep x ${inches(L.toeKick)} high` : " Fronts go between them"}`,
+    Bottom: `Between the ends.${L.base ? " Finished, flush with the front" : L.bays.length ? " Finished where the shelf is open, cut back 3/4 behind the fronts" : " The bottom fronts cover its edge"}`,
+    "Hanging rail, top": `On edge behind the back, flush with the top: the back of the stone rests on it. No flat rail at the back, the faucet and the sink need that place.${railCut(L) > 0 ? ` Cut out of its lower edge ${PIPE_W} wide x ${inches(up8(railCut(L)))} high ${at}, for the pipes` : ""}`,
+    "Hanging rail, bottom": "On edge behind the back, flush with the bottom",
+    Back: `In front of the hanging rails. Hole for the pipes ${at}, ${PIPE_W} wide x ${inches(z.y1 - z.y0)} high, its lower edge ${inches(z.y0 - L.y0)} over the bottom of the cabinet${shows ? ". Finished where a shelf is open" : ""}`,
+    "Panel over the bottom shelf": `Finished both sides.${L.bays.length ? " Flush at the open shelves, 3/4 back behind the fronts" : " The drawer fronts cover its edge"}${z.hidden ? "" : `. Cut out for the trap ${at}, ${cut.w} wide x ${inches(cut.d)} deep from the back`}`,
+    "Stiffener under the bottom": "On edge under the bottom, 2 behind the front edge, same finish. It keeps the open shelf straight",
+    "Toe kick": "Same finish. Set back 3",
+    "Back board of the base": "Under the back of the bottom",
+    "Cross pieces in the base": "Front to back under the bottom. None right under a sink",
+    "Uprights at the joint": "Full height. Bolt the two together, 4 connector bolts",
+    "Uprights between fronts": "Screwed through the back and the hanging rails",
+    "Uprights beside open shelves": "Finished, flush with the front. Screwed through the back and the hanging rails",
+    "Channel rails": "Same finish. One over each row, its face 1 behind the back of the fronts, 7/8 down behind them",
+    "Front top rail": channel
+      ? `On edge, glued and screwed behind the top channel rail.${d.sink === "undermount" ? ` Left out ${inches(bowlCut(L.sinks[0].w))} wide ${at}` : ""}`
+      : `On edge, flush with the top, ${L.apron ? "3/4" : "1/8"} behind the fronts. The front of the stone rests on it`,
+    "Cleats for the fixed front": "One on each side, 3/4 behind the face",
+    "Top of the open shelves": "Finished",
+    "Open shelves": "Finished",
+    "Frame boards": `On edge on top of the cabinet. One against the wall, screwed to the studs: it is the wall cleat. One ${inches(2.25)} behind the face of the cabinet, on the ${channel ? "channel rail" : "front top rail"}`,
+    "Frame cross pieces": "Front to back between the two boards: at both ends and on both sides of each sink",
+    "Scribe strip": "Loose, same finish. Cut it 1 wide, trim it to the wall, then screw it from inside through the end, flush with the front",
+    "Scribe strip at the toe kick": "The same, in line with the toe kick",
+  };
+  const halves = ["Bottom", "Hanging rail, top", "Hanging rail, bottom", "Back", "Panel over the bottom shelf", "Stiffener under the bottom", "Toe kick", "Back board of the base", "Frame boards"];
+  const which = (p: Part) => (L.split === null || !halves.includes(p.name) ? "" : p.solids[0].x0 < L.split - 0.01 ? " for the left piece" : " for the right piece");
+  const parts = vanityParts(d, L).sort((a, b) => PART_ORDER.indexOf(a.name) - PART_ORDER.indexOf(b.name));
+  return grouped(parts, (name) => (note[name] ?? "").replace(/\.$/, ""), which);
+}
+
+function buildRows(d: VanityDesign, L: VanityLayout): Row[] {
+  const rows: Row[] = [
+    ["Fronts", `Inset: they go between the ends, flush with them. 1/8 gap at each end${L.openings.length > 1 || L.fronts.some((f) => f.kind === "door" && L.fronts.some((g) => g !== f && Math.abs(g.x0 - f.x1) < 0.2)) ? " and between two side by side" : ""}, ${d.handle === "channel" ? "1 over each row" : "1/8 over each row"}. ${L.openings.length > 1 ? "Side by side fronts meet in the middle of the upright" : "The bottom edge is flush with the cabinet bottom"}`],
+    ["Panels", "3/4, in the finish above, both faces: the customer saw the inside in this color too. Band every edge that shows, same color"],
+    ["Wood nobody sees", "3/4 plywood. The back is a 1/4 panel in the finish above"],
+  ];
+  if (L.fronts.some((f) => f.box)) rows.push(["Drawer boxes", "5/8 birch plywood, clear coat. Bottom set up 1/2 for the undermount slides"]);
+  return rows;
+}
+
+/** How each door sits at the side it hangs on. */
+function hingeRows(d: VanityDesign, L: VanityLayout): Row[] {
+  const doors = L.fronts.filter((f) => f.kind === "door");
+  if (!doors.length) return [];
+  const kind = (f: FrontPart) => {
+    const edge = f.hinge === "left" ? f.x0 : f.x1;
+    const u = L.uprights.find((q) => edge > q.x - L.t / 2 - 0.01 && edge < q.x + L.t / 2 + 0.01);
+    return !u ? "inset, at an end" : u.joint ? "full overlay, at the joint" : "half overlay, at an upright";
+  };
+  const kinds = doors.map(kind);
+  const rows: Row[] = [["Hinges", `Soft close${d.handle === "push" ? ", push to open" : ""}, 2 on each door, ${doors.length * 2} in all: ${[...new Set(kinds)].map((k) => `${kinds.filter((q) => q === k).length * 2} ${k}`).join("; ")}`]];
+  const tight = d.handle === "bar" || d.handle === "knob" ? doors.filter((f) => (L.scribeLeft && f.hinge === "left" && f.x0 < L.cabX0 + 1) || (L.scribeRight && f.hinge === "right" && f.x1 > L.cabX1 - 1)) : [];
+  if (tight.length) rows.push(["Door beside a wall", "Hinge with an 85 degree stop, so the handle does not hit the wall"]);
+  rows.push(["Shelf inside", "None. The sink and its pipes take the room"]);
+  return rows;
+}
+
+function faucetRows(d: VanityDesign, L: VanityLayout): Row[] {
+  if (d.faucet === "deck") return [["Faucet", "On the stone, one hole"]];
+  const rim = L.counterTop + (d.sink === "vessel" ? VESSEL_H : 0);
+  const out = L.drain.fromWall;
+  return [
+    ["Faucet", "On the wall. The plumber checks these numbers with the faucet sheet"],
+    ["Spout height", `${inches(rim + 4)} to ${inches(rim + 6)} above the floor, that is 4 to 6 over the ${d.sink === "vessel" ? "rim of the bowl" : "stone"}`],
+    ["Spout reach", `${inches(up16(out - 2))} to ${inches(down16(out + 2))} out from the finished wall. The drain is at ${inches(out)}`],
+  ];
+}
+
+const weightOf = (L: VanityLayout) => Math.round(((stoneFeet(L) + sinkFeet(L)) * STONE_LB + L.W * 3.5 + 30 * L.sinks.length) / 10) * 10;
+
+function wallRows(d: VanityDesign, L: VanityLayout): Row[] {
+  const z = pipeZone(L);
+  const { H, y0, y1 } = L;
+  // boards that catch both hanging rails, whatever the height of the cabinet
+  const [size, from, deep] = L.apron ? ["2x10", y1 + 4.625, 9.25] : H <= 11 ? ["2x12", y1, 11.25] : H < 13.5 ? ["2x8", y1, 7.25] : ["2x10", y1, 9.25];
+  const open = (a: number, b: number) => (d.faucet === "wall" || (z.y1 > a + 0.25 && z.y0 < b - 0.25) ? `. Leave it open ${PIPE_W} wide ${L.sinks.length > 1 ? "at each sink" : "at the sink"} for the pipes` : "");
+  const rows: Row[] = [["Blocking at the top", `${size} flat in the wall, full width, from ${inches(from)} down to ${inches(from - deep)} above the floor${open(from - deep, from)}`]];
+  if (L.apron || H > 11) rows.push(["Blocking at the bottom", `2x6 flat in the wall, full width, centered ${inches(y0 + 1.5)} above the floor, behind the bottom rail`]);
+  rows.push(["Screws", `5/16 x 3 lags with washers, through the back and both hanging rails, 3 1/2 long over tile. Top rail: one every 12, 4 or more${L.split !== null ? " in each piece" : ""}${railCut(L) > 0 ? ", 2 of them on each side of every pipe cut" : ""}. Bottom rail: one every 16, 2 or more${L.split !== null ? " in each piece" : ""}. Never drywall anchors`]);
+  rows.push(["Weight to hold", `About ${weightOf(L)} lb with stone, sink and full drawers`]);
+  return rows;
+}
+
+const floorRows = (L: VanityLayout): Row[] => [
+  ["Setting", "Take the wall baseboard off behind it. Level and shim under the ends and the base, then screw the top hanging rail to the studs"],
+  ["Weight", `About ${weightOf(L)} lb with stone, sink and full drawers`],
+];
 
 function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
   const L = layoutVanity(d);
@@ -234,22 +366,26 @@ function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
   const z = pipeZone(L);
   const boxes = shopBoxes(L);
   const names = frontNames(L);
-  const split = splitAt(L);
-  const inner = W - 2 * t;
   const sinksAt = L.sinks.map((s) => inches(fromLeft(L, s.x))).join(" and ");
+  const box = L.cabX1 - L.cabX0;
+  const walls = [L.scribeLeft ? "left" : "", L.scribeRight ? "right" : ""].filter(Boolean);
 
   // overall
-  const overall: Row[] = [
-    ["Cabinet", `${inches(W)} wide x ${inches(H)} high x ${inches(D)} deep, fronts included, without the stone`],
+  const overall: Row[] = [];
+  if (walls.length) overall.push(["Space the customer gave", `${inches(W)} wide. The price is for this width`]);
+  overall.push(["Cabinet", `${inches(box)} wide x ${inches(H)} high x ${inches(D)} deep, fronts included, without the stone`]);
+  if (walls.length) overall.push(["Scribe strips", `${inches(L.scribeLeft || L.scribeRight)} wide at the ${walls.join(" and the ")} wall, loose. ${[L.scribeLeft, box, L.scribeRight].filter(Boolean).map(inches).join(" + ")} = ${inches(W)}`]);
+  overall.push(
     ["Quantity", d.qty > 1 ? `${d.qty}. Everything below is for one` : "1"],
     ["Style", styleOf(d.style).name],
+    ["On the front", frontsText(d)],
     ["Base", d.mount === "standing" ? `${MOUNT.standing}. Toe kick ${inches(L.toeKick)} high, set back 3` : MOUNT.floating],
-    ["Left end", d.wallLeft ? "Against a wall" : "Open. Finished end panel"],
-    ["Right end", d.wallRight ? "Against a wall" : "Open. Finished end panel"],
-  ];
+    ["Left end", d.wallLeft ? "Against a wall" : `${NOT_MARKED} Made as a finished end`],
+    ["Right end", d.wallRight ? "Against a wall" : `${NOT_MARKED} Made as a finished end`],
+  );
   if (L.bays.length) overall.push(["Open shelves", `${cap(WHERE[d.shelf])}, ${inches(d.shelfWidth)} clear`]);
   if (L.base) overall.push(["Open shelf at the bottom", `${inches(L.base.y1 - L.base.y0)} clear, full width`]);
-  if (W > TWO_PIECES_OVER) overall.push(["Two pieces", split === null ? "Built in two pieces" : `Built in two pieces, joined at the upright ${inches(split)} from the left end`]);
+  if (L.split !== null) overall.push(["Two pieces", `Left piece ${inches(fromLeft(L, L.split))} wide, right piece ${inches(L.cabX1 - L.split)} wide. Two uprights meet there, held with 4 connector bolts`]);
   sections.push({ title: "Overall", rows: overall });
 
   // heights
@@ -261,6 +397,7 @@ function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
   sections.push({ title: "Heights above the finished floor", rows: heights });
 
   sections.push({ title: "Finish and hardware", rows: [...finishRows(d), ...hardwareRows(d, L)] });
+  sections.push({ title: "How it is built (shop standard)", rows: buildRows(d, L) });
 
   // fronts, the same ones together
   const groups = new Map<string, { label: string; text: string; bottom: string; n: number }>();
@@ -275,34 +412,13 @@ function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
   }
   sections.push({ title: "Fronts (width x height)", rows: [...groups.values()].map((g): Row => [g.label, `${g.text}, ${pieces(g.n)}, bottom edge ${g.bottom} above the floor`]) });
 
-  // parts
-  const open = Boolean(L.base || L.bays.length);
-  const nextToBay = (x: number) => L.bays.some((b) => Math.abs(b.x0 - x - t / 2) < 0.01 || Math.abs(b.x1 - x + t / 2) < 0.01);
-  const uprightH = L.base ? L.y1 - t - (L.base.y1 + t) : H - 2 * t;
-  const plain = L.dividers.filter((x) => !nextToBay(x)).length;
-  const seen = L.dividers.length - plain;
-  const parts: Row[] = [
-    ["Ends", `${size3(D, H, "3/4")}, 2 pieces. Finished face and front edge, flush with the fronts`],
-    ["Bottom", `${size3(inner, open ? D - BACK : D - t - BACK, "3/4")}, 1 piece${open ? ". Finished where the shelf is open, cut back 3/4 behind the fronts" : ""}`],
-    ["Top rails", `${size3(inner, 4, "3/4")}, 2 pieces, flat, front and back`],
-    ["Hanging rail", `${size3(inner, 5, "1/2")}, 1 piece, behind the back, screwed to the ends and the top rail`],
-    ["Back", `${size3(inner, H, "1/4")}, 1 piece${open ? ". Finished where the shelf is open" : ""}`],
-  ];
-  if (plain) parts.push(["Uprights between fronts", `${size3(D - t - BACK, uprightH, "3/4")}, ${pieces(plain)}`]);
-  if (seen) parts.push(["Uprights beside open shelves", `${size3(D - BACK, uprightH, "3/4")}, ${pieces(seen)}, finished`]);
-  if (L.base) parts.push(["Panel over the bottom shelf", `${size3(inner, D - BACK, "3/4")}, 1 piece, finished both sides`]);
-  for (const [i, b] of L.bays.entries()) {
-    const same = L.bays.length > 1;
-    parts.push([`Open shelves${same ? (i ? ", second" : ", first") : ""}`, `${size3(b.x1 - b.x0, D - BACK - 0.375, "3/4")}, ${pieces(b.shelves.length)}. Opening ${fits(b.x1 - b.x0)} x ${fits(b.y1 - b.y0)}`]);
-  }
-  if (L.toeKick) parts.push(["Toe kick", `${size3(inner, L.toeKick, "3/4")}, 1 piece, same finish`]);
-  sections.push({ title: "Cabinet parts to cut", rows: parts });
+  sections.push({ title: "Cabinet parts to cut", rows: partRows(d, L) });
 
   // drawer boxes
   const list: Row[] = [];
   for (const b of boxes) {
     const w = b.x1 - b.x0;
-    list.push([b.name, `Box ${fits(w)} wide x ${fits(b.y1 - b.y0)} high x ${inches(b.length)} long outside, 5/8 sides${w >= 36 ? ", 1/2 bottom, side stabilizer, 100 lb slides" : ""}. ${b.cuts.length ? "" : "No cut"}`.trim()]);
+    list.push([b.name, `Box ${fits(w)} wide x ${fits(b.y1 - b.y0)} high x ${inches(b.length)} long outside, 5/8 sides, ${w >= 36 ? "1/2 bottom, side stabilizer, 100 lb slides" : "1/4 bottom"}. It sits ${inches(b.y0 - b.front.y0)} over the lower edge of its front${b.cuts.length ? "" : ". No cut"}`.trim()]);
     for (const k of b.cuts) {
       const pockets = [k.x0 - b.x0, b.x1 - k.x1].map((v) => v - 1.25);
       const corner = pockets.findIndex((v) => v < 0);
@@ -315,13 +431,13 @@ function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
       ]);
     }
   }
-  for (const f of fixedFronts(L)) list.push([names.get(f) ?? "Fixed front", "No drawer. The sink is behind it"]);
+  for (const f of fixedFronts(L)) list.push([names.get(f) ?? "Fixed front", "No drawer. The sink is behind it. Screw it from inside to its two cleats"]);
   if (boxes.length) {
     const lengths = [...new Set(boxes.map((b) => b.length))].sort((a, b) => b - a);
     list.push(["Slides", `${lengths.map((l) => `${inches(l)} long, ${boxes.filter((b) => b.length === l).length} pair`).join("; ")}. Undermount, ${d.handle === "push" ? "push to open" : "soft close"} (Blum 563H sizes)`]);
   }
-  if (L.fronts.some((f) => f.kind === "door")) list.push(["Hinges", `Soft close, 2 on each door, ${L.fronts.filter((f) => f.kind === "door").length * 2} in all`]);
-  if (drainOnUpright(L)) list.push(["CHECK BEFORE CUTTING", `The drain lands on an upright. Ask the stone shop to move the drain over the middle of a drawer, or cut the upright back ${inches(up8(z.fromWall + 2 - BACK))} around the trap`]);
+  list.push(...hingeRows(d, L));
+  if (drainOnUpright(L)) list.push(["CHECK BEFORE CUTTING", `The drain lands on an upright. Ask the stone shop to move the drain over the middle of a drawer, or cut the upright back around the trap`]);
   sections.push({ title: "Drawers and doors", rows: list });
 
   // sink
@@ -332,57 +448,53 @@ function vanitySections(d: VanityDesign, sections: Section[], notes: string[]) {
       ["Sink", d.sink === "vessel" ? `Bowl on top of the stone, about ${inches(s0.w)} across x ${VESSEL_H} high` : d.sink === "stone" ? `Cut into the stone, ${fits(s0.w)} x ${inches(s0.d)} inside` : `Undermount, drawn for a bowl ${inches(s0.w)} x ${inches(s0.d)} inside, ${inches(s0.h)} high`],
       ["Model", d.sink === "stone" ? "Made by the stone shop" : "To confirm with the customer"],
       [L.sinks.length > 1 ? "Sink centers" : "Sink center", `${sinksAt} from the left end of the cabinet`],
-      ["Faucet", d.faucet === "wall" ? "On the wall. The plumber sets the height from the faucet sheet" : "On the stone, one hole"],
+      ...faucetRows(d, L),
     ],
   });
 
   // pipes
-  const pipes: Row[] = [["Drain pipe", drainAnswer(d)]];
+  const pipes: Row[] = [["Drain pipe", `${drainAnswer(d)}${d.drain === "unsure" ? ". Everything here is drawn for a pipe in the wall" : ""}`]];
   const zone = `${inches(up16(Math.min(z.low, z.high)))} to ${inches(down16(z.high))} above the floor`;
   pipes.push(["Drain center, allowed", z.hidden ? zone : `${inches(down16(z.high))} above the floor or lower. The trap shows ${L.base ? "on the open shelf" : "under the cabinet"}`]);
   pipes.push(["Drain center, best", `${inches(z.at)} above the floor${boxes.some((b) => b.cuts.length) ? ". The drawer cuts are made for this height" : ""}`]);
   pipes.push(["Drain out from the wall, at the sink", inches(z.fromWall)]);
-  pipes.push(["Hot and cold", `${VALVES} each side of the drain, ${inches(z.at - 0.6875)} above the floor`]);
-  pipes.push(["Side to side", `${sinksAt} from the left end of the cabinet`]);
-  pipes.push(["Keep all pipes", `Inside ${VALVES * 2 + 4} wide, centered on the sink, and ${VALVES} or less out from the wall`]);
+  pipes.push(["Hot and cold", `${VALVES} each side of the drain, ${inches(z.water)} above the floor${z.water > z.at ? ". That is over the shelf panel, not in it" : ""}`]);
+  pipes.push(["Side to side", plumb(L)]);
+  pipes.push(["Keep all pipes", `Inside ${PIPE_W} wide, centered on the sink, and ${VALVES} or less out from the wall`]);
   pipes.push(["Trap", `1 1/4 P-trap. Lowest point ${inches(z.trapBottom)} above the floor`]);
   sections.push({ title: "Pipes, for the plumber", rows: pipes });
 
   stoneSection(d, L, sections);
 
-  // wall
-  const sqft = stoneFeet(L);
-  const weight = Math.round((sqft * STONE_LB + W * 3.5 + 30 * L.sinks.length) / 10) * 10;
-  if (d.mount === "floating") {
-    const wall: Row[] = [["Blocking at the top", `2x10 flat in the wall, full width, from ${inches(L.y1)} down to ${inches(L.y1 - 10)} above the floor`]];
-    if (H >= 15.5) wall.push(["Blocking at the bottom", `2x6 flat in the wall, full width, centered ${inches(L.y0 + 3)} above the floor`]);
-    wall.push(["Screws", `5/16 x 3 lags through the hanging rail, 4 or more${W > TWO_PIECES_OVER ? " in each piece" : ""}. Never drywall anchors`]);
-    wall.push(["Weight to hold", `About ${weight} lb with stone, sink and full drawers`]);
-    sections.push({ title: "On the wall", rows: wall });
-  } else {
-    sections.push({ title: "On the floor", rows: [["Setting", "Level and shim the toe kick, then screw the hanging rail to the studs"], ["Weight", `About ${weight} lb with stone, sink and full drawers`]] });
-  }
+  sections.push(d.mount === "floating" ? { title: "On the wall", rows: wallRows(d, L) } : { title: "On the floor", rows: floorRows(L) });
 
   // notes that apply
-  if (W > TWO_PIECES_OVER) notes.push(`Over ${TWO_PIECES_OVER} wide: built in two pieces. Check the elevator and the stairs for the stone too.`);
+  if (walls.length) notes.push(`The space is ${inches(W)} and the cabinet ${inches(box)}: a loose 1/2 scribe strip goes at the ${walls.join(" and the ")} wall. Cut the stone from a template after the cabinet is set.`);
+  if (L.split !== null) notes.push(`Over ${TWO_PIECES_OVER} wide: built in two pieces. Check the elevator and the stairs for the stone too.`);
   notes.push("P-trap only. No S-trap or bottle trap (NYC PC 1002.3).");
   if (d.drain === "floor") notes.push("Drain from the floor: do not cut until the plumber confirms how the P-trap connects.");
-  if (d.drain === "unsure") notes.push("PIPE NOT CONFIRMED: the customer does not know where the drain is. Check at the measure.");
+  if (d.drain === "unsure") notes.push(`Drain pipe NOT ASKED: check at the measure before cutting the ${doorsAtSink(d.style) ? "back" : "drawers"}.`);
   if (boxes.some((b) => b.cuts.length)) notes.push("Sink drawers must lift out so the trap can be reached (PC 405.8).");
   if (boxes.some((b) => b.cuts.some((k) => k.around === "bowl"))) notes.push("The cut is for a straight sided bowl. Cut only after the real sink sheet arrives.");
   if (fixedFronts(L).length) notes.push(fixedText(L));
   if (!z.hidden) notes.push(L.base ? "The trap hangs down onto the open bottom shelf. Cut the panel over the shelf for it and use a finished metal trap. Tell the customer." : "The trap shows under the cabinet. Tell the customer.");
-  for (const w of closeWalls(d, L)) notes.push(`Sink center is ${inches(w.gap)} from the ${w.side} wall. Code asks for ${SINK_TO_WALL} (PC 405.3.1). Fix before building.`);
+  for (const w of closeWalls(d, L)) notes.push(`Sink center is ${inches(w.gap)} from the ${w.side} wall. Code asks for ${SINK_TO_WALL} (PC 405.3.1).${d.wallLeft && d.wallRight && W < 2 * SINK_TO_WALL ? ` ${inches(W)} between two walls can not meet it.` : ""} DO NOT BUILD before the office answers.`);
   notes.push("21 inches clear in front of the sink, 30 is better (PC 405.3.1).");
   if (d.sink !== "undermount") notes.push("Sink without an overflow: open grid drain, no stopper (PC 416.3). Plumber to confirm the trap size.");
 }
 
-/** Square feet of 3 cm stone: the top, and for a stone front its face and open ends too. */
+/** Square feet of 3 cm stone: the top, and for a stone front its face and open ends too. Without the sinks. */
 function stoneFeet(L: VanityLayout): number {
   const w = L.W + L.overLeft + L.overRight;
   const dp = L.D + L.overFront;
   const ends = (L.overLeft ? 1 : 0) + (L.overRight ? 1 : 0);
   return (w * dp + (L.apron ? w * APRON_T + ends * dp * APRON_T : 0)) / 144;
+}
+/** The bottom and four walls of the sinks that the stone shop makes from the same slab. */
+function sinkFeet(L: VanityLayout): number {
+  if (!L.apron) return 0;
+  const [deep, wall] = [4.9, 2 * 1.1875];
+  return L.sinks.reduce((n, s) => n + ((s.w + wall) * (s.d + wall) + 2 * (s.w + wall) * deep + 2 * s.d * deep) / 144, 0);
 }
 
 function stoneSection(d: VanityDesign, L: VanityLayout, sections: Section[]) {
@@ -396,8 +508,9 @@ function stoneSection(d: VanityDesign, L: VanityLayout, sections: Section[]) {
     rows.push(["Stone front", `${inches(w)} x ${inches(APRON_T)}, mitred to the top`]);
     if (ends.length) rows.push(["Stone ends", `${inches(dp)} x ${inches(APRON_T)}, ${pieces(ends.length)}, mitred`]);
   }
-  rows.push(["Square feet", `${stoneFeet(L).toFixed(2)}${d.sink === "vessel" || L.apron ? "" : ", without the backsplash"}`]);
-  rows.push(["Past the cabinet", `Front ${inches(L.overFront)}, left ${inches(L.overLeft)}, right ${inches(L.overRight)}`]);
+  rows.push(["Square feet", L.apron ? `${(stoneFeet(L) + sinkFeet(L)).toFixed(2)}: ${stoneFeet(L).toFixed(2)} for the top, front and ends, ${sinkFeet(L).toFixed(2)} for the sink${L.sinks.length > 1 ? "s" : ""}` : `${stoneFeet(L).toFixed(2)}${d.sink === "vessel" ? "" : ", without the backsplash"}`]);
+  rows.push(["Past the cabinet", `Front ${inches(L.overFront)}, left ${L.scribeLeft ? "to the wall" : inches(L.overLeft)}, right ${L.scribeRight ? "to the wall" : inches(L.overRight)}`]);
+  if (L.scribeLeft || L.scribeRight) rows.push(["At the walls", "Cut from a template, after the cabinet is set"]);
   const s = L.sinks[0];
   const hole = d.sink === "vessel" ? "1 3/4 round drain hole" : d.sink === "stone" ? `Sink ${fits(s.w)} x ${inches(s.d)}, 1 3/4 round drain hole` : `${inches(s.w)} x ${inches(s.d)}, from the real sink template`;
   rows.push([L.sinks.length > 1 ? "Cutouts" : "Cutout", `${hole}${L.sinks.length > 1 ? `, ${L.sinks.length} of them` : ""}`]);
@@ -411,31 +524,60 @@ function stoneSection(d: VanityDesign, L: VanityLayout, sections: Section[]) {
 function mirrorSections(d: VanityDesign, sections: Section[], notes: string[]) {
   const c = d.cabinet;
   const M = layoutCabinet(c);
-  const led = c.style === "led";
-  const rows: Row[] = [
-    ["Size", `${inches(c.width)} wide x ${inches(c.height)} high x ${inches(c.depth)} deep`],
-    ["Quantity", c.qty > 1 ? `${c.qty}. Sizes are for one` : "1"],
-    ["Style", CABINET[c.style]],
-    ["Mount", c.mount === "recessed" ? "Set into the wall" : "On the wall surface"],
-  ];
-  if (c.mount === "recessed") rows.push(["Out from the wall", `About ${inches(M.proud)}`]);
-  if (!led) {
-    rows.push(["Ends", `${size3(c.depth, c.height, "3/4")}, 2 pieces`]);
-    rows.push(["Top and bottom", `${size3(c.width - 1.5, c.depth, "3/4")}, 2 pieces`]);
-    rows.push(["Back", `${size3(c.width - 1.5, c.height - 1.5, "1/4")}, 1 piece`]);
-    const up = M.panels.filter((p) => p.y1 - p.y0 > p.x1 - p.x0);
-    if (up.length) rows.push(["Uprights", `${size3(up[0].y1 - up[0].y0, c.depth - 0.25, "3/4")}, ${pieces(up.length)}`]);
+  const where: Row = ["Height on the wall", d.piece === "set" ? "Bottom 8 to 10 above the stone, over the faucet. Confirm at the measure" : "Top 72 to 76 above the floor is usual. Confirm at the measure"];
+  const quantity: Row = ["Quantity", c.qty > 1 ? `${c.qty}. Sizes are for one` : "1"];
+  if (M.led) {
+    const feet = (2 * (c.width - 2 + c.height - 2)) / 12;
+    const watts = [30, 60, 100, 150].find((w) => w >= feet * 4.4 * 1.25) ?? 150;
+    const weight = Math.ceil(((c.width * c.height) / 144) * 5.8 * 1.15 / 5) * 5;
+    sections.push({
+      title: "Lighted mirror, flat, no storage",
+      rows: [
+        ["CONFIRM WITH THE OFFICE", "Flat lighted mirror, as written here, or a cabinet with shelves? Get the answer before you order or cut"],
+        ["Size", `${inches(c.width)} wide x ${inches(c.height)} high`],
+        quantity,
+        ["Thickness", `${inches(LED_THICK)} in all: 1/4 mirror, 3/4 panel behind it, 3/4 of room on the wall for the light and the wires`],
+        ["Mirror", `1/4 thick, ${inches(c.width)} x ${inches(c.height)}, 1 piece, polished edges, safety backing`],
+        ["Panel behind it", `${inches(c.width - 2)} x ${inches(c.height - 2)} x 3/4, 1 piece, in the finish above`],
+        ["Light strip", `LED, 24 volt, for damp places. About ${inches(Math.ceil(feet * 2) / 2)} feet, on the back of the panel, all four sides`],
+        ["Power supply", `24 volt, ${watts} watts or more, UL listed. It does not fit behind the mirror: put it where it can be reached`],
+        ["Power", "Hard-wired by a licensed electrician, on a wall switch. No cord, no plug"],
+        ["Hangs on", `A 3/4 plywood cleat, ${inches(c.width - 8)} x 3, in two halves cut at 45 degrees. Lower half to studs or blocking, 4 screws, 1/4 x 3`],
+        ["Weight", `About ${weight} lb`],
+        where,
+      ],
+    });
+    notes.push("Lighted mirror: power wire in the wall before the mirror goes up. Electrician to run it.");
+    return;
   }
-  const door = M.doors[0];
-  if (door) rows.push([led ? "Mirrors" : "Mirror doors", `${fits(door.x1 - door.x0)} x ${fits(door.y1 - door.y0)}, ${pieces(M.doors.length)}`]);
+  const parts = mirrorParts(c, M);
+  const rows: Row[] = [["Size", `${inches(c.width)} wide x ${inches(c.height)} high x ${inches(c.depth)} deep, doors included`], quantity, ["Style", CABINET[c.style]], ["Mount", c.mount === "recessed" ? "Set into the wall" : "On the wall surface"]];
+  if (c.mount === "recessed") rows.push(["Hole in the wall", `${inches(c.width + 0.5)} x ${inches(c.height + 0.5)}, ${inches(c.depth - M.proud)} deep. The cabinet stands out ${inches(M.proud)}. Caulk the 1/4 gap`]);
+  rows.push(["Panels", "3/4, in the finish above, both faces. Band every edge that shows"]);
+  const notesFor: Record<string, string> = {
+    Back: "Glued and screwed all around. The cabinet hangs on it",
+    Uprights: "Flush with the front",
+    "Shelves behind the doors": "On pins, 3 hole positions each",
+  };
+  rows.push(...grouped(parts, (name) => notesFor[name] ?? ""));
+  const doors = M.doors;
+  const size = (r: { x0: number; x1: number; y0: number; y1: number }) => `${fits(r.x1 - r.x0)} x ${fits(r.y1 - r.y0)}`;
+  const perDoor = doors[0].y1 - doors[0].y0 > 36 ? 3 : 2;
+  rows.push(["Mirror doors", `${[...new Set(doors.map(size))].map((q) => `${q}, ${pieces(doors.filter((m) => size(m) === q).length)}`).join("; ")}. Inset, 1/8 gap all around each door. 5/8 panel with 1/8 mirror glued on, 3/4 thick in all`]);
+  rows.push(["Hinges", `Inset, soft close, for a 3/4 door, ${perDoor} on each door, ${doors.length * perDoor} in all. Hinge side from the left: ${doors.map((m) => m.hinge).join(", ")}`]);
+  rows.push(["Opening the doors", "Push latch, no handle on the mirror"]);
   const bays = M.bays.filter((b) => b.shelves.length);
-  if (bays.length) rows.push([`Open shelves ${WHERE[c.shelf]}`, `Opening ${fits(bays[0].x1 - bays[0].x0)} x ${fits(bays[0].y1 - bays[0].y0)}, ${pieces(bays[0].shelves.length)}${bays.length > 1 ? " on each side" : ""}`]);
+  if (bays.length) rows.push([`Open shelves ${WHERE[c.shelf]}`, `Opening ${size(bays[0])}${bays.length > 1 ? " on each side" : ""}`]);
   const low = M.bays.find((b) => !b.shelves.length);
-  if (low) rows.push(["Open shelf at the bottom", `Opening ${fits(low.x1 - low.x0)} x ${fits(low.y1 - low.y0)}`]);
-  if (led) rows.push(["Light", "LED around the edge. Needs a power wire in the wall"]);
-  rows.push(["Height on the wall", d.piece === "set" ? "Bottom 8 to 10 above the stone, over the faucet. Confirm at the measure" : "Top 72 to 76 above the floor is usual. Confirm at the measure"]);
+  if (low) rows.push(["Open shelf at the bottom", `Opening ${size(low)}`]);
+  const feet = (c.width * c.height) / 144;
+  const weight = Math.ceil((feet * 5.5 + ((c.width + c.height) * c.depth) / 29 + (c.width / 12) * 12) / 10) * 10;
+  const screws = Math.max(4, 2 * Math.ceil(c.width / 16));
+  rows.push(["Screws", `${screws}, 1/4 x 3, with washers, through the 1/2 back into studs or blocking: half near the top, half near the bottom. Never drywall anchors`]);
+  if (c.mount === "surface") rows.push(["Blocking", "2x6 flat in the wall behind the top and the bottom edge, full width, where there are no studs"]);
+  rows.push(["Weight to hold", `About ${weight} lb, full`]);
+  rows.push(where);
   sections.push({ title: "Mirror cabinet", rows });
-  if (led) notes.push("Mirror light: power wire in the wall before the cabinet goes up. Electrician to run it.");
   if (c.mount === "recessed") notes.push("Recessed mirror cabinet: a stud bay is 14 1/2 clear, so a wider one means cutting and framing studs. A 3 5/8 stud wall holds 3 1/2 to 4 deep, the rest stands out. Check for pipes in the wall.");
 }
 
@@ -445,7 +587,7 @@ export function shopText(d: VanityDesign, price: Price, link: string): string {
   const out: string[] = [s.title.toUpperCase(), "All sizes in inches.", ""];
   out.push("PRICE SHOWN TO THE CUSTOMER");
   for (const l of price.lines) out.push(`  ${l.label}${l.note ? ` (${l.note})` : ""}: ${dollars(l.amount)}`);
-  out.push(`  Total: ${dollars(price.total)}. Cabinet only. Stone, sink, faucet and installation are quoted separately.`, "");
+  out.push(`  Total: ${dollars(price.total)}. ${notInPrice(d.piece)}`, "");
   if (link) out.push("DESIGN LINK", `  ${link}`, "");
   for (const sec of s.sections) {
     out.push(sec.title.toUpperCase());

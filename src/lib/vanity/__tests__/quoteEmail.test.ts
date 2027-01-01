@@ -2,14 +2,16 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import {
-  CABINET_ONLY, FILES, MAX_IMAGE, customerMail, customerText, isDesignLink, isEmail, isEmpty, isPlainSvg, looksLikeRobot, pictureKind,
-  readCustomer, readForm, sheetHtml, shopInbox, shopMail, singleMail, takeFile, whyNoCopy,
+  FILES, MAX_IMAGE, OFFICE_PHONE, WHEN, customerMail, customerText, isDesignLink, isEmail, isEmpty, isPlainSvg, looksLikeRobot, notInPrice as notInMail, pictureKind,
+  readCustomer, readForm, sheetHtml, shopInbox, shopMail, singleMail, takeFile, whatIsIt, whyNoCopy,
 } from "../../../../supabase/functions/send-quote-form/mail.ts";
 import { DEFAULT_DESIGN as D } from "../defaults";
 import { frontDrawing, notchDrawing } from "../drawing";
-import { dollars, priceOf } from "../price";
+import { dollars, inches, priceOf } from "../price";
 import { fit, withStyle } from "../rules";
-import { shopSheet, shopText } from "../sheet";
+import { notInPrice } from "../say";
+import { checks, shopSheet, shopText } from "../sheet";
+import type { VanityDesign } from "../types";
 
 const link = "https://greencabinetsny.com/designer?w=48&c=tafisa-muse";
 const customer = {
@@ -60,7 +62,7 @@ describe("what the form may send", () => {
     expect(readCustomer("[]")).toBeNull();
     expect(readCustomer(JSON.stringify({ ...customer, summary: Array(3000).fill(["a", "b"]) }))).toBeNull();
     const c = readCustomer(JSON.stringify({ summary: [["Size", 48], ["x"], "y", { a: 1 }, ["", "b"]], total: "You won $5", link: "https://evil.com", wants: "all" }))!;
-    expect(c).toEqual({ summary: [["Size", "48"]], total: "", totalNote: "", link: "", wants: [] });
+    expect(c).toEqual({ summary: [["Size", "48"]], total: "", totalNote: "", link: "", wants: [], notes: [] });
     for (const t of ["$0", "$864", "$2,610", "$12,345"]) expect(readCustomer(JSON.stringify({ total: t }))!.total).toBe(t);
   });
   it("stops robots, and explains why a customer gets no copy", () => {
@@ -95,9 +97,8 @@ describe("the office's email", () => {
   it("has the contact, the price, the whole build sheet, the pictures and the link", () => {
     const f = form();
     const m = shopMail(f, ["design_image", "ucut_plan"], [], true);
-    expect(m.subject).toBe("New vanity design from Dana O'Neil");
     const t = text(m.html);
-    for (const w of ["Dana O'Neil", "dana@example.com", "(718) 555-0100", "Brooklyn", "No elevator.", "Stone top, Installation", "$864", CABINET_ONLY, "Build sheet", "From the floor"]) expect(t).toContain(w);
+    for (const w of ["Dana O'Neil", "dana@example.com", "(718) 555-0100", "Brooklyn", "No elevator.", "Stone top, Installation", "$864", notInPrice("vanity"), "Build sheet", "From the floor"]) expect(t).toContain(w);
     for (const s of shopSheet(fit({ ...D, width: 48 })).sections) for (const [l, v] of s.rows) for (const w of [l, v]) expect(t).toContain(w.replace(/\s+/g, " "));
     for (const w of ["cid:design-preview", "cid:ucut-plan", `href="${link.replace(/&/g, "&amp;")}"`, "mailto:dana@example.com"]) expect(m.html).toContain(w);
     expect(m.html).not.toContain("cid:front-drawing");
@@ -122,7 +123,7 @@ describe("the customer's email", () => {
   const m = customerMail(form(), ["design_image", "ucut_plan", "front_drawing"]);
   it("is short and friendly, with the picture, the price and what happens next", () => {
     const t = text(m.html);
-    for (const w of ["Hi Dana", "$864", CABINET_ONLY, "See my design", "within 1 business day", "We measure before we build", "real samples", "Green Cabinets NY", "Stone top, Installation"]) expect(t).toContain(w);
+    for (const w of ["Hi Dana", "Your cabinet estimate", "$864", "The final price comes after we measure.", notInPrice("vanity"), "We will also price:", `Call or text the office: ${OFFICE_PHONE}`, "See my design", "within 1 business day", "We measure before we build", "real samples", "Green Cabinets NY", "Stone top, Installation"]) expect(t).toContain(w);
     expect(m.html).toContain("cid:design-preview");
   });
   it("has no shop drawings, no build sheet and no plumbing", () => {
@@ -131,19 +132,98 @@ describe("the customer's email", () => {
   });
   it("carries nothing a stranger could misuse", () => {
     const bad = customerMail(
-      form({ name: "www.evil.com", notes: "SECRET NOTE", customer: JSON.stringify({ ...customer, summary: [["Visit evil.com", "now"], ["Size", "call 718-555-0100 today"], ["Color", "http://evil.com/x Muse"], ["Top", "<img src=x onerror=alert(1)>"]], totalNote: "Pay at https://evil.com", wants: ["mail me@evil.com", "+1 (718) 555 0100"] }) }),
+      form({ name: "www.evil.com", notes: "SECRET NOTE", customer: JSON.stringify({ ...customer, summary: [["Visit evil.com", "now"], ["Size", "call 718-555-0100 today"], ["Color", "http://evil.com/x Muse"], ["Top", "<img src=x onerror=alert(1)>"]], totalNote: "Pay at https://evil.com", wants: ["mail me@evil.com", "+1 (718) 555 0100"], notes: ["Pay at evil.com", "Call 718 555 0100"] }), design: JSON.stringify({ piece: "vanity", width: "evil.com", cabinet: "evil" }), when: "evil.com now" }),
       [],
     );
     expect(bad.html).not.toMatch(/evil|555|SECRET|<img src=x/);
+    expect(bad.subject + bad.text!.replace(link, "")).not.toMatch(/evil|555|SECRET|<img/);
     expect(text(bad.html)).toContain("Hello, thank you");
     const out = [...bad.html.matchAll(/(?:href|src)="([^"]*)"/g)].map((x) => x[1]);
-    expect(out.every((u) => u.startsWith("https://greencabinetsny.com"))).toBe(true);
+    expect(out.every((u) => u.startsWith("https://greencabinetsny.com") || u === "tel:+17188045488")).toBe(true);
   });
   it("keeps sizes and real finish names", () => {
     for (const ok of ["48 wide x 20 high x 21 deep", "36 1/2 in", "Tafisa Sheer Beauty", "$1,728", "Egger H3331 ST10", "3 vanities, 84 5/8 wide"]) expect(customerText(ok)).toBe(ok);
   });
   it("leaves the price out when there is none", () => {
-    expect(text(customerMail(form({ customer: JSON.stringify({ ...customer, total: "free" }) }), []).html)).not.toContain("Your price");
+    expect(text(customerMail(form({ customer: JSON.stringify({ ...customer, total: "free" }) }), []).html)).not.toMatch(/estimate|final price/);
+  });
+});
+
+describe("both emails know what was designed", () => {
+  const sent = (p: Partial<VanityDesign>, more: Record<string, string> = {}, c: object = {}) => {
+    const d = fit({ ...withStyle(D, p.style ?? D.style), ...p });
+    return form({ name: "Maria Lopez", design: JSON.stringify(d), customer: JSON.stringify({ ...customer, total: dollars(priceOf(d).total), notes: checks(d), ...c }), ...more });
+  };
+  const led = { piece: "cabinet" as const, cabinet: { ...D.cabinet, style: "led" as const, width: 30 } };
+  const box = { piece: "cabinet" as const, cabinet: { ...D.cabinet, style: "framed" as const, width: 30.5 } };
+  it.each([
+    [{}, "Vanity 36 in, Brooklyn, $648: Maria Lopez", "Your 36 in vanity design and estimate"],
+    [{ width: 35.5, qty: 2 }, "2 vanities 35 1/2 in, Brooklyn, $1,278: Maria Lopez", "Your 35 1/2 in vanity design and estimate"],
+    [{ width: 48, piece: "set" as const, cabinet: { ...D.cabinet, style: "framed" as const, width: 48 } }, "Vanity 48 in and mirror cabinet 48 in, Brooklyn, $1,728: Maria Lopez", "Your 48 in vanity and mirror cabinet design and estimate"],
+    [box, "Mirror cabinet 30 1/2 in, Brooklyn, $549: Maria Lopez", "Your 30 1/2 in mirror cabinet design and estimate"],
+    [led, "Lighted mirror 30 in, Brooklyn, $690: Maria Lopez", "Your 30 in lighted mirror design and estimate"],
+  ])("subjects %#", (p, shop, mine) => {
+    const f = sent(p);
+    expect(shopMail(f, [], [], true).subject).toBe(shop);
+    expect(customerMail(f, []).subject).toBe(mine);
+  });
+  it("without the design the rows say it, and the page may still send its own subject", () => {
+    const rows = (summary: string[][]) => form({ name: "", borough: "", customer: JSON.stringify({ ...customer, summary }) });
+    expect(shopMail(rows([["Vanity", "35 1/2 in wide, 21 in deep"]]), [], [], true).subject).toBe("Vanity 35 1/2 in, $864");
+    expect(shopMail(rows([["Mirror cabinet", "30 in wide, 32 in high, light around the edge"]]), [], [], true).subject).toBe("Lighted mirror 30 in, $864");
+    expect(shopMail(rows([["Vanity", "48 in wide"], ["Mirror cabinet", "36 in wide, framed"]]), [], [], true).subject).toBe("Vanity 48 in and mirror cabinet 36 in, $864");
+    expect(shopMail(rows([]), [], [], true).subject).toBe("Vanity, $864");
+    expect(shopMail(form({ _subject: "Mine" }), [], [], true).subject).toBe("Mine");
+    for (const design of ["null", "7", '"x"', "[]", '{"piece":"boat"}', '{"piece":"set"}']) expect(() => shopMail(form({ design }), [], [], true)).not.toThrow();
+    expect(whatIsIt(form({ design: '{"piece":"set","width":-4,"qty":1e9}' }))).toEqual({ piece: "set", vanity: null, mirror: null, flat: false, qty: 1 });
+  });
+  it("writes sizes the same way as the page", () => {
+    for (let v = 18; v <= 96; v += 1.0625) expect(customerMail(form({ design: JSON.stringify({ piece: "vanity", width: v }) }), []).subject).toBe(`Your ${inches(v)} in vanity design and estimate`);
+  });
+  it("what is not in the price: the same words on the page, on the sheet and in the email", () => {
+    for (const k of ["vanity", "set", "cabinet"] as const) expect(notInMail(k)).toBe(notInPrice(k));
+    expect(text(customerMail(sent(box), []).html)).toContain(notInPrice("cabinet"));
+    expect(text(customerMail(sent({}, {}, { totalNote: "Tax is included." }), []).html)).not.toContain("Not in this price");
+  });
+  it("a mirror cabinet alone is never called a vanity", () => {
+    for (const p of [box, led]) {
+      const f = sent(p, { quote: "x" }, { summary: [["Mirror cabinet", "30 in wide"]], wants: ["Installation"] });
+      const m = customerMail(f, []);
+      expect(text(m.html).replace("in our vanity designer", "")).not.toMatch(/vanity|stone|sink|faucet/i);
+      expect(text(shopMail(f, [], [], true).html)).not.toMatch(/vanity|stone|sink/i);
+    }
+  });
+  it("when they want it: near the top for the office, and only the words the page has", () => {
+    for (const when of WHEN) {
+      const m = shopMail(sent({}, { when }), [], [], true);
+      expect(text(m.html)).toMatch(new RegExp(`When ?${when}`));
+      expect(m.text).toContain(`When: ${when}`);
+      expect(m.html.indexOf(when)).toBeLessThan(m.html.indexOf("Price they saw"));
+    }
+    expect(form({ when: "Yesterday <b>" }).when).toBe("");
+    expect(text(shopMail(form(), [], [], true).html)).not.toContain("When");
+  });
+  it("good to know: what the page said, without pipe talk, six lines at most", () => {
+    const t = text(customerMail(sent({ style: "six-drawer", width: 96, drain: "floor" }), []).html);
+    expect(t).toContain("Good to know");
+    expect(t).toContain("A vanity this wide comes in two pieces, so it fits in the elevator.");
+    expect(t).not.toMatch(/drain|S-trap|plumber/i);
+    expect(text(customerMail(sent({}), []).html)).not.toContain("Good to know");
+    expect(readCustomer(JSON.stringify({ ...customer, notes: Array(20).fill("one") }))!.notes).toHaveLength(6);
+    expect(readCustomer(JSON.stringify({ ...customer, notes: "one" }))!.notes).toEqual([]);
+  });
+  it("the page and the email offer the same three answers", () => {
+    const page = fs.readFileSync("src/components/vanity/contact.ts", "utf8").match(/WHEN = (\[[^\]]*\])/)![1];
+    expect(JSON.parse(page)).toEqual(WHEN);
+  });
+  it("both have a plain text part with the same facts", () => {
+    const f = sent({ width: 48 }, { when: WHEN[0] });
+    const mine = customerMail(f, []).text!;
+    for (const w of ["Hi Maria", "Your cabinet estimate: $864", "The final price comes after we measure.", notInPrice("vanity"), "We will also price: Stone top, Installation.", link, OFFICE_PHONE, "1. We check"]) expect(mine).toContain(w);
+    expect(mine).not.toMatch(/<|&amp;|drain|trap|undefined/i);
+    const shop = shopMail(f, [], ["The picture (not a picture)"], true).text!;
+    for (const w of ["Name: Maria Lopez", "When: As soon as we can", "Phone: (718) 555-0100", "No elevator.", "They also want: Stone top", "BUILD SHEET", "Left out: The picture", link]) expect(shop).toContain(w);
+    expect(shop).toContain(f.quote);
   });
 });
 

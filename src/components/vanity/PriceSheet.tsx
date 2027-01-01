@@ -1,11 +1,13 @@
 import { ResponsiveSheet } from "@/components/plans/ui";
 import { dollars, priceOf } from "@/lib/vanity/price";
+import { notInPrice } from "@/lib/vanity/say";
 import { useVanity } from "./store";
 
 export function PriceSheet({ open, onClose, onQuote }: { open: boolean; onClose: () => void; onQuote: () => void }) {
   const design = useVanity((s) => s.design);
   const p = priceOf(design);
   const mirror = design.piece === "cabinet";
+  const notIn = notInPrice(design.piece).replace("Not in this price: ", "");
   return (
     <ResponsiveSheet
       open={open}
@@ -39,7 +41,7 @@ export function PriceSheet({ open, onClose, onQuote }: { open: boolean; onClose:
         </p>
         <p>
           <span className="mb-1 block font-medium text-ivory">Not in this price</span>
-          {mirror ? "Delivery, installation and sales tax." : `Stone top, sink, faucet, ${design.piece === "set" ? "" : "mirror, "}delivery, installation and sales tax.`} Your quote lists them.
+          {notIn.charAt(0).toUpperCase() + notIn.slice(1)}
         </p>
       </div>
       <p className="mt-5 font-display text-[0.92rem] leading-snug text-ivory/70">This is an estimate. The final price comes after we measure.</p>

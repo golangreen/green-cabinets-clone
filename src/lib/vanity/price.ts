@@ -1,5 +1,6 @@
 // The cabinet price, the same numbers the old designer used. Golan sets these: never change them here
 // without asking. The stone, sink, faucet and installation are quoted apart.
+import { isFlatMirror } from "./cabinet";
 import { finishOf } from "./catalog";
 import type { VanityDesign } from "./types";
 
@@ -12,6 +13,7 @@ export const LED = 150;
 export interface PriceLine {
   label: string;
   note?: string;
+  /** Whole dollars. All lines together are the total. */
   amount: number;
 }
 export interface Price {
@@ -51,10 +53,21 @@ export function priceOf(d: VanityDesign): Price {
   }
   if (d.piece !== "vanity") {
     const c = d.cabinet;
-    lines.push({ label: c.qty > 1 ? `${c.qty} mirror cabinets` : "Mirror cabinet", note: times(c.width, c.qty), amount: c.width * rate * c.qty });
+    const flat = isFlatMirror(c);
+    lines.push({ label: c.qty > 1 ? `${c.qty} ${flat ? "lighted mirrors" : "mirror cabinets"}` : flat ? "Lighted mirror" : "Mirror cabinet", note: times(c.width, c.qty), amount: c.width * rate * c.qty });
     if (c.style === "framed-shelf") lines.push({ label: `Open shelves ${WHERE[c.shelf]}`, amount: c.shelf === "both" ? 2 * SHELF : SHELF });
     if (c.style !== "led" && c.openBase) lines.push({ label: "Open shelf at the bottom of the mirror cabinet", amount: SHELF });
     if (c.style === "led") lines.push({ label: "Light around the mirror", amount: LED });
   }
-  return { rate, lines, total: Math.round(lines.reduce((s, l) => s + l.amount, 0)) };
+  const total = Math.round(lines.reduce((s, l) => s + l.amount, 0));
+  return { rate, lines: wholeDollars(lines, total), total };
+}
+
+/** Lines in whole dollars that add up to the total. The dollars left over go to the lines that lost the most cents. */
+function wholeDollars(lines: PriceLine[], total: number): PriceLine[] {
+  const down = lines.map((l) => Math.floor(l.amount));
+  const cents = (i: number) => lines[i].amount - down[i];
+  const first = lines.map((_, i) => i).sort((a, b) => cents(b) - cents(a) || a - b);
+  const more = new Set(first.slice(0, total - down.reduce((s, v) => s + v, 0)));
+  return lines.map((l, i) => ({ ...l, amount: down[i] + (more.has(i) ? 1 : 0) }));
 }

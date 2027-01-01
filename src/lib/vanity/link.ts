@@ -2,7 +2,7 @@
 // Links and saves from the old designer (?s=, base64) still open.
 import { OWN_TOP, finishOf, stoneOf } from "./catalog";
 import { DEFAULT_DESIGN } from "./defaults";
-import { STYLES, fit, styleForWidth } from "./rules";
+import { STYLES, fit, leftOut, styleForWidth } from "./rules";
 import type { CabinetDesign, MetalId, VanityDesign } from "./types";
 
 type Plain = Exclude<keyof VanityDesign, "cabinet">;
@@ -54,7 +54,21 @@ function read(text: string, was: unknown, key: string, cabinet: boolean): unknow
   return words?.includes(text) ? text : was;
 }
 
-export function fromQuery(search: string): VanityDesign | null {
+/** The design in a link, and what it asked for that can not be built, in words for the customer. */
+export interface Opened {
+  design: VanityDesign;
+  left: string[];
+}
+export function openLink(search: string): Opened | null {
+  const asked = askedFor(search);
+  if (!asked) return null;
+  const design = fit(asked);
+  return { design, left: leftOut(asked, design) };
+}
+export const fromQuery = (search: string): VanityDesign | null => openLink(search)?.design ?? null;
+
+/** What the link says, before anybody checks that it can be built. */
+function askedFor(search: string): VanityDesign | null {
   const q = new URLSearchParams(search);
   const old = q.get("s");
   if (old && old.length > 40) return fromOldText(old);
@@ -72,13 +86,13 @@ export function fromQuery(search: string): VanityDesign | null {
     any = true;
     (d.cabinet as unknown as Record<string, unknown>)[p] = read(v, DEFAULT_DESIGN.cabinet[p], p, true);
   }
-  return any ? fit(d) : null;
+  return any ? d : null;
 }
 
 function fromOldText(text: string): VanityDesign | null {
   try {
     const raw = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
-    return fromOld(JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))));
+    return oldDesign(JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))));
   } catch {
     return null;
   }
@@ -86,6 +100,10 @@ function fromOldText(text: string): VanityDesign | null {
 
 /** A design saved by the designer that was here before 2027. */
 export function fromOld(o: unknown): VanityDesign | null {
+  const d = oldDesign(o);
+  return d && fit(d);
+}
+function oldDesign(o: unknown): VanityDesign | null {
   if (!o || typeof o !== "object") return null;
   const s = o as Record<string, unknown>;
   const n = (k: string, or: number) => (typeof s[k] === "number" && Number.isFinite(s[k]) ? (s[k] as number) : or);
@@ -96,7 +114,7 @@ export function fromOld(o: unknown): VanityDesign | null {
   const finish = finishOf(String(s.finish));
   const metal = (["brass", "black", "nickel", "chrome"].includes(String(s.hwfinish)) ? s.hwfinish : D.metal) as MetalId;
   const pos = (v: unknown) => (["left", "right", "both", "middle"].includes(String(v)) ? (v as "left") : null);
-  return fit({
+  return {
     ...D,
     piece: s.type === "medicine" ? "cabinet" : s.type === "both" ? "set" : "vanity",
     style,
@@ -112,7 +130,8 @@ export function fromOld(o: unknown): VanityDesign | null {
     finish: finish?.id ?? D.finish,
     handle: (["bar", "knob", "edge"].includes(String(s.hardware)) ? s.hardware : "channel") as VanityDesign["handle"],
     metal,
-    drain: s.trap === "strap" ? "floor" : "wall",
+    // the old page asked for a kind of trap, never where the pipe is
+    drain: s.trap === "strap" ? "floor" : "unsure",
     qty: n("vQty", 1),
     cabinet: {
       ...D.cabinet,
@@ -124,5 +143,5 @@ export function fromOld(o: unknown): VanityDesign | null {
       openBase: s.mbottom === "bottom",
       qty: n("mQty", 1),
     },
-  });
+  };
 }

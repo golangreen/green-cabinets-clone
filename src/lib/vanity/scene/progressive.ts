@@ -69,6 +69,16 @@ export class Progressive {
     this.show.uniforms.exposure.value = v;
   }
 
+  /** Let the graphics chip get ready for these things, as they will be drawn here. The page goes on meanwhile. */
+  prepare(what: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<unknown> {
+    const r = this.renderer;
+    const was = r.getRenderTarget();
+    r.setRenderTarget(this.sample);
+    const done = r.compileAsync(what, camera, scene);
+    r.setRenderTarget(was);
+    return done;
+  }
+
   setSize(w: number, h: number) {
     for (const t of [this.old, this.next, this.sample]) t.setSize(Math.max(1, w), Math.max(1, h));
     this.count = 0;
@@ -78,14 +88,14 @@ export class Progressive {
     this.count = 0;
   }
 
-  /** Draw one picture of the scene and fold it into the average. `cap` limits how much history counts. */
-  add(scene: THREE.Scene, camera: THREE.Camera, cap = Infinity) {
+  /** Draw one picture of the scene and fold it into the average. k: how much the new one counts (1: only it). */
+  add(scene: THREE.Scene, camera: THREE.Camera, k = 1 / (this.count + 1)) {
     const r = this.renderer;
     r.setRenderTarget(this.sample);
     r.render(scene, camera);
     this.mix.uniforms.tOld.value = this.old.texture;
     this.mix.uniforms.tNew.value = this.sample.texture;
-    this.mix.uniforms.k.value = 1 / (Math.min(this.count, cap) + 1);
+    this.mix.uniforms.k.value = this.count ? k : 1;
     this.pass(this.mix, this.next);
     [this.old, this.next] = [this.next, this.old];
     this.count++;
@@ -110,7 +120,10 @@ export class Progressive {
   }
 }
 
-/** Evenly spread points in the unit square (R2 sequence). */
-export function spread(i: number): [number, number] {
-  return [(0.5 + (i + 1) * 0.7548776662466927) % 1, (0.5 + (i + 1) * 0.5698402909980532) % 1];
+const point: [number, number] = [0, 0];
+/** Evenly spread points in the unit square (R2 sequence). The same pair of numbers is used again at the next call. */
+export function spread(i: number): readonly [number, number] {
+  point[0] = (0.5 + (i + 1) * 0.7548776662466927) % 1;
+  point[1] = (0.5 + (i + 1) * 0.5698402909980532) % 1;
+  return point;
 }

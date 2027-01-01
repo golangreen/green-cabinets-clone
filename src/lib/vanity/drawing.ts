@@ -1,10 +1,11 @@
 // Line drawings of a vanity as plain SVG text: a front view, and the drawer cuts with the pipe for the shop.
 // No outside files, no scripts: the same text goes in the page, in an email picture and in a print.
-import { layoutCabinet, type CabinetLayout } from "./cabinet";
+import { LED_THICK, layoutCabinet, type CabinetLayout } from "./cabinet";
 import { layoutVanity } from "./layout";
+import { vanityParts } from "./parts";
 import { inches } from "./price";
-import { VESSEL_H, styleOf } from "./rules";
-import { drainAnswer, drainOnUpright, pipeZone, shopBoxes, type ShopBox } from "./sheet";
+import { SCRIBE, VESSEL_H } from "./rules";
+import { drainAnswer, drainOnUpright, lookText, pipeZone, shopBoxes, type ShopBox } from "./sheet";
 import type { Rect, VanityDesign, VanityLayout } from "./types";
 
 const W = 1000;
@@ -15,6 +16,8 @@ const WOOD = "#F3EBDD";
 const STONE = "#E4E2DE";
 const BRASS = "#C6A15B";
 const PAPER = "#FFFFFF";
+const STRIP = "#D9B98A";
+const PLY = "#DFC79C";
 const FONT = "Arial, Helvetica, sans-serif";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -164,7 +167,7 @@ export function frontDrawing(d: VanityDesign): string {
   const box = (r: Rect, fill: string, st?: LineStyle) => s.rect(X(r.x0), Y(r.y1), (r.x1 - r.x0) * k, (r.y1 - r.y0) * k, fill, st);
 
   s.text(40, 34, "Front view", { size: 24, bold: true });
-  const words = [L ? `Vanity ${inches(L.W)} wide x ${inches(L.H)} high x ${inches(L.D)} deep` : "", M ? `${L ? "mirror" : "Mirror"} cabinet ${inches(M.W)} wide x ${inches(M.H)} high x ${inches(d.cabinet.depth)} deep` : ""].filter(Boolean).join(", ");
+  const words = [L ? `Vanity ${inches(L.W)} wide x ${inches(L.H)} high x ${inches(L.D)} deep` : "", M ? (M.led ? `${L ? "lighted" : "Lighted"} mirror ${inches(M.W)} wide x ${inches(M.H)} high x ${inches(LED_THICK)} thick` : `${L ? "mirror" : "Mirror"} cabinet ${inches(M.W)} wide x ${inches(M.H)} high x ${inches(d.cabinet.depth)} deep`) : ""].filter(Boolean).join(", ");
   s.text(40, 62, words, { size: 15 });
   s.text(40, 84, L ? "All sizes in inches. Heights are from the finished floor." : "All sizes in inches.", { size: 14, c: SOFT });
 
@@ -194,11 +197,21 @@ export function frontDrawing(d: VanityDesign): string {
   }
   if (left.length) flags(s, left, edge - 6, "left", head - 6, floor);
 
-  const dim = L ? L.W : M!.W;
-  const y = floor + 30;
-  for (const x of [-dim / 2, dim / 2]) s.line(X(x), (L ? Y(L.toeKick ? 0 : L.y0) : floor) + 5, X(x), y + 7, { c: THIN, w: 0.9 });
-  across(s, X(-dim / 2), X(dim / 2), y, [inches(dim)], "under", 17);
-  const end = labels(s, spots, y + 46);
+  let y = floor + 30;
+  const under = L ? Y(L.toeKick ? 0 : L.y0) + 5 : floor + 5;
+  const dim = (stops: number[], words: string[], size: number) => {
+    for (const x of stops) s.line(X(x), under, X(x), y + 7, { c: THIN, w: 0.9 });
+    words.forEach((t, i) => across(s, X(stops[i]), X(stops[i + 1]), y, [t], "under", size));
+    y += 44;
+  };
+  if (L) {
+    const box = L.cabX1 - L.cabX0;
+    const strips = L.scribeLeft || L.scribeRight;
+    if (L.split !== null) dim([L.cabX0, L.split, L.cabX1], [`Left piece ${inches(L.split - L.cabX0)}`, `Right piece ${inches(L.cabX1 - L.split)}`], 15);
+    dim([L.cabX0, L.cabX1], [strips ? `Cabinet ${inches(box)}` : inches(box)], 17);
+    if (strips) dim([-L.W / 2, L.W / 2], [`Space ${inches(L.W)}, with a loose ${inches(SCRIBE)} strip at the ${[L.scribeLeft && "left", L.scribeRight && "right"].filter(Boolean).join(" and the ")} wall`], 15);
+  } else dim([-M!.W / 2, M!.W / 2], [inches(M!.W)], 17);
+  const end = labels(s, spots, y + 2);
   return s.out(end + 20, `Front view. ${words}`);
 }
 
@@ -210,8 +223,9 @@ function drawFront(s: Sheet, d: VanityDesign, L: VanityLayout, k: number, X: Map
   // walls beside it
   if (d.wallLeft) s.rect(X(-half) - 9, Y(L.counterTop + 7), 9, (L.counterTop + 7) * k, "#D9D3C8", { c: THIN, w: 0.9 });
   if (d.wallRight) s.rect(X(half), Y(L.counterTop + 7), 9, (L.counterTop + 7) * k, "#D9D3C8", { c: THIN, w: 0.9 });
-  box({ x0: -half, x1: half, y0: L.y0, y1: L.y1 }, WOOD);
-  if (L.toeKick) box({ x0: -half + 0.01, x1: half - 0.01, y0: 0, y1: L.toeKick }, "#E6DCCB");
+  box({ x0: L.cabX0, x1: L.cabX1, y0: L.y0, y1: L.y1 }, WOOD);
+  if (L.toeKick) box({ x0: L.cabX0 + 0.01, x1: L.cabX1 - 0.01, y0: 0, y1: L.toeKick }, "#E6DCCB");
+  for (const [x0, x1] of [[-half, L.cabX0], [L.cabX1, half]]) if (x1 > x0) box({ x0, x1, y0: L.toeKick ? 0 : L.y0, y1: L.y1 }, STRIP, { w: 0.9 });
   box({ x0: -half - L.overLeft, x1: half + L.overRight, y0: L.y1, y1: L.counterTop }, STONE);
   if (d.sink !== "vessel" && !L.apron) box({ x0: -half - L.overLeft, x1: half + L.overRight, y0: L.counterTop, y1: L.counterTop + 4 }, "#F4F3F1", { c: THIN, w: 0.9 });
   for (const b of L.bays) {
@@ -225,7 +239,10 @@ function drawFront(s: Sheet, d: VanityDesign, L: VanityLayout, k: number, X: Map
   }
   if (L.base) {
     box(L.base, "#E6DCCB");
-    spots.push({ x0: X(L.base.x0), x1: X(L.base.x1), y0: Y(L.base.y1), y1: Y(L.base.y0), name: "Open shelf at the bottom", size: `${cut16(L.base.x1 - L.base.x0)} x ${cut16(L.base.y1 - L.base.y0)}` });
+    // a wide one comes apart here too: two uprights stand in the open shelf
+    for (const u of L.uprights) if (u.joint) box({ x0: u.x - L.t / 2, x1: u.x + L.t / 2, y0: L.base.y0, y1: L.base.y1 }, WOOD);
+    const places = L.split === null ? [[L.base.x0, L.base.x1]] : [[L.base.x0, L.split - L.t], [L.split + L.t, L.base.x1]];
+    for (const [x0, x1] of places) spots.push({ x0: X(x0), x1: X(x1), y0: Y(L.base.y1), y1: Y(L.base.y0), name: "Open shelf at the bottom", size: `${cut16(x1 - x0)} x ${cut16(L.base.y1 - L.base.y0)}` });
   }
   for (const f of L.fronts) {
     box(f, "#FBF7EF");
@@ -305,7 +322,7 @@ export function notchDrawing(d: VanityDesign): string {
   const L = layoutVanity(d);
   const boxes = shopBoxes(L);
   s.text(40, 34, "Drawer cuts and pipe", { size: 24, bold: true });
-  s.text(40, 62, `Vanity ${inches(L.W)} wide x ${inches(L.H)} high x ${inches(L.D)} deep, ${styleOf(d.style).name.toLowerCase()}. All sizes in inches.`, { size: 15 });
+  s.text(40, 62, `Vanity ${inches(L.W)} wide x ${inches(L.H)} high x ${inches(L.D)} deep, ${lookText(d)}. All sizes in inches.`, { size: 15 });
   s.text(40, 84, `Drain pipe: ${drainAnswer(d)}.`, { size: 15, bold: d.drain !== "wall" });
   let y = 118;
   const rows = [...new Set(boxes.filter((b) => b.cuts.length).map((b) => b.front.row))].sort((a, b) => a - b);
@@ -333,11 +350,11 @@ function planView(s: Sheet, d: VanityDesign, L: VanityLayout, boxes: ShopBox[], 
   const k = Math.min(594 / L.W, 13);
   const cx = 474;
   const X = (x: number) => cx + x * k;
-  const left = X(-L.W / 2);
-  const right = X(L.W / 2);
+  const left = X(L.cabX0);
+  const right = X(L.cabX1);
   const level = 28;
   s.text(40, top, title, { size: 17, bold: true });
-  s.text(40, top + 23, `Sink ${L.sinks.length > 1 ? "centers are" : "center is"} from the left end of the cabinet.`, { size: 14, c: SOFT });
+  s.text(40, top + 23, `Sink ${L.sinks.length > 1 ? "centers are" : "center is"} from the left end of the cabinet${L.scribeLeft ? ", not from the wall" : ""}.`, { size: 14, c: SOFT });
   const wall = top + 48 + L.sinks.length * level;
   const Z = (z: number) => wall + z * k;
   const edgeZ = L.D + L.overFront;
@@ -347,7 +364,8 @@ function planView(s: Sheet, d: VanityDesign, L: VanityLayout, boxes: ShopBox[], 
   s.rect(left, wall, right - left, L.D * k, "#FBF7EF");
   s.rect(left, wall, L.t * k, L.D * k, WOOD);
   s.rect(right - L.t * k, wall, L.t * k, L.D * k, WOOD);
-  for (const x of L.dividers) s.rect(X(x - L.t / 2), wall, L.t * k, (L.D - L.t) * k, WOOD);
+  for (const u of L.uprights) s.rect(X(u.x - L.t / 2), wall, L.t * k, u.z1 * k, WOOD);
+  for (const [x0, x1] of [[-L.W / 2, L.cabX0], [L.cabX1, L.W / 2]]) if (x1 > x0) s.rect(X(x0), Z(L.D - L.t), (x1 - x0) * k, L.t * k, STRIP, { w: 0.9 });
   const row = boxes[0]?.front.row;
   const shown = boxes.length ? L.fronts.filter((f) => f.row === row && f.kind !== "door") : L.fronts.filter((f) => f.row === 0);
   for (const f of shown) s.rect(X(f.x0), Z(L.D - L.t), (f.x1 - f.x0) * k, L.t * k, WOOD);
@@ -371,7 +389,7 @@ function planView(s: Sheet, d: VanityDesign, L: VanityLayout, boxes: ShopBox[], 
     } else s.rect(X(p.x - p.w / 2), Z(p.z - p.d / 2), p.w * k, p.d * k, "none", { c: THIN, w: 1.1, dash: "6 4" });
     s.line(X(p.x), y - 6, X(p.x), Z(L.drain.fromWall) + 10, { c: BRASS, w: 1.4, dash: "12 4 3 4" });
     s.line(X(p.x) - 10, Z(L.drain.fromWall), X(p.x) + 10, Z(L.drain.fromWall), { c: BRASS, w: 1.4 });
-    across(s, left, X(p.x), y, [inches(p.x + L.W / 2)], "over");
+    across(s, left, X(p.x), y, [inches(p.x - L.cabX0)], "over");
   });
   s.line(left, wall - 7, left, wall - 20 - (L.sinks.length - 1) * level, { c: THIN, w: 0.9 });
   flags(s, [{ y: wall, from: left - 26, text: "Wall" }, { y: Z(L.drain.fromWall), from: X(L.sinks[0].x) - 10, text: `Drain ${inches(L.drain.fromWall)}` }, { y: Z(L.D), from: left, text: `Front ${inches(L.D)}` }], left - 30, "left", wall - 2, Z(edgeZ) + 2);
@@ -441,12 +459,11 @@ function sideView(s: Sheet, d: VanityDesign, L: VanityLayout, boxes: ShopBox[], 
   // wall, floor, cabinet
   s.rect(x0 - 9, Y(tall) - 8, 9, floor - Y(tall) + 8, "#D9D3C8", { c: THIN, w: 0.9 });
   s.line(x0 - 9, floor, X(depth) + 24, floor, { w: 2 });
-  r(0.25, L.base ? D : D - t, L.y0, L.y0 + t, WOOD);
-  r(0.25, 4.25, L.y1 - t, L.y1, WOOD);
-  r(0, 0.5, L.y1 - 5.75, L.y1 - t, WOOD);
-  r(0.5, 0.75, L.y0 + t, L.y1 - t, WOOD);
-  if (L.toeKick) r(D - 3.75, D - 3, 0, L.toeKick, WOOD);
-  if (L.base) r(0.75, D, L.base.y1, L.base.y1 + t, WOOD);
+  // what stands beside the sink is drawn behind it, in dashes
+  const parts = vanityParts(d, L);
+  const cuts = (q: { x0: number; x1: number }) => q.x0 <= sink.x + 0.01 && q.x1 >= sink.x - 0.01;
+  for (const p of parts) if (p.name === "Front top rail" && !p.solids.some(cuts)) for (const q of p.solids.slice(0, 1)) r(q.z0, q.z1, q.y0, q.y1, "none", { c: THIN, dash: "4 3", w: 1 });
+  for (const p of parts) for (const q of p.solids) if (cuts(q)) r(q.z0, q.z1, q.y0, q.y1, p.group === "stone frame" || /^Hanging|^Front top/.test(p.name) ? PLY : WOOD);
   if (L.apron) {
     r(0, depth, L.counterTop - 1.1875, L.counterTop, STONE);
     r(depth - 1.1875, depth, L.y1, L.counterTop - 1.1875, STONE);
@@ -486,8 +503,10 @@ function sideView(s: Sheet, d: VanityDesign, L: VanityLayout, boxes: ShopBox[], 
 
   // where the drain may come out of the wall
   if (z.hidden) s.rect(x0 - 9, Y(z.high), 9, (z.high - z.low) * k, BRASS, { w: 1 });
-  const leftFlags: Flag[] = [{ y: Y(z.at), from: x0 - 9, text: `Drain, best ${inches(z.at)}`, bold: true }];
-  if (z.hidden) leftFlags.push({ y: Y(z.high), from: x0 - 9, text: `Drain, highest ${inches(z.high)}` }, { y: Y(z.low), from: x0 - 9, text: `Drain, lowest ${inches(z.low)}` });
+  const [isHigh, isLow] = [inches(z.at) === inches(z.high), inches(z.at) === inches(z.low)];
+  const leftFlags: Flag[] = [{ y: Y(z.at), from: x0 - 9, text: `Drain, best ${z.hidden && isHigh ? "and highest " : z.hidden && isLow ? "and lowest " : ""}${inches(z.at)}`, bold: true }];
+  if (z.hidden && !isHigh) leftFlags.push({ y: Y(z.high), from: x0 - 9, text: `Drain, highest ${inches(z.high)}` });
+  if (z.hidden && !isLow) leftFlags.push({ y: Y(z.low), from: x0 - 9, text: `Drain, lowest ${inches(z.low)}` });
   leftFlags.push({ y: Y(z.trapBottom), from: X(z.fromWall - bend), text: `Bottom of the trap ${inches(z.trapBottom)}` });
   flags(s, leftFlags, x0 - 12, "left", Y(tall), floor - 4);
   const rightFlags: Flag[] = [
