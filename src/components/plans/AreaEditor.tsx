@@ -32,6 +32,8 @@ export interface AreaEditorProps {
   sample?: boolean;
   /** Their plan is on this device: the kitchen is matched to it. */
   hasPlans?: boolean;
+  /** Their plan as a picture, for a phone with no room beside the questions: it opens where the kitchen is matched. */
+  plan?: ReactNode;
   className?: string;
 }
 
@@ -47,7 +49,7 @@ function isTyping(el: Element | null): boolean {
   return el instanceof HTMLInputElement && !["button", "checkbox", "radio", "range", "submit"].includes(el.type);
 }
 
-export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, sample, hasPlans, className }: AreaEditorProps) {
+export function AreaEditor({ area: input, onChange, drawing = true, nameField = true, sample, hasPlans, plan, className }: AreaEditorProps) {
   const area = useMemo(() => completeArea(input), [input]);
   const layout = useMemo(() => {
     try {
@@ -81,7 +83,7 @@ export function AreaEditor({ area: input, onChange, drawing = true, nameField = 
         </div>
       )}
       {area.check && checkNote(area)}
-      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen, typed) => put({ ...area, kitchen }, typed)} area={area} layout={layout} hint={hint} hasPlans={hasPlans} />}
+      {area.kind === "kitchen" && <KitchenFields k={area.kitchen!} set={(kitchen, typed) => put({ ...area, kitchen }, typed)} area={area} layout={layout} hint={hint} hasPlans={hasPlans} plan={plan} />}
       {area.kind === "vanity" && <VanityFields v={area.vanity!} set={(vanity, typed) => put({ ...area, vanity }, typed)} hint={hint} />}
       {area.kind === "closet" && <ClosetFields c={area.closet!} set={(closet, typed) => put({ ...area, closet }, typed)} hint={hint} />}
       {area.kind === "paneling" && <PanelingFields p={area.paneling!} set={(paneling, typed) => put({ ...area, paneling }, typed)} hint={hint} />}
@@ -261,6 +263,7 @@ function KitchenFields({
   layout,
   hint,
   hasPlans,
+  plan,
 }: {
   k: KitchenSpec;
   set: Put<KitchenSpec>;
@@ -268,6 +271,7 @@ function KitchenFields({
   layout: AreaLayout | null;
   hint: SizeHint;
   hasPlans?: boolean;
+  plan?: ReactNode;
 }) {
   const [moved, setMoved] = useState("");
   // A size or an answer changed: what stands where changes with it, or we say that it could not.
@@ -435,7 +439,7 @@ function KitchenFields({
           {moved}
         </Note>
       )}
-      <MatchPlan area={area} k={k} set={save} names={names} hasPlans={hasPlans} />
+      <MatchPlan area={area} k={k} set={save} names={names} hasPlans={hasPlans} plan={plan} />
 
       <div className="space-y-5">
         {!k.drawn && <YesNo label="Cabinets on the wall above the counter?" value={k.uppers} onChange={(uppers) => set({ ...k, uppers })} />}

@@ -1,8 +1,8 @@
 // "Match my plan": the cabinets of each wall as a row of pieces, left to right as you stand in the
 // room. Tap one, then move it, change it or take it out. The picture, the drawings and the price
 // follow (KitchenSpec.drawn). The rules are in lib/plans/matchPlan.ts.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, CookingPot, Droplet, Minus, Plus, Refrigerator, Trash2, Undo2, WashingMachine } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, CookingPot, Droplet, FileSearch, Minus, Plus, Refrigerator, Trash2, Undo2, WashingMachine } from "lucide-react";
 import type { Area, AreaLayout, DrawnFloor, DrawnFloorKind, KitchenSpec } from "@plans/types.ts";
 import { DRAWN_FLOOR, DRAWN_ISLAND, DRAWN_PENINSULA, drawnCheck, drawnFromLayout } from "@plans/drawn.ts";
 import { layoutArea } from "@plans/layout.ts";
@@ -32,7 +32,7 @@ function num(v: number): string {
 
 const TITLE = "font-display text-[1.05rem] font-medium text-ivory";
 
-export function MatchPlan({ area, k, set, names, hasPlans }: { area: Area; k: KitchenSpec; set: (k: KitchenSpec) => void; names: string[]; hasPlans?: boolean }) {
+export function MatchPlan({ area, k, set, names, hasPlans, plan }: { area: Area; k: KitchenSpec; set: (k: KitchenSpec) => void; names: string[]; hasPlans?: boolean; plan?: ReactNode }) {
   const title = useId();
   const start = () => {
     const { drawn: _old, ...plain } = k;
@@ -41,7 +41,7 @@ export function MatchPlan({ area, k, set, names, hasPlans }: { area: Area; k: Ki
   return (
     <section aria-labelledby={title} className="rounded-2xl border border-white/12 bg-white/[0.03] p-4">
       {k.drawn ? (
-        <Pieces titleId={title} area={area} k={k} set={set} names={names} onReset={() => set({ ...k, drawn: undefined })} />
+        <Pieces titleId={title} plan={plan} area={area} k={k} set={set} names={names} onReset={() => set({ ...k, drawn: undefined })} />
       ) : (
         <>
           <h3 id={title} className={TITLE}>
@@ -57,11 +57,12 @@ export function MatchPlan({ area, k, set, names, hasPlans }: { area: Area; k: Ki
   );
 }
 
-function Pieces({ titleId, area, k, set, names, onReset }: { titleId: string; area: Area; k: KitchenSpec; set: (k: KitchenSpec) => void; names: string[]; onReset: () => void }) {
+function Pieces({ titleId, plan, area, k, set, names, onReset }: { titleId: string; plan?: ReactNode; area: Area; k: KitchenSpec; set: (k: KitchenSpec) => void; names: string[]; onReset: () => void }) {
   const all = places(k);
   const [spot, setSpot] = useState<Spot>({ at: 0, i: -1 });
   const [picking, setPicking] = useState<"change" | "add" | null>(null);
   const [before, setBefore] = useState<KitchenSpec[]>([]);
+  const [seePlan, setSeePlan] = useState(false);
   const at = all.includes(spot.at) ? spot.at : 0;
   const list = listOf(k.drawn!, at);
   const i = spot.at === at && spot.i >= 0 && spot.i < list.length ? spot.i : -1;
@@ -115,6 +116,15 @@ function Pieces({ titleId, area, k, set, names, onReset }: { titleId: string; ar
         )}
       </div>
       <p className="mt-1 font-display text-[0.95rem] leading-snug text-ivory/75">{at === DRAWN_ISLAND ? "The side you cook at, left to right." : "Left to right, as you look at the wall."} Sizes are in inches.</p>
+
+      {plan && (
+        <>
+          <button type="button" aria-expanded={seePlan} onClick={() => setSeePlan((on) => !on)} className="plan-press mt-2 inline-flex min-h-[44px] items-center gap-2 font-display text-[0.95rem] text-ivory underline underline-offset-4">
+            <FileSearch className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" /> {seePlan ? "Hide my plan" : "See my plan here"}
+          </button>
+          {seePlan && <div className="mb-1 mt-1">{plan}</div>}
+        </>
+      )}
 
       {all.length > 1 && (
         <ChoiceGroup

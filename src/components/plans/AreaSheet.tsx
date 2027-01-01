@@ -94,7 +94,7 @@ export function AreaSheet({ area, open, onClose, isNew }: { area: Area | null; o
   const editor = (
     <div ref={fields}>
       <SizesAsked.Provider value={asked}>
-        <AreaEditor area={draft} onChange={change} sample drawing={!pages} hasPlans={hasPlans} />
+        <AreaEditor area={draft} onChange={change} sample drawing={!pages} hasPlans={hasPlans} plan={drawer && !pages && hasPlans ? <PlanPeek startPage={startPage} className="h-[max(200px,34dvh)]" /> : undefined} />
       </SizesAsked.Provider>
     </div>
   );
