@@ -127,6 +127,7 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
   { text: "Sinks and faucets", for: ["kitchen", "vanity", "bar"] },
   { text: "Plumbing and gas hookups", for: ["kitchen", "vanity", "bar"] },
   { text: "Electrical" },
+  { text: "Wall tile", for: ["kitchen", "vanity", "bar"] },
   { text: "Trim up to the ceiling", for: ["kitchen"] },
   { text: "Removing old cabinets" },
   { text: "Permits" },

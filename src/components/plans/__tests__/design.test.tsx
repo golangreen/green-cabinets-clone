@@ -118,3 +118,29 @@ describe("a drawing up close", () => {
     expect(within(box).getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 });
+
+describe("a tight kitchen", () => {
+  it("gets one change that helps, made with one tap and taken back with one", () => {
+    const { id } = S().addArea("kitchen");
+    const a = S().spec.areas[0];
+    S().updateArea(id, { ...a, kitchen: { ...a.kitchen!, shape: "one-wall", walls: [120], island: undefined, tallUnits: 0 } });
+    step();
+    const before = S().spec.areas[0].kitchen;
+    fireEvent.click(screen.getByRole("button", { name: "Use a 30 in fridge" }));
+    expect(S().spec.areas[0].kitchen!.appliances.fridgeWidth).toBe(30);
+    expect(screen.getByText(/^Done\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(S().spec.areas[0].kitchen).toEqual(before);
+    expect(screen.getByRole("button", { name: "Use a 30 in fridge" })).toBeInTheDocument();
+  });
+
+  it("the materials list says what stone goes on the wall", () => {
+    S().addArea("kitchen");
+    const first = step();
+    expect(screen.getByText("Raphael Stone · 4 inch stone backsplash")).toBeInTheDocument();
+    first.unmount();
+    S().setMaterials({ splash: "full" });
+    step();
+    expect(screen.getByText("Raphael Stone · Stone up to the wall cabinets")).toBeInTheDocument();
+  });
+});

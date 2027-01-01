@@ -175,7 +175,7 @@ export function receiptEmail(input: {
   const byPrice = new Map(price.areas.map((a) => [a.areaId, a]));
   const byHand = Boolean(price.handPriced);
   const areaRows: Array<[string, string, boolean?]> = spec.areas.map((area) => {
-    const mats = stripUrls(customerMaterialsLine(areaMaterials(spec, area), area.kind));
+    const mats = stripUrls(customerMaterialsLine(areaMaterials(spec, area), area));
     const r = byPrice.get(area.id);
     return [
       `${esc(labels.get(area.id) || "Cabinets")}${mats ? `<br><span style="font-size:13px;color:${C.muted};">${esc(mats)}</span>` : ""}`,
@@ -225,7 +225,7 @@ export function ownerEmail(input: {
   role: string;
   customer: Record<string, string | undefined>;
   spec: ProjectSpec;
-  report: CostReport & { extras?: Array<{ label: string; price: number; cost: number }>; minimumAdded?: number };
+  report: CostReport & { extras?: Array<{ label: string; price: number; cost: number }>; minimumAdded?: number; heldAdded?: number };
   flags: Flag[];
   files: Array<{ kind: string; name: string; url: string }>;
   heroUrl?: string;
@@ -243,6 +243,7 @@ export function ownerEmail(input: {
   const cp = report.customer;
   const extrasList = report.extras || [];
   const minimumAdded = Number(report.minimumAdded || 0);
+  const heldAdded = Number(report.heldAdded || 0);
   const summary = areaSummary(spec) || "Plans";
   const hand = cp.handPriced;
   const shown = hand ? `no price (we price this one by hand: ${esc(hand.reason)})` : `<strong>${range(cp.total.low, cp.total.high)}</strong>`;
@@ -286,7 +287,7 @@ export function ownerEmail(input: {
       return `<tr><td style="padding:10px 12px;border-top:1px solid ${C.line};font-family:${SANS};font-size:14px;line-height:20px;color:${C.text};">
         <strong>${esc(a.name)}</strong> <span style="color:${C.muted};">(${esc(a.kind)}${conf})</span><br>
         ${esc(sizeWords(a))}<br>
-        <span style="color:${C.muted};">${esc(materialsLine(m, a.kind))}</span><br>
+        <span style="color:${C.muted};">${esc(materialsLine(m, a))}</span><br>
         ${r ? `Shown: ${range(r.low, r.high)}` : ""}${pa ? ` &middot; sell ${money(pa.sell)} &middot; cost ${money(pa.cost)}` : ""}
         ${a.check ? `<br><span style="color:${C.warn};">Check: ${esc(a.check)}</span>` : ""}
       </td></tr>`;
@@ -309,6 +310,7 @@ export function ownerEmail(input: {
     [`Contingency ${pct(report.rates.contingency)}`, money(t.contingency)],
     ["Floor (no profit)", money(t.floor), true],
     [`Profit ${pct(report.rates.profit)}`, money(t.profit)],
+    ...(heldAdded > 0 ? ([["Held at the price of a slightly smaller kitchen", money(heldAdded)]] as Array<[string, string]>) : []),
     ...(minimumAdded > 0 ? ([["Added to reach the minimum job", money(minimumAdded)]] as Array<[string, string]>) : []),
     ["Sell", money(t.sell), true],
     ["Margin", pct(t.margin)],

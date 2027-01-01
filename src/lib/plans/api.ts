@@ -203,6 +203,7 @@ export interface EmailLog {
 export interface OwnerCostReport extends CostReport {
   extras?: Array<{ id: string; label: string; price: number; cost: number }>;
   minimumAdded?: number;
+  heldAdded?: number;
   tableVersion?: string;
 }
 

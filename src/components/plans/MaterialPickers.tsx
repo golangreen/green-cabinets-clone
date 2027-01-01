@@ -387,6 +387,39 @@ export function CounterPicker({
   );
 }
 
+// ------------------------------------------------------------ backsplash
+
+/** The stone on a kitchen's wall behind the counter: a low strip, or all the way up. */
+export function BacksplashPicker({ value, onChange, change }: { value: "low" | "full"; onChange: (v: "low" | "full") => void; change?: Change<"low" | "full"> }) {
+  const id = useId();
+  const hint = (v: "low" | "full", words: string) => {
+    const more = v === value ? undefined : change?.(v);
+    return more ? (
+      <>
+        {words}
+        <span className="mt-1 block text-ivory/85">{more}</span>
+      </>
+    ) : (
+      words
+    );
+  };
+  return (
+    <section aria-labelledby={id}>
+      <SectionTitle id={id}>Backsplash</SectionTitle>
+      <ChoiceGroup
+        labelledBy={id}
+        value={value}
+        onChange={onChange}
+        className="plan-tight grid-cols-2"
+        options={[
+          { value: "low", title: "Low strip", hint: hint("low", "4 inches of stone, paint above") },
+          { value: "full", title: "Full stone", hint: hint("full", "From the counter up to the wall cabinets") },
+        ]}
+      />
+    </section>
+  );
+}
+
 // ------------------------------------------------------------ handles
 
 export function HandleDrawing({ id, hex, className }: { id: HardwareStyle; hex: string; className?: string }) {

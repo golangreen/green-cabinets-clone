@@ -5,7 +5,7 @@ import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
 import { usePlanFlow, type FlowSpec } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
-import { CounterPicker, DoorPicker, FinishPicker, HandlePicker, InstallPicker } from "./MaterialPickers";
+import { BacksplashPicker, CounterPicker, DoorPicker, FinishPicker, HandlePicker, InstallPicker } from "./MaterialPickers";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
 import { priceChange, usePrice } from "./price";
@@ -42,7 +42,7 @@ function useDesktopPreviewHeight(): { ref: RefObject<HTMLDivElement>; height: nu
 
 /** Does a change to these materials show in a room of this kind? */
 function touches(kind: Area["kind"], patch: Partial<Materials>): boolean {
-  return Object.keys(patch).some((k) => (k === "counter" ? hasCounter(kind) : k === "hardware" ? kind !== "paneling" : true));
+  return Object.keys(patch).some((k) => (k === "counter" ? hasCounter(kind) : k === "splash" ? kind === "kitchen" || kind === "bar" : k === "hardware" ? kind !== "paneling" : true));
 }
 
 export function MaterialsStep({ focus }: { focus: boolean }) {
@@ -223,6 +223,9 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
           <DoorPicker value={editing.door} onChange={(door) => set({ door })} change={(door) => changeFor({ door })} />
           <FinishPicker value={editing.finish} onChange={(finish) => set({ finish })} change={(finish) => changeFor({ finish })} listFooter={listFooter} onList={setListOpen} />
           {counterRooms.length > 0 && <CounterPicker value={editing.counter} onChange={(counter) => set({ counter })} note={counterNote} change={(counter) => changeFor({ counter })} listFooter={listFooter} onList={setListOpen} />}
+          {counterRooms.some((a) => a.kind === "kitchen") && editing.counter !== "none" && editing.counter !== "own" && (
+            <BacksplashPicker value={editing.splash === "full" ? "full" : "low"} onChange={(splash) => set({ splash })} change={(splash) => changeFor({ splash })} />
+          )}
           {handleRooms.length > 0 && <HandlePicker value={editing.hardware} onChange={(hardware) => set({ hardware })} change={(hardware) => changeFor({ hardware })} />}
           <InstallPicker value={spec.install !== false} onChange={setInstall} adds={price && !price.handPriced ? price.install?.amount : undefined} />
         </div>

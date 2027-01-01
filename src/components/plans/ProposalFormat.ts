@@ -1,4 +1,5 @@
 // Price my plans: words and numbers shared by the proposal (customer) and review (owner) pages.
+import { splashWords } from "@plans/splash.ts";
 import type { Area, CostLine, CustomerPrice, LineKey, ProjectSpec } from "@plans/types.ts";
 import { AREA_WORDS, DOOR_STYLES, HARDWARE_STYLES, resolveMaterials } from "@plans/catalog.ts";
 import { roundPrice } from "@plans/sell.ts";
@@ -160,7 +161,7 @@ export function materialRows(spec: ProjectSpec, area: Area): MaterialRow[] {
     if (m.counter === "own") rows.push({ role: "counter", label: "Countertop", name: "Your own countertop", detail: "You supply it, we fit the cabinets to it" });
     else {
       const c = lookupFinish(m.counter);
-      rows.push({ role: "counter", label: "Countertop", name: c ? stoneName(c.name) : "Stone countertop", detail: "Raphael Stone", look: firstLookUrl(c), image: c?.thumb || c?.image, hex: c?.hex });
+      rows.push({ role: "counter", label: "Countertop", name: c ? stoneName(c.name) : "Stone countertop", detail: ["Raphael Stone", splashWords(m, area)].filter(Boolean).join(", "), look: firstLookUrl(c), image: c?.thumb || c?.image, hex: c?.hex });
     }
   }
   if (area.kind !== "paneling") {

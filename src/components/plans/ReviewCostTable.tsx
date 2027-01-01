@@ -19,6 +19,8 @@ const feet = (v: number) => `${Math.round(Number.isFinite(v) ? v : 0)} ft`;
 export type ReviewReport = CostReport & {
   extras?: Array<{ id: string; label: string; price: number; cost: number }>;
   minimumAdded?: number;
+  /** What keeps a bigger kitchen from costing less than a slightly smaller one. */
+  heldAdded?: number;
   installMinimumAdded?: number;
   installMinimumCost?: number;
 };
@@ -43,6 +45,9 @@ function extraGroup(report: ReviewReport): LineGroup | null {
   }
   if (report.minimumAdded && report.minimumAdded > 0) {
     rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Minimum job top-up", material: 0, labor: 0, sub: 0, cost: 0, sell: report.minimumAdded });
+  }
+  if (report.heldAdded && report.heldAdded > 0) {
+    rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Held at the price of a slightly smaller kitchen", material: 0, labor: 0, sub: 0, cost: 0, sell: report.heldAdded });
   }
   if (!rows.length) return null;
   const sum = (k: "labor" | "sub" | "cost" | "sell") => rows.reduce((s, r) => s + r[k], 0);

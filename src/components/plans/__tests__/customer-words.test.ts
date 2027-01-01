@@ -18,7 +18,7 @@ describe("what is included", () => {
   });
   it("answers what people ask on install day: old cabinets, gas, tax, the gap above the cabinets", () => {
     const kitchen = includedFor(true, "picked", ["kitchen"]).notIncluded;
-    for (const t of ["Plumbing and gas hookups", "Removing old cabinets", "Trim up to the ceiling", "Sales tax, if any"]) expect(kitchen).toContain(t);
+    for (const t of ["Plumbing and gas hookups", "Removing old cabinets", "Trim up to the ceiling", "Wall tile", "Sales tax, if any"]) expect(kitchen).toContain(t);
   });
   it("says nothing about sinks and stoves in a closet", () => {
     const closet = includedFor(true, undefined, ["closet"]).notIncluded.join(" ");

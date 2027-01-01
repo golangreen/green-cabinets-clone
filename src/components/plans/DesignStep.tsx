@@ -1,10 +1,11 @@
 // Step 4: your design. Every room in 3D, its drawings, its materials and
 // price; the total, what is included, how payment works.
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Lightbulb, Maximize2, Minus, Rotate3d } from "lucide-react";
 import type { Area, AreaKind, AreaLayout, CustomerPrice, HardwareStyle, LeftOut, Materials } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
-import { layoutArea } from "@plans/layout.ts";
+import { layoutArea, suggestFix, type KitchenFix } from "@plans/layout.ts";
+import { splashWords } from "@plans/splash.ts";
 import { lookupFinish } from "@/lib/plans/finishLookup";
 import { usePlanFlow } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,7 @@ function RoomSection({ area, materials, price, hand, onTurn }: { area: Area; mat
 
       <Drawings layout={layout} materials={materials} area={area} />
 
-      {area.kind === "kitchen" && layout.checks.length > 0 && <Guidance checks={layout.checks} leftOut={leftOutOf(area, layout)} />}
+      {area.kind === "kitchen" && layout.checks.length > 0 && <Guidance area={area} checks={layout.checks} leftOut={leftOutOf(area, layout)} />}
       <div className="h-5 sm:h-7" />
     </section>
   );
@@ -213,7 +214,7 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
     rows.push({
       k: "Countertop",
       v: counter ? counter.name : materials.counter === "own" ? "Your own countertop" : "No countertop",
-      sub: counter ? "Raphael Stone" : undefined,
+      sub: counter ? ["Raphael Stone", splashWords(materials, area)].filter(Boolean).join(" · ") : undefined,
       swatch: counter,
     });
   if (area.kind !== "paneling")
@@ -307,10 +308,35 @@ function Drawings({ layout, materials, area }: { layout: AreaLayout; materials: 
   );
 }
 
+/** What the one tap change did. */
+const FIX_DONE: Record<KitchenFix["id"], string> = {
+  fridge: "Done. The fridge is smaller now.",
+  range: "Done. The stove is smaller now.",
+  dishwasher: "Done. There is no dishwasher now.",
+};
+
 /** Kitchen planning in plain words: what works, and what we will suggest. */
-function Guidance({ checks, leftOut }: { checks: AreaLayout["checks"]; leftOut: LeftOut[] }) {
+function Guidance({ area, checks, leftOut }: { area: Area; checks: AreaLayout["checks"]; leftOut: LeftOut[] }) {
   const { good, fixes, closing } = customerChecks(checks, leftOut);
   const id = useId();
+  const updateArea = usePlanFlow((s) => s.updateArea);
+  // one change that makes a tight kitchen work better; a kitchen that follows their plan stays as they drew it
+  const fix = useMemo(() => (area.kitchen?.drawn ? undefined : suggestFix(area)), [area]);
+  const [done, setDone] = useState<{ fix: KitchenFix; before: Area } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const undo = useRef<HTMLButtonElement>(null);
+  const use = (f: KitchenFix) => {
+    setDone({ fix: f, before: area });
+    updateArea(area.id, { ...area, kitchen: f.kitchen });
+    requestAnimationFrame(() => undo.current?.focus({ preventScroll: true }));
+  };
+  const back = () => {
+    if (!done) return;
+    updateArea(area.id, done.before);
+    setDone(null);
+    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
+  };
+  const kept = done && area.kitchen === done.fix.kitchen;
   return (
     <section aria-labelledby={id} className="mx-5 mt-5 rounded-2xl border border-white/10 px-4 py-4 sm:mx-7 sm:px-5">
       <h4 id={id} className="font-display text-[0.95rem] font-medium text-ivory">
@@ -335,6 +361,23 @@ function Guidance({ checks, leftOut }: { checks: AreaLayout["checks"]; leftOut: 
             </li>
           ))}
         </ul>
+      )}
+      {kept ? (
+        <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 font-display text-[0.92rem] text-ivory">
+          <span>{FIX_DONE[done.fix.id]}</span>
+          <button ref={undo} type="button" onClick={back} className="plan-press inline-flex min-h-[44px] items-center underline decoration-brass underline-offset-4">
+            Undo
+          </button>
+        </p>
+      ) : (
+        fix && (
+          <div className="mt-4">
+            <p className="font-display text-[0.92rem] text-ivory/85">One change that helps:</p>
+            <button ref={button} type="button" onClick={() => use(fix)} className="lux-btn-ghost mt-2 !min-h-[48px] !px-5">
+              {fix.button}
+            </button>
+          </div>
+        )
       )}
       {closing && <p className="mt-3 font-display text-[0.92rem] text-stone">{closing}</p>}
     </section>

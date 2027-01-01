@@ -2,6 +2,7 @@
 // area into a real-looking photo that keeps the exact layout and camera and
 // uses exactly the picked finish and stone (their supplier photos go in as references).
 
+import { splashShown } from "../plans/splash.ts";
 import type { Area, Materials } from "../plans/types.ts";
 import { redact } from "./http.ts";
 import { materialName } from "./words.ts";
@@ -180,12 +181,22 @@ export function buildParts(input: {
     else counterLine = `The countertop is ${counter.name} stone, 1.5 inches thick.`;
   }
 
+  // the wall behind the counters: only the stone that is in the price
+  const wall = input.hasCounter ? splashShown(materials, area.kind) : "none";
+  const wallLine =
+    wall === "full"
+      ? "The same stone covers the wall from the countertop up to the wall cabinets and the hood, exactly where image 1 shows it. No tile."
+      : wall === "low"
+        ? "A 4 inch high strip of the same stone stands on the countertop along the wall. The wall above it is plain painted. No tile."
+        : "";
+
   const rules = [
     `Make a real photograph of ${s.room}, built exactly from image 1.`,
     "Keep exactly from image 1: the camera position, lens, angle and framing; the room shape; every cabinet's position, width, height and depth; the number of doors and drawers on every cabinet and how they are split; the countertop outline; the appliance positions; any openings and windows. Do not add, remove, merge, split, resize or move any cabinet, door, drawer, shelf, panel or appliance.",
     `Door style: ${DOOR[materials.door] || DOOR.slab}.`,
     finishLine,
     counterLine,
+    wallLine,
     input.hardware === "push"
       ? `Hardware: ${HARDWARE.push}.`
       : `Hardware: ${HARDWARE[input.hardware] || HARDWARE.brass}, placed where image 1 shows handles, the same on every door and drawer.`,

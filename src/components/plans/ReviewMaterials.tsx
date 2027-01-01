@@ -104,6 +104,14 @@ export function ReviewMaterials({ value, kind, own, onChange }: Props) {
           </span>
         </Field>
       )}
+      {counterOk && (!kind || kind === "kitchen" || kind === "bar") && value.counter !== "none" && value.counter !== "own" && (
+        <Field label={`Backsplash${mark("splash")}`}>
+          <SelectInput value={value.splash || "low"} onChange={(v) => onChange("splash", v)} ariaLabel="Backsplash">
+            <option value="low">4 inch stone strip</option>
+            <option value="full">Full stone</option>
+          </SelectInput>
+        </Field>
+      )}
     </div>
   );
 }

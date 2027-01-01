@@ -181,3 +181,28 @@ describe("a room removed", () => {
     expect(screen.queryByText("Bathroom vanity removed.")).toBeNull();
   });
 });
+
+describe("the backsplash", () => {
+  it("is a choice in a kitchen with a stone top: a low strip, or stone up to the wall cabinets", () => {
+    S().addArea("kitchen");
+    step();
+    const group = screen.getByRole("radiogroup", { name: "Backsplash" });
+    expect(within(group).getByRole("radio", { name: /^Low strip/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(group).getByRole("radio", { name: /^Full stone/ }));
+    expect(S().spec.materials.splash).toBe("full");
+    expect(within(group).getByRole("radio", { name: /^Full stone/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("is not asked without our stone, or in a job with no kitchen", () => {
+    const { id } = S().addArea("kitchen");
+    const first = step();
+    act(() => S().setMaterials({ counter: "own" }));
+    expect(screen.queryByRole("radiogroup", { name: "Backsplash" })).toBeNull();
+    first.unmount();
+    S().setMaterials({ counter: "raphael-montreux" });
+    S().removeArea(id);
+    S().addArea("vanity");
+    step();
+    expect(screen.queryByRole("radiogroup", { name: "Backsplash" })).toBeNull();
+  });
+});

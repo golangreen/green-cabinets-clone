@@ -1,5 +1,6 @@
 // Price my plans (server only): plain words for emails and prompts.
 
+import { splashWords } from "../plans/splash.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES, PAINT_COLORS, resolveMaterials } from "../plans/catalog.ts";
 import type { Area, Materials, ProjectSpec } from "../plans/types.ts";
 
@@ -68,14 +69,22 @@ export function areaMaterials(spec: ProjectSpec, area: Area): Materials {
   return resolveMaterials(spec, area);
 }
 
+/** The stone on the wall, in the middle of a sentence; nothing when none is priced. */
+function wallStone(m: Materials, area: Pick<Area, "kind" | "kitchen">): string[] {
+  const w = splashWords(m, area);
+  return w ? [w.replace(/^Stone/, "stone")] : [];
+}
+
 /** "Slim shaker doors, Tafisa Sheer Beauty, Raphael Stone Calacatta Statuario top, Brass handles" */
-export function materialsLine(m: Materials, kind: Area["kind"]): string {
+export function materialsLine(m: Materials, area: Pick<Area, "kind" | "kitchen">): string {
+  const kind = area.kind;
   const finish = materialName(m.finish);
   const fin = finish.brand === "Painted" ? `Painted ${finish.name.toLowerCase()}` : [finish.brand, finish.name].filter(Boolean).join(" ");
   const parts = [`${doorWords(m.door)} doors`, fin];
   if (kind === "kitchen" || kind === "vanity" || kind === "bar") {
     const c = materialName(m.counter);
     parts.push(m.counter === "none" || m.counter === "own" ? c.name : `${c.brand ? c.brand + " " : ""}${c.name} top`);
+    parts.push(...wallStone(m, area));
   }
   if (kind !== "paneling") parts.push(hardwareWords(m.hardware));
   return parts.join(", ");
@@ -98,7 +107,8 @@ function plainMaterial(id: string, generic: string, bare: string): string {
 }
 
 /** materialsLine for customer emails: only enum words and plainly shaped material names. */
-export function customerMaterialsLine(m: Materials, kind: Area["kind"]): string {
+export function customerMaterialsLine(m: Materials, area: Pick<Area, "kind" | "kitchen">): string {
+  const kind = area.kind;
   let fin: string;
   if (m.finish.startsWith("paint:")) {
     const paint = PAINT_COLORS.find((c) => c.id === m.finish);
@@ -111,6 +121,7 @@ export function customerMaterialsLine(m: Materials, kind: Area["kind"]): string 
     if (m.counter === "none") parts.push("No countertop");
     else if (m.counter === "own") parts.push("Your own countertop");
     else parts.push(`${plainMaterial(m.counter, "", "Stone")} top`);
+    parts.push(...wallStone(m, area));
   }
   if (kind !== "paneling") parts.push(hardwareWords(m.hardware));
   return parts.join(", ");

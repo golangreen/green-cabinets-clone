@@ -52,3 +52,11 @@ describe("the owner's email", () => {
     expect(needsDeliveryCheck({ install: false }, "")).toBe(false);
   });
 });
+
+describe("the stone on the wall", () => {
+  it("both emails say which backsplash is in the price", () => {
+    expect(receipt(spec())).toContain("4 inch stone backsplash");
+    expect(receipt(spec({ materials: { ...DEFAULT_MATERIALS, splash: "full" } }))).toContain("stone up to the wall cabinets");
+    expect(receipt(spec({ materials: { ...DEFAULT_MATERIALS, counter: "own" } }))).not.toMatch(/backsplash|stone up/);
+  });
+});

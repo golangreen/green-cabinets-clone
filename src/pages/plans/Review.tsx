@@ -135,10 +135,12 @@ export function roomNumbers(model: ReviewModel, finalNow?: number): { numbers: M
 
   const extras = (model.pricing.extras || []).reduce((s, x) => s + (Number(x.price) || 0), 0);
   const minimum = model.pricing.minimumAdded || 0;
+  const held = model.pricing.heldAdded || 0;
   const total = model.pricing.totals.sell;
   const rows: PriceSummary["rows"] = areas.map((a) => ({ label: a.name || "Room", sell: numbers.get(a.id)?.sell || 0 }));
   if (project) rows.push({ label: "Delivery and design", sell: project, note: "whole project" });
   if (extras) rows.push({ label: "Added items", sell: extras });
+  if (held > 0.5) rows.push({ label: "Held at the price of a slightly smaller kitchen", sell: held });
   if (minimum > 0.5) rows.push({ label: "Minimum job top-up", sell: minimum });
   const rest = total - rows.reduce((s, r) => s + r.sell, 0);
   if (Math.abs(rest) >= 0.5) rows.push({ label: "Rounding", sell: rest });
