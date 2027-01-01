@@ -90,6 +90,46 @@ export interface KitchenSpec {
   stops?: { left: boolean; right: boolean };
   /** Explicit cabinet list read from a plan with cabinet codes. When present, pricing uses it instead of the auto layout's lengths. */
   cabinets?: CabinetCode[];
+  /**
+   * The kitchen exactly as the plan draws it: what stands where, piece by piece. When present,
+   * the layout, the 3D, the drawings and the price follow it (drawn.ts) and nothing is moved.
+   * Missing: we plan the kitchen ourselves from the wall lengths.
+   */
+  drawn?: DrawnKitchen;
+}
+
+/** What can stand on the floor, in customer words: see DRAWN_FLOOR in drawn.ts. */
+export type DrawnFloorKind = "base" | "drawers" | "sink" | "corner" | "dishwasher" | "range" | "fridge" | "tall" | "oven" | "open" | "filler";
+/** What hangs above the counter. "open": nothing there (a window, bare wall). */
+export type DrawnUpperKind = "wall" | "hood" | "open" | "filler";
+
+export interface DrawnFloor {
+  kind: DrawnFloorKind;
+  /** Inches along the wall. A corner cabinet: the inches it takes on this wall, from the corner. */
+  width: number;
+  /** The code printed on the plan, if any. */
+  code?: string;
+}
+export interface DrawnUpper {
+  kind: DrawnUpperKind;
+  width: number;
+  /** Cabinet height when the plan shows it: 12, 15, 18, 24, 30, 36 or 42. Missing: KitchenSpec.upperHeight. */
+  height?: number;
+  code?: string;
+}
+/** One wall, left to right as you stand in the room and look at it. */
+export interface DrawnWall {
+  floor: DrawnFloor[];
+  /** From the same left end as `floor`. Missing: wall cabinets over the base cabinets, as we would hang them. Empty: none. */
+  upper?: DrawnUpper[];
+}
+export interface DrawnKitchen {
+  /** Same order as KitchenSpec.walls. */
+  walls: DrawnWall[];
+  /** The island's cabinet side, left to right as you stand at it. Missing: we fill it. */
+  island?: DrawnFloor[];
+  /** The peninsula's cabinet side, from the wall to the free end. Missing: we fill it. */
+  peninsula?: DrawnFloor[];
 }
 
 export interface VanitySpec {
