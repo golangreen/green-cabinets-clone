@@ -107,8 +107,10 @@ export interface DrawnFloor {
   kind: DrawnFloorKind;
   /** Inches along the wall. A corner cabinet: the inches it takes on this wall, from the corner. */
   width: number;
-  /** The code printed on the plan, if any. */
+  /** The code printed on the plan, if any. Drop it when the customer changes the kind or the width. */
   code?: string;
+  /** Front to back, only when the plan shows a shallower or deeper cabinet than usual (a 12 in deep pantry). */
+  depth?: number;
 }
 export interface DrawnUpper {
   kind: DrawnUpperKind;
@@ -130,6 +132,8 @@ export interface DrawnKitchen {
   island?: DrawnFloor[];
   /** The peninsula's cabinet side, from the wall to the free end. Missing: we fill it. */
   peninsula?: DrawnFloor[];
+  /** Which end of walls[0] the peninsula leaves from, as you look at that wall. Missing: right. */
+  peninsulaEnd?: "left" | "right";
 }
 
 export interface VanitySpec {
@@ -297,6 +301,11 @@ export interface Run {
   peninsula?: boolean;
   /** Sink centers along the run in run inches (vanity tops). Kitchens use the sink-base piece instead. */
   sinks?: number[];
+  /**
+   * Drawn kitchens only: bare floor the plan leaves between or beside the cabinets, [from, to] in run
+   * inches. No cabinet and no countertop there, and the cabinet sides that face it are finished.
+   */
+  gaps?: Array<[number, number]>;
 }
 
 export interface NkbaCheck {
@@ -344,6 +353,8 @@ export interface AreaLayout {
   stops?: { left: boolean; right: boolean };
   /** What was asked for and did not fit, so it is not in `runs`. Without a sink, stove or fridge the job is priced by hand. */
   leftOut?: LeftOut[];
+  /** True when the kitchen follows the plan's own arrangement (KitchenSpec.drawn): price and pictures are for its pieces. */
+  drawn?: true;
   /** Sub-type that changes how the area looks: paneling style ("flat" | "shaker" | "fluted"), built-in type ("bookcase" | "media" | ...), closet type ("reach-in" | "walk-in"), vanity mount ("floating" | "standing"). */
   variant?: string;
 }
