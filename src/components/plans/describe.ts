@@ -127,14 +127,21 @@ const NOT_IN_PRICE: Array<{ text: string; for?: AreaKind[] }> = [
  * The same lists for this job: delivery only moves installation to "not included", and a
  * countertop is listed where it belongs. Leave `counter` out for rooms that never have one.
  * `kinds` are the rooms of the job (a closet says nothing about sinks); left out, all lines show.
+ * `away`: it goes outside New York City, where the delivery price is told after we look at the distance.
  */
-export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[]): { included: string[]; notIncluded: string[] } {
+export function includedFor(install: boolean, counter?: "picked" | "none", kinds?: AreaKind[], away = false): { included: string[]; notIncluded: string[] } {
   const included = counter === "picked" ? [...INCLUDED.slice(0, 2), "Countertop", ...INCLUDED.slice(2)] : INCLUDED;
   const rest = NOT_IN_PRICE.filter((t) => !kinds || !t.for || t.for.some((k) => kinds.includes(k))).map((t) => t.text);
   const notIncluded = counter === "none" ? ["Countertop", ...rest] : rest;
   if (install) return { included, notIncluded };
-  return { included: included.filter((t) => t !== "Installation"), notIncluded: ["Installation", ...notIncluded] };
+  return {
+    included: included.filter((t) => t !== "Installation" && !(away && t === "Delivery")),
+    notIncluded: [...(away ? [AWAY_DELIVERY] : []), "Installation", ...notIncluded],
+  };
 }
+
+/** In the "not included" list of a job outside the city. */
+export const AWAY_DELIVERY = "Delivery outside New York City, we tell you its price first";
 
 /**
  * Natural and mineral slabs: each one has its own price, and the estimate uses one stone price.

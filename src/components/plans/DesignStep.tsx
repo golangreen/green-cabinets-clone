@@ -67,7 +67,7 @@ export function DesignStep({ focus }: { focus: boolean }) {
       </div>
 
       <div className="plan-wide">
-        <TotalBlock price={price} failed={failed} retry={retry} role={role} counter={counter} kinds={kinds} hardware={hardware} stone={counters.map(stoneNote).find(Boolean) || ""} />
+        <TotalBlock price={price} failed={failed} retry={retry} role={role || "homeowner"} counter={counter} kinds={kinds} hardware={hardware} stone={counters.map(stoneNote).find(Boolean) || ""} />
       </div>
 
       <ActionBar wide className="plan-bar-wide" top={<PriceLine price={price} failed={failed} retry={retry} row />}>

@@ -1,5 +1,6 @@
 // Small pieces of text with something to tap in them.
 import type { ReactNode } from "react";
+import type { Area } from "@plans/types.ts";
 import ObfuscatedPhone from "@/components/privacy/ObfuscatedPhone";
 
 export const ORDERS_EMAIL = "orders@greencabinetsny.com";
@@ -19,11 +20,20 @@ export function withEmailLink(text: string): ReactNode {
   );
 }
 
+/** Our phone number, to tap. */
+export const PhoneLink = ({ className, type }: { className?: string; type?: "tel" | "sms" }) => <ObfuscatedPhone encoded="NzE4ODA0NTQ4OA==" className={className} type={type} />;
+
+/** "Bathroom vanity × 2": the room's name wherever it is listed, with how many of it there are. */
+export function roomName(area: Pick<Area, "name">): string {
+  const n = Math.round(Number((area as { count?: number }).count) || 1);
+  return n > 1 ? `${area.name} × ${n}` : area.name;
+}
+
 /** Help from a person, on every step. */
 export function CallLine() {
   return (
     <p className="mt-4 text-center font-display text-[0.95rem] text-ivory/75">
-      Need help? Call <ObfuscatedPhone encoded="NzE4ODA0NTQ4OA==" className="plan-link text-ivory" />
+      Need help? Call <PhoneLink className="plan-link text-ivory" />
     </p>
   );
 }

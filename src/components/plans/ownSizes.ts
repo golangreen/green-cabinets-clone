@@ -17,6 +17,9 @@ export function sampleNote(area: Area): string {
   return `Still our sample size${ours.length === 1 ? "" : "s"}: ${each(ours)}. Change ${ours.length === 1 ? "it" : "them"} to yours.`;
 }
 
+/** "long wall 12 ft and side wall 9 ft": the sizes of a room that are still our samples, or "". */
+export const sampleSizes = (area: Area): string => each(mainSizes(area).filter((s) => s.ours));
+
 /** Every room that still has a sample size in it. */
 export const sampleRooms = (areas: Area[]): Area[] => areas.filter((a) => mainSizes(a).some((s) => s.ours));
 

@@ -9,6 +9,7 @@
 
 import { resendAuthHeaders, RESEND_GATEWAY_URL } from "../resendGateway.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../plans/types.ts";
+import { needsDeliveryCheck } from "../plans/area.ts";
 import type { Flag } from "./flags.ts";
 import { designCredit, feeWords, type Payment } from "../plans/paywall.ts";
 import { redact } from "./http.ts";
@@ -32,7 +33,11 @@ export function reviewPageUrl(id: string, adminToken: string): string {
   return `${siteUrl()}/price-my-plans/review/${id}#k=${adminToken}`;
 }
 
-export const HAND_PRICED_WORDS = "We price projects this size by hand. You will hear from us within 1 business day.";
+/** Why there is no price on screen, in the customer's own case: plans alone, a business, or a very big job. */
+export function handPricedWords(spec: Pick<ProjectSpec, "areas" | "projectType">): string {
+  const what = !spec.areas.length ? "your plans" : spec.projectType === "business" ? "business projects" : "projects this size";
+  return `We price ${what} by hand. You will hear from us within 1 business day.`;
+}
 
 /** Test mode: a customer at @resend.dev sends the owner report to Resend's test inbox. */
 export function isTestCustomer(email: string | undefined): boolean {
@@ -165,8 +170,12 @@ export function receiptEmail(input: {
   spec: ProjectSpec;
   price: CustomerPrice;
   pageUrl: string;
+  /** Goes outside New York City (needsDeliveryCheck): its delivery price is told after we look at the distance. */
+  away?: boolean;
 }): { subject: string; html: string } {
   const { spec, price } = input;
+  const plansOnly = spec.areas.length === 0;
+  const byHandWords = handPricedWords(spec);
   const labels = areaLabels(spec);
   const byPrice = new Map(price.areas.map((a) => [a.areaId, a]));
   const byHand = Boolean(price.handPriced);
@@ -182,25 +191,30 @@ export function receiptEmail(input: {
   const body = [
     h1("We got your plans"),
     p(
-      byHand
-        ? `${greet(input.firstName)} thank you for sending your design to Green Cabinets. Here is everything you picked.`
+      plansOnly
+        ? `${greet(input.firstName)} thank you for sending your plans to Green Cabinets. They are with us now.`
+        : byHand
+          ? `${greet(input.firstName)} thank you for sending your design to Green Cabinets. Here is everything you picked.`
         : `${greet(input.firstName)} thank you for sending your design to Green Cabinets. Here is the price range for everything you picked.`,
     ),
-    table(areaRows),
+    plansOnly ? "" : table(areaRows),
     callout(
       byHand
-        ? `<strong>${esc(HAND_PRICED_WORDS)}</strong>`
+        ? `<strong>${esc(byHandWords)}</strong>`
         : `<strong>Your final price comes within 1 business day, after we check your plans.</strong> ${
-            input.spec.install === false ? "It includes design, building and delivery. Installation is not included." : "It includes design, building, delivery and installation."
+            input.away
+              ? "It includes design and building. Installation is not included."
+              : input.spec.install === false ? "It includes design, building and delivery. Installation is not included." : "It includes design, building, delivery and installation."
           }`,
     ),
-    button(input.pageUrl, "See your design", true),
+    input.away ? callout("It goes outside New York City, so we look at the distance first. We tell you the delivery price before you pay anything.") : "",
+    button(input.pageUrl, plansOnly ? "See your page" : "See your design", true),
     p(`Questions or changes? Just reply to this email and we will help.`, 15),
   ].join("\n");
   if (byHand) {
     return {
       subject: "We got your plans: Green Cabinets",
-      html: frame({ preheader: HAND_PRICED_WORDS, body }),
+      html: frame({ preheader: byHandWords, body }),
     };
   }
   return {
@@ -327,7 +341,9 @@ export function ownerEmail(input: {
       )
     : p("No files were uploaded (sizes were typed in).", 14);
 
+  const away = needsDeliveryCheck(spec, customer.zip);
   const body = [
+    away ? callout(`<strong>Outside New York City, ZIP ${esc(customer.zip)}: delivery only.</strong> Check the distance and tell them the delivery price before they pay anything.`) : "",
     input.test ? callout("<strong>Test lead.</strong> The customer email is a Resend test address.") : "",
     input.receiptHeld ? callout("<strong>No receipt went to the customer.</strong> We had a lot of designs today, so we kept this lead but did not email them. Please write to them.") : "",
     h1(hand ? "New plans to price by hand" : "New plans priced"),

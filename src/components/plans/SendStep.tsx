@@ -2,33 +2,37 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, Paperclip } from "lucide-react";
 import { useSpamGuard } from "@/lib/spamGuard";
-import type { Area, CustomerPrice } from "@plans/types.ts";
+import type { Area, CustomerPrice, ProjectSpec } from "@plans/types.ts";
 import { resolveMaterials } from "@plans/catalog.ts";
-import { isHandOnly, missingPlanFiles, usePlanFiles, usePlanFlow, type ContactDraft, type Role, type Timing } from "@/lib/plans/store";
+import { isHandOnly, missingPlanFiles, usePlanFiles, usePlanFlow, type ContactDraft, type Place, type Role, type Timing } from "@/lib/plans/store";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { addressProblem, emailSuggestion, outsideArea, OUTSIDE_WORDS } from "./contact";
+import { addressProblem, awayWords, emailSuggestion, isOurZip, outsideArea, OUTSIDE_WORDS, zipOf, zipProblem } from "./contact";
 import { PHOTO_AI_WORDS, PRIVACY_WORDS, PRIVACY_WORDS_NO_AI } from "./describe";
+import { FIELD, fieldEdge } from "./fields";
 import { useReading } from "./reading";
 import { HAND_ONLY_TITLE, PriceLine } from "./PriceLine";
 import { ReAddPlans } from "./ReAddPlans";
 import { useRoomShots } from "./captures";
+import { SampleSizes } from "./SampleSizes";
 import { usePrice } from "./price";
-import { LIMIT_WORDS, PaymentNeededError, prepareDesign, sendDesign, type SendProgress, type SendStage } from "./submit";
+import { LIMIT_WORDS, PaymentNeededError, isAway, prepareDesign, sendDesign, type SendProgress, type SendStage } from "./submit";
 import { usePayFlow } from "./PaySheet";
 import { ActionBar, BackButton, ChoiceGroup, DIALOG, DIALOG_BODY, Note, StepHeading } from "./ui";
-import { ORDERS_EMAIL, withEmailLink } from "./words";
+import { ORDERS_EMAIL, PhoneLink, roomName, withEmailLink } from "./words";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-type Errors = Partial<Record<"name" | "email" | "address", string>>;
+type Box = "name" | "email" | "address" | "zip";
+type Errors = Partial<Record<Box, string>>;
+const BOXES: Box[] = ["name", "email", "address", "zip"];
 
 export function validateContact(c: ContactDraft): Errors {
   const e: Errors = {};
   if (!c.name.trim()) e.name = "Please add your name.";
   if (!EMAIL_RE.test(c.email.trim())) e.email = c.email.trim() ? "That email looks off. Please check it." : "Please add your email, so we can send your price.";
-  const where = addressProblem(c.address);
-  if (where) e.address = where;
+  const where = c.place === "away" ? zipProblem(c.zip) : addressProblem(c.address);
+  if (where) e[c.place === "away" ? "zip" : "address"] = where;
   return e;
 }
 
@@ -60,7 +64,7 @@ export function sendErrorWords(err: unknown): string {
 
 /** Any way to reach the person saved on this device (a shared computer shows "Not you?"). */
 export function hasSavedDetails(c: ContactDraft): boolean {
-  return Boolean(c.name.trim() || c.email.trim() || c.phone.trim() || c.address.trim() || c.notes.trim());
+  return Boolean(c.name.trim() || c.email.trim() || c.phone.trim() || c.address.trim() || c.zip.trim() || c.notes.trim());
 }
 
 export function SendStep({ focus }: { focus: boolean }) {
@@ -82,7 +86,28 @@ export function SendStep({ focus }: { focus: boolean }) {
   // The wait counts from when the person started the flow (or loaded the page), so
   // someone whose details were remembered can press Send right away.
   const { getGuard, honeypotProps } = useSpamGuard({ since: startedAt, fromPageLoad: true });
-  const [errors, setErrors] = useState<Errors>({});
+  // A red line shows for the boxes the person left (or sent) with a problem, and only while the
+  // problem is still there: fixing a box clears its line at once.
+  const wrong = validateContact(contact);
+  const [asked, setAsked] = useState<Partial<Record<Box, boolean>>>({});
+  const errors: Errors = Object.fromEntries(BOXES.filter((k) => asked[k] && wrong[k]).map((k) => [k, wrong[k]]));
+  const tried = useRef(false);
+  const leaving = useRef<number>();
+  useEffect(() => () => window.clearTimeout(leaving.current), []);
+  /** A moment after leaving a box, so a new line never moves the button a finger is on. */
+  const left = (k: Box) => {
+    window.clearTimeout(leaving.current);
+    leaving.current = window.setTimeout(() => {
+      const c = usePlanFlow.getState().contact;
+      if (k === "email") setEmailLeft(true);
+      if (validateContact(c)[k] && (c[k].trim() || tried.current)) setAsked((a) => ({ ...a, [k]: true }));
+    }, 250);
+  };
+  const type = (k: Box, v: string) => {
+    setContact({ [k]: v });
+    // They are fixing it: calm until they leave the box again.
+    setAsked((a) => (a[k] ? { ...a, [k]: false } : a));
+  };
   const [progress, setProgress] = useState<SendProgress | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -97,7 +122,19 @@ export function SendStep({ focus }: { focus: boolean }) {
   const [emailSure, setEmailSure] = useState("");
   const emailAsked = useRef("");
   const betterEmail = contact.email.trim() === emailSure ? null : emailSuggestion(contact.email);
-  const outside = !errors.address && outsideArea(contact.address);
+  const setPlace = usePlanFlow((s) => s.setPlace);
+  const placeId = useId();
+  const away = contact.place === "away";
+  /** A place they kept after we asked ("No, keep it as it is"). */
+  const [placeSure, setPlaceSure] = useState("");
+  const outside = !away && outsideArea(contact.address);
+  const ourZip = away && isOurZip(contact.zip);
+  const moveTo = (place: Place, patch: Partial<ContactDraft>) => {
+    setPlace(place);
+    setContact(patch);
+    // The button just pressed is gone: focus goes on to the box it filled in.
+    window.setTimeout(() => formRef.current?.querySelector<HTMLInputElement>(`[name="${place === "away" ? "zip" : "address"}"]`)?.focus({ preventScroll: true }), 0);
+  };
 
   // Make the pictures and drawings while the person types, so Send mostly just uploads.
   useEffect(() => {
@@ -116,10 +153,12 @@ export function SendStep({ focus }: { focus: boolean }) {
   }, [spec, files.length]);
 
   const submit = async () => {
+    window.clearTimeout(leaving.current);
+    tried.current = true;
     const e = validateContact(contact);
-    setErrors(e);
+    setAsked({ name: true, email: true, address: true, zip: true });
     if (Object.keys(e).length) {
-      const first = (["name", "email", "address"] as const).find((k) => e[k]);
+      const first = BOXES.find((k) => e[k]);
       formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus();
       return;
     }
@@ -148,6 +187,8 @@ export function SendStep({ focus }: { focus: boolean }) {
         areas: spec.areas.map((a) => ({ id: a.id, name: a.name })),
         viewToken: r.viewToken,
         handOnly,
+        files: files.map((f) => f.name),
+        away: isAway(spec, contact),
         receiptLimited: r.receiptLimited,
         receiptReason: r.receiptReason,
         skippedFiles: r.skippedFiles,
@@ -166,6 +207,8 @@ export function SendStep({ focus }: { focus: boolean }) {
           firstName: contact.name.trim().split(/\s+/)[0] || "",
           areas: spec.areas.map((a) => ({ id: a.id, name: a.name })),
           handOnly,
+          files: files.map((f) => f.name),
+          away: isAway(spec, contact),
           skippedFiles: err.skippedFiles,
           at: Date.now(),
         });
@@ -195,14 +238,7 @@ export function SendStep({ focus }: { focus: boolean }) {
             <Paperclip className="mt-0.5 h-5 w-5 shrink-0 text-brass" aria-hidden="true" />
             <span className="min-w-0">
               <span className="block text-ivory">{files.length === 1 ? "Your plan is attached" : "Your plans are attached"}</span>
-              <span className="block text-[0.85rem] text-stone [overflow-wrap:anywhere]">
-                {files.length <= 3
-                  ? files.map((f) => f.name).join(", ")
-                  : `${files
-                      .slice(0, 2)
-                      .map((f) => f.name)
-                      .join(", ")} and ${files.length - 2} more`}
-              </span>
+              <span className="block text-[0.85rem] text-stone [overflow-wrap:anywhere]">{fileNames(files.map((f) => f.name))}</span>
             </span>
           </p>
         )}
@@ -212,6 +248,12 @@ export function SendStep({ focus }: { focus: boolean }) {
             <p className="mt-1 font-display text-[0.95rem] leading-relaxed text-ivory/75">
               We look at your plans ourselves and send your price. {files.length === 1 ? "Your plan comes" : "Your plans come"} with this request.
             </p>
+            {files.length > 0 && (
+              <p className="mt-3 flex items-start gap-3 font-display text-[0.95rem] text-ivory/85">
+                <Paperclip className="mt-0.5 h-5 w-5 shrink-0 text-brass" aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{fileNames(files.map((f) => f.name))}</span>
+              </p>
+            )}
           </div>
         ) : (
           spec.areas.length > 0 && <Summary areas={spec.areas} price={price} failed={priceFailed} retry={retry} />
@@ -229,6 +271,7 @@ export function SendStep({ focus }: { focus: boolean }) {
         className="space-y-6"
       >
         <input {...honeypotProps} />
+        <SampleSizes />
         {remembered && hasSavedDetails(contact) && (
           <p className="-mb-2 font-display text-[0.88rem] text-stone">
             We kept your details from last time.{" "}
@@ -237,7 +280,7 @@ export function SendStep({ focus }: { focus: boolean }) {
               onClick={() => {
                 clearContact();
                 setRemembered(false);
-                setErrors({});
+                setAsked({});
                 formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus();
               }}
               className="plan-link text-ivory/85"
@@ -247,7 +290,7 @@ export function SendStep({ focus }: { focus: boolean }) {
           </p>
         )}
         <Field label="Your name" name="name" error={errors.name}>
-          {(p) => <input {...p} type="text" autoComplete="name" value={contact.name} onChange={(e) => setContact({ name: e.target.value })} />}
+          {(p) => <input {...p} type="text" autoComplete="name" value={contact.name} onBlur={() => left("name")} onChange={(e) => type("name", e.target.value)} />}
         </Field>
         <Field label="Email" name="email" error={errors.email} hint="Your price and design come here.">
           {(p) => (
@@ -260,12 +303,12 @@ export function SendStep({ focus }: { focus: boolean }) {
               spellCheck={false}
               value={contact.email}
               onFocus={() => setEmailLeft(false)}
-              onBlur={() => setEmailLeft(true)}
-              onChange={(e) => setContact({ email: e.target.value })}
+              onBlur={() => left("email")}
+              onChange={(e) => type("email", e.target.value)}
             />
           )}
         </Field>
-        {betterEmail && emailLeft && !errors.email && (
+        {betterEmail && emailLeft && !wrong.email && (
           <Note role="status" className="!mt-3">
             <p>
               Did you mean <span className="[overflow-wrap:anywhere]">{betterEmail}</span>?
@@ -283,22 +326,86 @@ export function SendStep({ focus }: { focus: boolean }) {
         <Field label="Phone" name="phone" optional hint="So we can still reach you if the email bounces.">
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ phone: e.target.value })} />}
         </Field>
-        <Field label="Address or ZIP code" name="address" error={errors.address} hint="Where the cabinets go.">
-          {(p) => <input {...p} type="text" autoComplete="street-address" value={contact.address} onChange={(e) => setContact({ address: e.target.value })} />}
-        </Field>
-        {outside && (
-          <Note role="status" className="!mt-3">
-            {OUTSIDE_WORDS}
-          </Note>
+        <div>
+          <p id={placeId} className="mb-2 font-display text-[0.95rem] text-ivory">
+            Where do the cabinets go?
+          </p>
+          <ChoiceGroup<Place>
+            labelledBy={placeId}
+            value={contact.place}
+            onChange={(place) => {
+              setPlace(place);
+              // What was typed already comes along.
+              if (place === "away" && !contact.zip) setContact({ zip: zipOf(contact.address) ?? "" });
+            }}
+            options={[
+              { value: "city", title: !away && spec.install === false ? "In New York City, delivery only" : "In New York City, we install it", hint: "Brooklyn, Manhattan, Queens or Staten Island" },
+              { value: "away", title: "Somewhere else in the USA, delivery only", hint: "You have your own installer" },
+            ]}
+          />
+        </div>
+        {away ? (
+          <>
+            <Field label="ZIP code" name="zip" error={errors.zip} hint="5 numbers, where the cabinets go.">
+              {(p) => (
+                <input
+                  {...p}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  maxLength={5}
+                  value={contact.zip}
+                  onBlur={() => left("zip")}
+                  onChange={(e) => type("zip", e.target.value.replace(/\D/g, "").slice(0, 5))}
+                />
+              )}
+            </Field>
+            {!ourZip ? (
+              <Note className="!mt-3">{awayWords(spec.areas.map((a) => a.kind))}</Note>
+            ) : (
+              placeSure !== contact.zip && (
+                <Note role="status" className="!mt-3">
+                  <p>{contact.zip} is in our area. We can measure and install there.</p>
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <button type="button" onClick={() => moveTo("city", { address: contact.address.trim() || contact.zip })} className="lux-btn-ghost !border-brass/70 !px-5">
+                      Yes, install it for me
+                    </button>
+                    <button type="button" onClick={() => setPlaceSure(contact.zip)} className="lux-btn-ghost !px-5">
+                      No, delivery only
+                    </button>
+                  </div>
+                </Note>
+              )
+            )}
+          </>
+        ) : (
+          <>
+            <Field label="Address or ZIP code" name="address" error={errors.address} hint="Where the cabinets go.">
+              {(p) => <input {...p} type="text" autoComplete="street-address" value={contact.address} onBlur={() => left("address")} onChange={(e) => type("address", e.target.value)} />}
+            </Field>
+            {outside && placeSure !== contact.address && (
+              <Note role="status" className="!mt-3">
+                <p>{OUTSIDE_WORDS}</p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <button type="button" onClick={() => moveTo("away", { zip: zipOf(contact.address) ?? "" })} className="lux-btn-ghost !border-brass/70 !px-5">
+                    Yes, delivery only
+                  </button>
+                  <button type="button" onClick={() => setPlaceSure(contact.address)} className="lux-btn-ghost !px-5">
+                    No, keep it as it is
+                  </button>
+                </div>
+              </Note>
+            )}
+          </>
         )}
 
         <div>
           <p id={roleId} className="mb-2 font-display text-[0.95rem] text-ivory">
-            I am a
+            I am a <span className="text-stone">(optional)</span>
           </p>
           <ChoiceGroup<Role>
             labelledBy={roleId}
-            value={contact.role}
+            value={contact.role || undefined}
             onChange={(role) => setContact({ role })}
             className="grid-cols-1 sm:grid-cols-3 book:!grid-cols-1"
             options={[
@@ -364,6 +471,8 @@ export function SendStep({ focus }: { focus: boolean }) {
 
       <SendingDialog
         progress={progress}
+        stages={sendStages(spec, handOnly)}
+        title={handOnly ? "Sending your plans" : "Sending your design"}
         error={sendError}
         onRetry={() => void submit()}
         onClose={() => {
@@ -379,17 +488,20 @@ export default SendStep;
 
 // ------------------------------------------------------------ what is being sent
 
+/** "a.pdf, b.jpg", or "a.pdf, b.pdf and 3 more". */
+const fileNames = (names: string[]) => (names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+
 /** The first room in 3D, the rooms and the price: what this request is about. */
 function Summary({ areas, price, failed, retry }: { areas: Area[]; price: CustomerPrice | null; failed: boolean; retry: () => void }) {
   const spec = usePlanFlow((s) => s.spec);
   const { shots, failed: noPicture } = useRoomShots(areas[0], resolveMaterials(spec, areas[0]));
-  const names = areas.map((a) => a.name);
+  const names = areas.map(roomName);
   return (
     <section aria-label="What you are sending" className="plan-summary mb-6 flex items-center gap-4 rounded-2xl border border-white/10 bg-ink p-3 sm:p-4">
       {!noPicture && (
         <div className="aspect-[4/3] w-[112px] shrink-0 overflow-hidden rounded-xl bg-[#141210] min-[390px]:w-[128px] sm:w-[176px]">
           {shots ? (
-            <img src={shots.angleUrl} alt={`3D view of the ${names[0].toLowerCase()}`} className="h-full w-full object-cover" />
+            <img src={shots.angleUrl} alt={`3D view of the ${areas[0].name.toLowerCase()}`} className="h-full w-full object-cover" />
           ) : (
             <div className="plan-shimmer h-full w-full" aria-hidden="true" />
           )}
@@ -437,10 +549,7 @@ function Field({
         name,
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describe,
-        className: cn(
-          "h-12 w-full rounded-xl border bg-white/[0.04] px-4 font-display text-[1rem] text-ivory placeholder:text-ivory/30 focus:outline-none focus-visible:outline-2 focus-visible:outline-brass",
-          error ? "border-[#E39B7B]" : "border-white/15",
-        ),
+        className: cn(FIELD, "w-full text-[1rem]", fieldEdge(Boolean(error))),
       })}
       {hint && !error && (
         <p id={`${id}-hint`} className="mt-1.5 font-display text-sm text-stone">
@@ -466,9 +575,31 @@ const STAGES: Array<{ id: SendStage; label: string }> = [
   { id: "finish", label: "Letting us know" },
 ];
 
-function SendingDialog({ progress, error, onRetry, onClose }: { progress: SendProgress | null; error: string | null; onRetry: () => void; onClose: () => void }) {
+/** Only what really happens for this request: no pictures to save without rooms, no pages to mark without plans. */
+export function sendStages(spec: Pick<ProjectSpec, "areas">, handOnly: boolean): typeof STAGES {
+  const marks = spec.areas.some((a) => a.sources?.length) && usePlanFiles.getState().pages.length > 0;
+  return STAGES.filter((s) => (s.id === "views" || s.id === "drawings" ? !handOnly && spec.areas.length > 0 : s.id === "pages" ? marks : true));
+}
+
+function SendingDialog({
+  progress,
+  stages,
+  title,
+  error,
+  onRetry,
+  onClose,
+}: {
+  progress: SendProgress | null;
+  stages: typeof STAGES;
+  title: string;
+  error: string | null;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
   const open = Boolean(progress) || Boolean(error);
-  const at = progress ? STAGES.findIndex((s) => s.id === progress.stage) : -1;
+  const order = (id: SendStage) => STAGES.findIndex((s) => s.id === id);
+  // A step that does not show (nothing to do in it) counts as the one after it.
+  const at = progress ? stages.findIndex((s) => order(s.id) >= order(progress.stage)) : -1;
   const pct = Math.round((progress?.fraction || 0) * 100);
   return (
     <Dialog
@@ -485,16 +616,21 @@ function SendingDialog({ progress, error, onRetry, onClose }: { progress: SendPr
         onInteractOutside={(e) => !error && e.preventDefault()}
       >
         <div className={DIALOG_BODY}>
-          <DialogTitle className="font-lux text-[1.9rem] font-medium leading-tight text-ivory">{error ? "We could not finish sending" : "Sending your design"}</DialogTitle>
+          <DialogTitle className="font-lux text-[1.9rem] font-medium leading-tight text-ivory">{error ? "We could not finish sending" : title}</DialogTitle>
           <DialogDescription className="mt-2 font-display text-[0.95rem] text-ivory/75">
-            {error ? withEmailLink(error) : "Please keep this page open. It takes less than a minute."}
+            {error ? withEmailLink(/nothing is lost/i.test(error) ? error : `${error} Nothing is lost.`) : "Please keep this page open. It takes less than a minute."}
           </DialogDescription>
+          {error && (
+            <p className="mt-1 font-display text-[0.95rem] text-ivory/75">
+              Or call us: <PhoneLink className="plan-link text-ivory" />
+            </p>
+          )}
 
           {!error && (
             <>
               <div
                 role="progressbar"
-                aria-label="Sending your design"
+                aria-label={title}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={pct}
@@ -503,7 +639,7 @@ function SendingDialog({ progress, error, onRetry, onClose }: { progress: SendPr
                 <div className="h-full rounded-full bg-brass" style={{ width: `${Math.max(3, pct)}%` }} />
               </div>
               <ol className="mt-5 space-y-3" aria-live="polite">
-                {STAGES.map((s, i) => (
+                {stages.map((s, i) => (
                   <li key={s.id} className={cn("flex items-center gap-3 font-display text-[0.95rem]", i <= at ? "text-ivory" : "text-ivory/35")}>
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                       {i < at ? (
