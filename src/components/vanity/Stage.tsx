@@ -2,7 +2,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { finishOf, photoOf, stoneOf, stonePhoto, tileOf } from "@/lib/vanity/catalog";
+import { finishOf, photoOf, stoneOf, stonePhoto, stoneTile, tileOf } from "@/lib/vanity/catalog";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
 import { toQuery } from "@/lib/vanity/link";
 import { TWO_PAGES } from "@/lib/twoPages";
@@ -11,6 +11,8 @@ import type { VanityDesign } from "@/lib/vanity/types";
 import { say } from "./words";
 import { useVanity } from "./store";
 import { Photo } from "./parts";
+import { StylePicture } from "./StylePicture";
+import { useBackCloses } from "@/components/plans/flowHistory";
 
 export interface StageHandle {
   picture(width: number, height: number): Promise<Blob | null>;
@@ -29,6 +31,7 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
   const design = useVanity((s) => s.design);
   const open = useVanity((s) => s.open);
   const setOpen = useVanity((s) => s.setOpen);
+  const tab = useVanity((s) => s.tab);
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<VanityScene | null>(null);
   const wanted = useRef<VanityDesign>(design);
@@ -36,7 +39,9 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
   const [live, setLive] = useState(false);
   const [broken, setBroken] = useState(false);
   const [big, setBig] = useState(false);
+  const shell = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
+  useBackCloses(big, () => setBig(false));
   const bigger = useRef<HTMLButtonElement>(null);
 
   // Show the newest design. While one is being built, only the last of the next ones matters.
@@ -118,7 +123,17 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
     done.current?.focus();
     const was = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setBig(false);
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") return setBig(false);
+      if (e.key !== "Tab" || !shell.current) return;
+      // the Tab key stays in the full screen picture
+      const all = [...shell.current.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const to = e.shiftKey ? (at <= 0 ? all.length - 1 : -1) : at === all.length - 1 || at < 0 ? 0 : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      all[to].focus();
+    };
     window.addEventListener("keydown", key);
     const back = bigger.current;
     return () => {
@@ -141,18 +156,22 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
     e.preventDefault();
   };
   const chip = "plan-press inline-flex min-h-[44px] items-center rounded-full bg-ink/85 px-4 font-display text-[0.92rem] text-ivory hover:bg-ink";
+  const stone = tab === "top" && design.piece !== "cabinet" ? stoneOf(design.counter) : undefined;
   const first = toQuery(design) === "" || toQuery(DEFAULT_DESIGN) === toQuery(design);
+  // no 3D on this device: the photo of the first vanity, and a drawing of every other one
+  const plain = broken && !first;
 
   return (
     <div className={cn("vd-stage", big && "!z-[80]")}>
     <div
-      className={cn(big ? "fixed inset-0" : "absolute inset-0", "overflow-hidden bg-[#CFC8BC]", hidden && !big && "one:hidden")}
+      ref={shell}
+      className={cn(big ? "vd-big fixed inset-0" : "absolute inset-0", "overflow-hidden bg-[#CFC8BC]", hidden && !big && "one:hidden")}
       role={big ? "dialog" : undefined}
       aria-modal={big || undefined}
       aria-label={big ? "Your vanity, full screen" : undefined}
     >
       {/* the picture that ships with the page, until the 3D has drawn the real wood */}
-      <picture aria-hidden="true" className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", live ? "opacity-0" : first || broken ? "opacity-100" : "opacity-40")}>
+      <picture aria-hidden="true" className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", live || plain ? "opacity-0" : first ? "opacity-100" : "opacity-40")}>
         <source media="(min-width: 1024px)" srcSet="/finishes/vanity/first-wide.webp" />
         <source media="(min-width: 560px) and (min-height: 481px) and (orientation: landscape)" srcSet="/finishes/vanity/first-book.webp" />
         <source media="(min-width: 560px) and (max-width: 640px) and (orientation: landscape)" srcSet="/finishes/vanity/first-slim.webp" />
@@ -160,46 +179,60 @@ export const Stage = forwardRef<StageHandle, { hidden?: boolean; onLook: () => v
       </picture>
       <div ref={box} tabIndex={broken ? -1 : 0} onKeyDown={onKey} role="img" aria-label={`${label} Use the left and right arrow keys to turn it.`} className={cn("absolute inset-0 transition-opacity duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brass", live ? "opacity-100" : "opacity-0")} />
 
-      <div className={cn("vd-over pointer-events-none absolute flex items-start justify-between gap-2 [&>*]:pointer-events-auto", !big && "vd-low")}>
-        {!broken && design.piece !== "cabinet" ? (
-          <button type="button" className={chip} onClick={() => setOpen(!open)} aria-pressed={open}>
-            {design.style === "doors" ? (open ? "Close doors" : "Open doors") : open ? "Close drawers" : "Open drawers"}
-          </button>
-        ) : (
-          <span />
-        )}
+      {plain && (
+        <div className="absolute inset-0 flex items-end justify-center bg-[#CFC8BC] px-[12%] pb-[8%]">
+          {design.piece === "cabinet" ? <Photo src={f && tileOf(f)} hex={f?.hex ?? "#C9B79C"} className="h-full w-full rounded-lg" /> : <StylePicture design={design} span={Math.max(design.width, 30) * 1.2} className="h-full w-full" />}
+        </div>
+      )}
+
+      <div className="vd-over pointer-events-none absolute flex flex-col items-end justify-between [&_button]:pointer-events-auto">
         {big ? (
           <button ref={done} type="button" onClick={() => setBig(false)} className="lux-btn !min-h-[48px] !px-5">
             <X className="h-4 w-4" aria-hidden="true" /> Done
           </button>
+        ) : broken ? (
+          <span />
         ) : (
-          !broken && (
-            <button ref={bigger} type="button" className={chip} onClick={() => setBig(true)}>
-              Bigger
-            </button>
-          )
+          <button ref={bigger} type="button" className={chip} onClick={() => setBig(true)}>
+            Bigger
+          </button>
+        )}
+        {!broken && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {big && (
+              <button type="button" className={chip} onClick={() => scene.current?.setView("front")}>
+                See the front
+              </button>
+            )}
+            {design.piece !== "cabinet" && (
+              <button type="button" className={chip} onClick={() => setOpen(!open)}>
+                {open ? "Close" : "Open"}
+                <span className="vd-long">&nbsp;{design.style === "doors" ? "doors" : "drawers"}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {f && (
+      {(stone || f) && (
         <button
           type="button"
           onClick={() => {
             setBig(false);
             onLook();
           }}
-          aria-label={`Real ${f.photo ? "photo" : "color"}. Look closer at ${f.name}`}
-          className="vd-real plan-press absolute w-16 overflow-hidden rounded-xl border-2 border-white bg-ink text-center shadow-lg max-[359px]:w-[52px] md:w-[104px] lg:w-32"
+          aria-label={`Real ${stone || f?.photo ? "photo" : "color"}. Look closer at ${stone?.name ?? f?.name}`}
+          className="vd-real plan-press absolute w-[72px] overflow-hidden rounded-xl border-2 border-white bg-ink text-center shadow-lg max-[359px]:w-[60px] md:w-[104px] lg:w-32"
         >
-          <Photo src={tileOf(f)} hex={f.hex} className="aspect-[5/4] w-full" />
-          <span className="block py-0.5 font-display text-[0.7rem] leading-tight text-ivory md:py-1 md:text-[0.85rem]">
-            <span className="max-[359px]:hidden">Real </span>
-            <span className="max-[359px]:capitalize">{f.photo ? "photo" : "color"}</span>
+          <Photo src={stone ? stoneTile(stone) : f && tileOf(f)} hex={stone?.hex ?? f?.hex ?? ""} className="aspect-[5/4] w-full" />
+          <span className="block py-0.5 font-display text-[0.8rem] leading-tight text-ivory md:py-1 md:text-[0.9rem]">
+            <span className="max-md:hidden">Real </span>
+            <span className="max-md:capitalize">{stone || f?.photo ? "photo" : "color"}</span>
           </span>
         </button>
       )}
       {broken && (
-        <p className="absolute inset-x-3 top-3 rounded-xl bg-ink/90 px-4 py-3 font-display text-[0.92rem] leading-snug text-ivory">The 3D view cannot open on this device. You can still choose and send your design.</p>
+        <p className="absolute bottom-3 left-4 right-4 rounded-xl bg-ink/90 px-4 py-2.5 font-display text-[0.92rem] leading-snug text-ivory">This is a simple drawing. This device cannot show the 3D.</p>
       )}
     </div>
     </div>

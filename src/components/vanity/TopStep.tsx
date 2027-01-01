@@ -3,15 +3,14 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEAD_STONES, OWN_TOP, STONES, stoneOf, stoneTile, type Stone } from "@/lib/vanity/catalog";
-import { LED, SHELF, dollars, rateFor } from "@/lib/vanity/price";
+import { LED, SHELF, dollars, inches, rateFor } from "@/lib/vanity/price";
 import { canOpenBase, shelfChoices, shelfMax, styleOf } from "@/lib/vanity/rules";
-import { CABINET_NAMES, HANDLE_NAMES, METAL_NAMES, SHELF_NAMES } from "./words";
-import { Photo, Pills, StepTitle, Switch, Tick, useRadioKeys } from "./parts";
+import { checks } from "@/lib/vanity/sheet";
+import { CABINET_NAMES, SHELF_NAMES } from "./words";
+import { Photo, Pills, StepTitle, Switch, Tick, toStepTop, useRadioKeys } from "./parts";
 import { Amount } from "./SizeStep";
 import { useVanity } from "./store";
 
-const METAL_DOTS = { brass: "#B08A52", black: "#26231F", nickel: "#B5B0A8", chrome: "#DADDDF" } as const;
-const keys = <T extends string>(o: Record<T, string>) => Object.keys(o) as T[];
 
 function Stones({ all }: { all: boolean }) {
   const counter = useVanity((s) => s.design.counter);
@@ -29,8 +28,8 @@ function Stones({ all }: { all: boolean }) {
           <button key={s.id} type="button" {...radio(i)} aria-label={`${s.name}, ${s.hint}`} className={cn("plan-press relative flex min-w-0 flex-col justify-start rounded-2xl border-2 p-1.5 text-left", on ? "border-brass bg-[#1F1C19]" : "border-transparent hover:bg-white/[0.04]")}>
             <Photo src={stoneTile(s)} hex={s.hex} className="vd-tile aspect-[5/4] w-full rounded-[0.65rem] ring-1 ring-inset ring-white/10" />
             {on && <Tick />}
-            <span className="mt-1.5 block break-words px-0.5 font-display text-[0.88rem] font-medium leading-tight text-ivory">{s.name}</span>
-            <span className="mt-0.5 block px-0.5 pb-0.5 font-display text-[0.8rem] leading-tight text-ivory/70">{s.hint}</span>
+            <span className="mt-1.5 block break-words font-display text-[0.9rem] font-medium leading-tight text-ivory">{s.name}</span>
+            <span className="mt-0.5 block pb-0.5 font-display text-[0.875rem] leading-tight text-ivory/70">{s.hint}</span>
           </button>
         );
       })}
@@ -60,19 +59,16 @@ export function TopStep() {
   const mirrorWidth = Math.min(60, design.width);
   return (
     <div>
-      <StepTitle title="Pick your stone top" hint="The price for stone comes in your quote." />
+      <StepTitle keep title="Pick your stone top" hint="The price for stone comes in your quote." />
       <Stones all={all} />
       <button type="button" className="plan-press mt-1 min-h-[48px] font-display text-[0.95rem] text-ivory underline underline-offset-4" onClick={() => setAll(!all)} aria-expanded={all}>
         {all ? "Show fewer stones" : `See all ${STONES.length} stones`}
       </button>
 
-      <Pills className="mt-5" label="Handles" value={design.handle} options={keys(HANDLE_NAMES).map((h) => ({ value: h, name: HANDLE_NAMES[h] }))} onPick={(handle) => set({ handle })} />
-      <Pills className="mt-6" label={design.handle === "channel" || design.handle === "push" ? "Faucet color" : "Faucet and handle color"} value={design.metal} options={keys(METAL_NAMES).map((m) => ({ value: m, name: METAL_NAMES[m], swatch: METAL_DOTS[m] }))} onPick={(metal) => set({ metal })} />
-
-      <div className="mt-7">
+      <div className="mt-5">
         <Switch
           title="Add a matching mirror cabinet"
-          sub={`${Math.round(set1 ? c.width : mirrorWidth)} in, same wood, +${dollars((set1 ? c.width : mirrorWidth) * rateFor(design.finish))}`}
+          sub={`${inches(set1 ? c.width : mirrorWidth)} in, same wood, +${dollars((set1 ? c.width : mirrorWidth) * rateFor(design.finish))}`}
           on={set1}
           onChange={(on) => set({ piece: on ? "set" : "vanity", cabinet: { ...c, style: "framed", width: mirrorWidth } })}
         />
@@ -102,6 +98,7 @@ function MoreOptions() {
   const d = useVanity((s) => s.design);
   const set = useVanity((s) => s.set);
   const shelves = shelfChoices(d);
+  const pipe = d.openBase && checks(d).find((n) => n.includes("open bottom shelf"));
   const sides = d.sinks === 1 && d.style === "stone-apron" ? true : d.sinks === 1 && d.style === "four-drawer";
   return (
     <details className="vd-more group mt-6 border-t border-white/10">
@@ -117,6 +114,7 @@ function MoreOptions() {
           </div>
         )}
         {canOpenBase(d) && <Switch title="Open shelf at the bottom" sub={`For towels, +${dollars(SHELF)}`} on={d.openBase} onChange={(openBase) => set({ openBase })} />}
+        {pipe && <p className="!mt-3 font-display text-[0.92rem] leading-snug text-ivory/80">{pipe}</p>}
         {(d.style === "two-drawer" || d.style === "four-drawer" || d.style === "six-drawer") && !d.openBase && (
           <Pills
             label="Drawer sizes"
@@ -192,11 +190,6 @@ function MoreOptions() {
           ]}
           onPick={(drain) => set({ drain })}
         />
-        <div className="space-y-2.5">
-          <p className="font-display text-[0.98rem] font-medium text-ivory">Is there a wall right beside it?</p>
-          <Switch title="Wall on the left" on={d.wallLeft} onChange={(wallLeft) => set({ wallLeft })} />
-          <Switch title="Wall on the right" on={d.wallRight} onChange={(wallRight) => set({ wallRight })} />
-        </div>
         <Pills
           label="Wall in the picture"
           hint="Only for the picture. It is not in the price."
@@ -209,7 +202,11 @@ function MoreOptions() {
           onPick={(wall) => set({ wall })}
         />
         <Amount label="How many vanities?" value={d.qty} min={1} max={20} unit="" onChange={(qty) => set({ qty })} />
-        <button type="button" className="plan-press min-h-[44px] text-left font-display text-[0.95rem] text-ivory/80 underline underline-offset-4" onClick={() => set({ piece: "cabinet" })}>
+        <button type="button" className="plan-press min-h-[44px] text-left font-display text-[0.95rem] text-ivory/80 underline underline-offset-4" onClick={() => {
+            set({ piece: "cabinet" });
+            // the step gets short: back to its title, not down in the footer
+            toStepTop();
+          }}>
           I only need a mirror cabinet
         </button>
         <p className="font-display text-[0.92rem] leading-snug text-ivory/70">Want legs, or something not here? Tell us in the notes of your quote.</p>

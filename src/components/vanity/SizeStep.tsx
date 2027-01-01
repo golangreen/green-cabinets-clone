@@ -11,12 +11,13 @@ import { useVanity } from "./store";
 const SIZES = [24, 30, 36, 48, 60, 72];
 const MIRROR_SIZES = [18, 24, 30, 36, 48, 60];
 
-/** The big number. It can be typed: 36, 35.5 and 35 1/2 all work. */
+/** The big number. It can be typed: 36, 35.5 and 35 1/2 all work. Phones have no "1/2" key, so there is a button for it. */
 function BigNumber({ value, range, label, onChange }: { value: number; range: [number, number]; label: string; onChange: (v: number) => void }) {
   const [text, setText] = useState(inches(value));
   const [typing, setTyping] = useState(false);
   const [note, setNote] = useState("");
   const id = useId();
+  const half = value % 1 === 0.5;
   useEffect(() => {
     if (!typing) setText(inches(value));
   }, [value, typing]);
@@ -29,7 +30,7 @@ function BigNumber({ value, range, label, onChange }: { value: number; range: [n
     setTyping(false);
     const v = parseLength(text, "in");
     if (v == null || v <= 0) {
-      setNote(text.trim() ? "Please type a number, like 36 or 35 1/2." : "");
+      setNote(text.trim() ? "Please type a number, like 36 or 35.5." : "");
       setText(inches(value));
       return;
     }
@@ -58,9 +59,9 @@ function BigNumber({ value, range, label, onChange }: { value: number; range: [n
             onBlur={done}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             style={{ width: `${Math.max(2.2, text.length * 0.62)}em` }}
-            className="plan-figures max-w-[6em] border-b-2 border-white/25 bg-transparent text-center font-display text-[2.6rem] font-semibold leading-tight text-ivory focus:border-brass focus:outline-none"
+            className="plan-figures max-w-[6em] border-b-2 border-white/25 bg-transparent text-center font-display text-[2.6rem] font-semibold leading-tight text-ivory focus:border-brass focus:outline-none focus-visible:!outline-none"
           />
-          <span aria-hidden="true" className="font-display text-xl text-ivory/80">
+          <span aria-hidden="true" className="whitespace-nowrap font-display text-xl text-ivory/80">
             in
           </span>
         </label>
@@ -83,9 +84,22 @@ function BigNumber({ value, range, label, onChange }: { value: number; range: [n
         }}
         style={{ "--at": `${((value - range[0]) / (range[1] - range[0])) * 100}%` } as React.CSSProperties}
       />
-      <p id={`${id}-note`} role="status" className="min-h-[1.4em] font-display text-[0.92rem] text-[#E8B59B]">
-        {note}
-      </p>
+      <div className="-mt-1 flex min-h-[44px] items-center justify-between gap-3">
+        <p id={`${id}-note`} role="status" className="font-display text-[0.92rem] leading-snug text-[#E8B59B]">
+          {note}
+        </p>
+        <button
+          type="button"
+          disabled={half ? value - 0.5 < range[0] : value + 0.5 > range[1]}
+          onClick={() => {
+            setNote("");
+            onChange(half ? value - 0.5 : value + 0.5);
+          }}
+          className="plan-press min-h-[44px] shrink-0 font-display text-[0.95rem] text-ivory/85 underline underline-offset-4 disabled:opacity-40"
+        >
+          {half ? "Take off 1/2 in" : "Add 1/2 in"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -127,9 +141,24 @@ export function SizeStep() {
 
   return (
     <div>
-      <StepTitle title={`How wide is your ${what}?`} hint="Not sure? A guess is fine. We measure before we build." />
+      <StepTitle title={`How wide is your ${what}?`} keep hint="Not sure? A guess is fine. We measure before we build." />
       <BigNumber label={`Width of the ${what}`} value={width} range={range} onChange={change} />
       <Pills label="Common sizes" hideLabel className="mt-1 [&_button]:min-w-[calc(33.333%-0.34rem)] [&_button]:justify-center one:min-[480px]:[&_button]:min-w-0" value={width} options={(mirror ? MIRROR_SIZES : SIZES).map((v) => ({ value: v, name: `${v} in` }))} onPick={change} />
+      {!mirror && (
+        <Pills
+          className="mt-6"
+          label="Is there a wall right beside it?"
+          hint={design.wallLeft || design.wallRight ? "Give us the space. We make the cabinet a little smaller, so it fits." : undefined}
+          value={design.wallLeft ? (design.wallRight ? "both" : "left") : design.wallRight ? "right" : "none"}
+          options={[
+            { value: "none", name: "No" },
+            { value: "left", name: "On the left" },
+            { value: "right", name: "On the right" },
+            { value: "both", name: "Both sides" },
+          ]}
+          onPick={(v) => set({ wallLeft: v === "left" || v === "both", wallRight: v === "right" || v === "both" })}
+        />
+      )}
       <button type="button" className="lux-btn-ghost mt-6 w-full" onClick={() => setHelp(true)}>
         Help me measure
       </button>
@@ -156,7 +185,7 @@ export function SizeStep() {
           </div>
         )}
       </div>
-      <HelpMeasure open={help} onClose={() => setHelp(false)} width={width} range={range} onUse={change} what={what} />
+      <HelpMeasure key={help ? "open" : "shut"} open={help} onClose={() => setHelp(false)} width={width} range={range} onUse={change} what={what} />
     </div>
   );
 }
@@ -179,7 +208,7 @@ const WAYS: Array<{ art: JSX.Element; title: string; text: string }> = [
   },
   {
     title: "It goes between two walls",
-    text: "Measure wall to wall at the back and at the front. Use the smaller number.",
+    text: "Measure wall to wall at the back and at the front. Use the smaller number. We make the cabinet a little smaller, so it fits.",
     art: (
       <>
         <path {...LINE} d="M14 12V92M106 12V92M14 92H106" />
@@ -190,7 +219,7 @@ const WAYS: Array<{ art: JSX.Element; title: string; text: string }> = [
   },
   {
     title: "One side is open",
-    text: "Measure from the wall to where you want it to stop. Check that the door can still open.",
+    text: "Measure from the wall to where you want it to stop. Check that the door can still open. Stop 15 inches or more from the middle of the toilet, and keep 21 inches free in front.",
     art: (
       <>
         <path {...LINE} d="M14 12V92H112M14 60H80V92" />
@@ -201,7 +230,13 @@ const WAYS: Array<{ art: JSX.Element; title: string; text: string }> = [
 ];
 
 function HelpMeasure({ open, onClose, width, range, onUse, what }: { open: boolean; onClose: () => void; width: number; range: [number, number]; onUse: (v: number) => void; what: string }) {
-  const [sheets, setSheets] = useState(3);
+  const [sheets, setSheets] = useState(Math.max(range[0] / 11, Math.round((width / 11) * 2) / 2));
+  // the brass button never brings in a number nobody counted
+  const [counted, setCounted] = useState(false);
+  const count = (by: number) => {
+    setCounted(true);
+    setSheets(sheets + by);
+  };
   const about = Math.min(range[1], Math.max(range[0], Math.round(sheets * 11)));
   return (
     <ResponsiveSheet
@@ -214,15 +249,17 @@ function HelpMeasure({ open, onClose, width, range, onUse, what }: { open: boole
             type="button"
             className="lux-btn w-full"
             onClick={() => {
-              onUse(about);
+              if (counted) onUse(about);
               onClose();
             }}
           >
-            Use {about} in
+            {counted ? `Use ${about} in` : "Done"}
           </button>
-          <button type="button" className="plan-press min-h-[44px] px-3 font-display text-[0.95rem] text-ivory/80 underline underline-offset-4" onClick={onClose}>
-            Skip this. Keep {inches(width)} in.
-          </button>
+          {counted && (
+            <button type="button" className="plan-press min-h-[44px] px-3 font-display text-[0.95rem] text-ivory/80 underline underline-offset-4" onClick={onClose}>
+              Keep {inches(width)} in
+            </button>
+          )}
         </div>
       }
     >
@@ -243,7 +280,7 @@ function HelpMeasure({ open, onClose, width, range, onUse, what }: { open: boole
         <h3 className="font-lux text-[1.5rem] text-ivory">No tape measure?</h3>
         <p className="mt-1 font-display text-[0.95rem] leading-snug text-ivory/80">Use a sheet of letter paper. The long side is 11 in. How many sheets fit across your {what}?</p>
         <div className="mt-4 flex items-center justify-between gap-3">
-          <RoundButton label="Half a sheet less" disabled={sheets * 11 <= range[0]} onClick={() => setSheets(sheets - 0.5)} className="!h-14 !w-14">
+          <RoundButton label="Half a sheet less" disabled={sheets * 11 <= range[0]} onClick={() => count(-0.5)} className="!h-14 !w-14">
             <Minus className="h-5 w-5" aria-hidden="true" />
           </RoundButton>
           <p className="text-center font-display text-ivory" aria-live="polite">
@@ -252,7 +289,7 @@ function HelpMeasure({ open, onClose, width, range, onUse, what }: { open: boole
             </span>
             <span className="text-[0.95rem] text-ivory/80">About {about} in</span>
           </p>
-          <RoundButton label="Half a sheet more" disabled={sheets * 11 >= range[1]} onClick={() => setSheets(sheets + 0.5)} className="!h-14 !w-14">
+          <RoundButton label="Half a sheet more" disabled={sheets * 11 >= range[1]} onClick={() => count(0.5)} className="!h-14 !w-14">
             <Plus className="h-5 w-5" aria-hidden="true" />
           </RoundButton>
         </div>

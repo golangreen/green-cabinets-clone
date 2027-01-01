@@ -4,7 +4,7 @@ import { check, didYouMean, type Contact } from "../contact";
 import { quoteForm } from "../send";
 import { short, summary } from "../words";
 
-const ok: Contact = { name: "Maria", email: "maria@mail.com", phone: "", borough: "Queens", wants: ["stone"], notes: "" };
+const ok: Contact = { name: "Maria", email: "maria@mail.com", phone: "", borough: "Queens", wants: ["stone"], when: "", notes: "" };
 
 describe("the quote form", () => {
   it("asks only for a name, an email and a borough, each with its own words", () => {

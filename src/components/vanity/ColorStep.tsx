@@ -19,7 +19,7 @@ export function moreFor(d: VanityDesign, id: string): string {
 
 const favorites = new Set(FAVORITES.flatMap((g) => g.ids));
 
-export function ColorStep() {
+export function ColorStep({ onCompare }: { onCompare: () => void }) {
   const design = useVanity((s) => s.design);
   const set = useVanity((s) => s.set);
   const [all, setAll] = useState(false);
@@ -41,7 +41,7 @@ export function ColorStep() {
             <GroupTitle id="vd-mine" side={`$${rateFor(mine.id)} an inch`}>
               Your color
             </GroupTitle>
-            <ColorTiles labelledBy="vd-mine" finishes={[mine]} value={design.finish} onPick={pick} extra={extra} />
+            <ColorTiles labelledBy="vd-mine" finishes={[mine]} value={design.finish} onPick={pick} />
           </div>
         )}
         {FAVORITES.map((g, i) => (
@@ -49,14 +49,17 @@ export function ColorStep() {
             <GroupTitle id={`vd-fav-${i}`} side={`$${rateFor(g.ids[0])} an inch`}>
               {g.title}
             </GroupTitle>
-            <ColorTiles labelledBy={`vd-fav-${i}`} finishes={g.ids.map((id) => finishOf(id)!)} value={design.finish} onPick={pick} extra={extra} />
+            <ColorTiles labelledBy={`vd-fav-${i}`} finishes={g.ids.map((id) => finishOf(id)!)} value={design.finish} onPick={pick} />
           </div>
         ))}
       </div>
       <button type="button" onClick={() => show(true)} className="lux-btn-ghost mt-6 w-full">
         See all {FINISHES.length} colors
       </button>
-      <p className="mt-4 font-display text-[0.92rem] leading-snug text-ivory/70">Screens can change a color a little. We bring real samples to you.</p>
+      <button type="button" onClick={onCompare} className="plan-press mt-2 min-h-[44px] font-display text-[0.95rem] text-ivory underline underline-offset-4">
+        Compare two colors side by side
+      </button>
+      <p className="mt-2 font-display text-[0.92rem] leading-snug text-ivory/70">Screens can change a color a little. We bring real samples to you.</p>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 // Who the quote goes to. Kept while this browser tab is open, so a step back never empties the form.
 import { create } from "zustand";
+import { OWN_TOP } from "@/lib/vanity/catalog";
+import type { VanityDesign } from "@/lib/vanity/types";
 
 export const BOROUGHS = ["Brooklyn", "Manhattan", "Queens", "Staten Island"] as const;
 export const WANTS = [
@@ -7,8 +9,15 @@ export const WANTS = [
   { id: "install", name: "Installation" },
   { id: "sink", name: "Sink and faucet" },
   { id: "splash", name: "Stone on the wall" },
+  { id: "remove", name: "Take out the old one" },
 ] as const;
 export type WantId = (typeof WANTS)[number]["id"];
+/** What can be priced with this design. A mirror cabinet has no stone, sink or faucet, and some people bring their own top. */
+export const wantsFor = (d: Pick<VanityDesign, "piece" | "counter">) =>
+  WANTS.filter((w) => (d.piece === "cabinet" ? w.id === "install" || w.id === "remove" : w.id !== "stone" || d.counter !== OWN_TOP));
+
+/** The same words the office reads in the email. */
+export const WHEN = ["As soon as we can", "In 1 to 3 months", "Just looking"] as const;
 
 export interface Contact {
   name: string;
@@ -16,12 +25,13 @@ export interface Contact {
   phone: string;
   borough: string;
   wants: WantId[];
+  when: (typeof WHEN)[number] | "";
   notes: string;
 }
 export type ContactErrors = Partial<Record<"name" | "email" | "phone" | "borough", string>>;
 
 const KEY = "gc.vanity.contact";
-const EMPTY: Contact = { name: "", email: "", phone: "", borough: "", wants: ["stone", "install"], notes: "" };
+const EMPTY: Contact = { name: "", email: "", phone: "", borough: "", wants: ["stone", "install"], when: "", notes: "" };
 
 function saved(): Contact {
   try {
@@ -50,7 +60,7 @@ export const digits = (phone: string) => phone.replace(/\D/g, "").replace(/^1(?=
 export function check(c: Contact): ContactErrors {
   const e: ContactErrors = {};
   if (!c.name.trim()) e.name = "Please type your name.";
-  if (!c.email.trim()) e.email = "Please type your email. Your price comes there.";
+  if (!c.email.trim()) e.email = "Please type your email. Your quote comes there.";
   else if (!EMAIL.test(c.email.trim())) e.email = "Check your email. It should look like name@mail.com";
   if (c.phone.trim() && digits(c.phone).length !== 10) e.phone = "Check your phone number. It needs 10 digits. You can also leave it empty.";
   if (!c.borough) e.borough = "Please tap your borough.";

@@ -10,17 +10,19 @@
 .vd-body { flex: 1 1 auto; scroll-margin-top: calc(var(--top) + var(--stage) + var(--tabs)); }
 .vd-bar { position: sticky; bottom: 0; z-index: 20; }
 .vd-price { padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
-.vd-over { inset: max(0.75rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) auto max(0.75rem, env(safe-area-inset-left, 0px)); }
-.vd-real { bottom: 0.75rem; left: max(0.75rem, env(safe-area-inset-left, 0px)); }
+/* Over the picture: the real photo in the top left corner, the buttons in the two right corners. The mirror and the cabinet stay free. */
+.vd-over { inset: max(0.75rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) 0.75rem max(1rem, env(safe-area-inset-left, 0px)); }
+.vd-big .vd-over { bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)); }
+.vd-real { top: max(0.75rem, env(safe-area-inset-top, 0px)); left: max(1rem, env(safe-area-inset-left, 0px)); }
 .vd button, .vd summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Typing on a phone: the bar steps out of the way, so the keyboard never hides the field. */
 @media (max-width: 1023.98px) { .vd-bar[data-typing] { position: static; } }
-.vd input, .vd textarea { scroll-margin: calc(var(--stage) + var(--tabs) + 24px) 0 110px; }
+.vd :is(input, textarea), .vd-body button { scroll-margin: calc(var(--stage) + var(--tabs) + 24px) 0 110px; }
 
 /* An open iPhone Duo held upright: the picture and the step names on the page above the fold, the choices on the page below it. */
-@media (min-width: 600px) and (max-width: 699.98px) and (orientation: portrait) { .vd:not([data-plain]) { --stage: 41.5svh; } }
+@media (min-width: 600px) and (max-width: 699.98px) and (orientation: portrait) { .vd:not([data-plain]) { --stage: calc(50svh - 4rem - var(--tabs)); } }
 @media (min-width: 600px) and (max-width: 1023.98px) and (orientation: portrait) { .vd .vd-tile { aspect-ratio: 2 / 1; } }
-@media (vertical-viewport-segments: 2) { .vd:not([data-plain]) { --stage: calc(env(viewport-segment-height 0 0) - var(--top) - var(--tabs)); } }
+@media (vertical-viewport-segments: 2) { .vd:not([data-plain]) { --stage: calc(env(viewport-segment-height 0 0) - 4rem - var(--tabs)); } }
 
 /* Two pages: an open iPhone Duo held sideways, and any phone on its side.
    The picture fills the left page. Every control is on the right page, and the split is on the fold. */
@@ -33,7 +35,11 @@
   .vd-panel { min-height: 100svh; padding-top: 4rem; }
   .vd-body { scroll-margin-top: var(--tabs); padding-right: env(safe-area-inset-right, 0px); }
   .vd-bar { padding-right: env(safe-area-inset-right, 0px); }
-  .vd input, .vd textarea { scroll-margin: 76px 0 96px; }
+  .vd :is(input, textarea), .vd-body button { scroll-margin: 76px 0 96px; }
+}
+/* Open like a book: every picture button sits next to the fold, where the right thumb is. */
+@media (min-width: 560px) and (max-width: 1023.98px) and (orientation: landscape) and (min-height: 481px) {
+  .vd-real { left: auto; right: max(1rem, env(safe-area-inset-right, 0px)); top: calc(0.75rem + 48px + 0.75rem); }
 }
 @media (horizontal-viewport-segments: 2) { :root { --vd-right: env(viewport-segment-width 1 0) !important; } }
 /* A phone on its side is short: the bar and the titles give their room to the choices. */
@@ -44,27 +50,26 @@
   .vd-hint { display: none; }
   .vd .vd-body > div { padding-top: 14px; }
 }
-/* A tall picture: "Bigger" stays in the top corner, the drawers button goes down to the right, clear of the mirror. */
-@media (min-width: 1024px), (min-width: 560px) and (orientation: landscape) and (min-height: 481px) {
-  .vd .vd-low { top: 0.75rem; bottom: 0.75rem; flex-direction: column-reverse; align-items: flex-end; }
-}
-
 @media (min-width: 1024px) {
   .vd, .vd[data-plain] { --stage: calc(100svh - 80px); --tabs: 64px; --top: 80px; --head: -80; --panel: clamp(420px, 36vw, 520px); display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); align-items: start; }
   .vd-tabs { top: var(--top); }
   .vd-panel { min-height: var(--stage); }
   .vd-body { scroll-margin-top: calc(var(--top) + var(--tabs)); }
   .vd-price { padding-block: 1.25rem; }
-  .vd-over { inset: 1.5rem 1.5rem auto; }
-  .vd .vd-low { bottom: 1.5rem; }
-  .vd-real { bottom: 1.5rem; left: 1.5rem; }
-  .vd input, .vd textarea { scroll-margin: 160px 0 120px; }
+  .vd-over { inset: 1.5rem; }
+  .vd-real { top: 1.5rem; left: 1.5rem; }
+  .vd :is(input, textarea), .vd-body button { scroll-margin: 160px 0 120px; }
 }
 
 /* On computers the page title is a small line over the step's own title. */
 @media (min-width: 1024px) { .vd-h1 { font-family: Outfit, sans-serif; font-size: 0.78rem; font-weight: 500; line-height: 1; letter-spacing: 0.2em; text-transform: uppercase; color: #C6A15B; } }
 /* A short phone: the first row of colors stays in view. */
 @media (max-width: 699px) and (max-height: 719px) { .vd-hint { display: none; } .vd .vd-body > div { padding-top: 14px; } }
+
+/* A very short phone, like a folded iPhone Duo: the names of the first colors still show. */
+@media (max-width: 559.98px) and (max-height: 599.98px) { .vd:not([data-plain]) { --stage: 176px; } .vd { --tabs: 46px; } .vd-price { padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px)); } .vd-stage > :not(.vd-big) .vd-long { position: absolute; clip-path: inset(50%); } }
+/* The keyboard of an Android phone takes half the page: the field and its number get what is left. */
+@media (max-width: 559.98px) and (max-height: 420px) { .vd:not([data-plain]) { --stage: 0px; } .vd-stage { overflow: hidden; } .vd-bar { position: static; } }
 
 /* The size slider: a big handle for any finger. */
 .vd-range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; touch-action: pan-y; }

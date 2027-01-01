@@ -3,7 +3,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { QUOTE_STEP_EVENT } from "@/lib/quote";
 import { dollars, priceOf } from "@/lib/vanity/price";
+import { stepBefore, useFlowHistory } from "@/components/plans/flowHistory";
 import "@/components/plans/plans.css";
 import "./vanity.css";
 import { ColorStep } from "./ColorStep";
@@ -12,19 +14,27 @@ import { Stage, type StageHandle } from "./Stage";
 import { StyleStep } from "./StyleStep";
 import { TopStep } from "./TopStep";
 import { toStepTop } from "./parts";
-import { TABS, designLink, useVanity, type Tab } from "./store";
+import { TABS, designLink, keepAddress, useVanity, type Tab } from "./store";
 import { say } from "./words";
 
-const QuoteStep = lazy(() => import("./QuoteStep"));
+const quoteStep = () => import("./QuoteStep");
+const QuoteStep = lazy(quoteStep);
 const LookCloser = lazy(() => import("./LookCloser").then((m) => ({ default: m.LookCloser })));
 const PriceSheet = lazy(() => import("./PriceSheet").then((m) => ({ default: m.PriceSheet })));
 
-const TAB_NAMES: Record<Tab, string> = { color: "Color", size: "Size", style: "Style", top: "Top", quote: "Quote" };
+const TAB_NAMES: Record<Tab, string> = { color: "Color", size: "Size", style: "Style", top: "Stone", quote: "Quote" };
 const NEXT: Record<Exclude<Tab, "quote">, { to: Tab; words: string }> = {
   color: { to: "size", words: "Next: size" },
   size: { to: "style", words: "Next: style" },
-  style: { to: "top", words: "Next: top" },
+  style: { to: "top", words: "Next: stone" },
   top: { to: "quote", words: "Get my quote" },
+};
+
+/** Where the person is, for the browser's Back button. A sent design is never opened again with Back. */
+type Step = Tab | "sent";
+const stepNow = (): Step => {
+  const s = useVanity.getState();
+  return s.sent && s.tab === "quote" ? "sent" : s.tab;
 };
 
 export async function copyDesignLink() {
@@ -54,11 +64,10 @@ async function share() {
 export default function VanityDesigner() {
   const { design, tab, notice, sent, go, load, clearNote, replace, startOver } = useVanity();
   const stage = useRef<StageHandle>(null);
-  const [sheet, setSheet] = useState<"look" | "price" | null>(null);
+  const [sheet, setSheet] = useState<"look" | "compare" | "price" | null>(null);
+  const [ready, setReady] = useState(false);
   const [spoken, setSpoken] = useState("");
   const total = dollars(priceOf(design).total);
-
-  useEffect(load, [load]);
 
   const open = useCallback(
     (t: Tab) => {
@@ -68,6 +77,28 @@ export default function VanityDesigner() {
     [go],
   );
 
+  useEffect(() => {
+    load();
+    // after a reload, or back from another page: the step they were on
+    const was = TABS.find((t) => t === stepBefore());
+    if (was) useVanity.setState({ tab: was });
+    setReady(true);
+  }, [load]);
+  const goBack = useCallback((s: Step) => s !== "sent" && open(s), [open]);
+  useFlowHistory<Step>(stepNow(), goBack, stepNow, ready);
+  useEffect(() => {
+    const quote = () => open("quote");
+    window.addEventListener("popstate", keepAddress);
+    window.addEventListener(QUOTE_STEP_EVENT, quote);
+    return () => {
+      window.removeEventListener("popstate", keepAddress);
+      window.removeEventListener(QUOTE_STEP_EVENT, quote);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (tab === "top") void quoteStep();
+  }, [tab]);
+
   // the change in words, for people who listen to the page
   useEffect(() => {
     const t = window.setTimeout(() => setSpoken(`${say(design)} ${total}, cabinet only.`), 900);
@@ -75,7 +106,7 @@ export default function VanityDesigner() {
   }, [design, total]);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.stay) return;
     const t = window.setTimeout(clearNote, notice.undo ? 9000 : 6000);
     return () => window.clearTimeout(t);
   }, [notice, clearNote]);
@@ -91,7 +122,7 @@ export default function VanityDesigner() {
 
       <div className="vd-panel">
         <nav aria-label="Steps" className="vd-tabs border-b border-white/10 bg-ink">
-          <ul className="mx-auto flex h-full max-w-[720px] px-1 lg:px-5">
+          <ul className="mx-auto flex h-full max-w-[720px] overflow-x-auto px-1 [scrollbar-width:none] lg:px-5">
             {TABS.map((t) => (
               <li key={t} className="h-full flex-1">
                 <button
@@ -99,7 +130,7 @@ export default function VanityDesigner() {
                   aria-current={t === tab ? "step" : undefined}
                   onClick={() => open(t)}
                   className={cn(
-                    "relative flex h-full w-full items-center justify-center font-display text-[0.98rem] max-[359px]:text-[0.92rem]",
+                    "relative flex h-full w-full items-center justify-center whitespace-nowrap font-display text-[0.98rem] max-[359px]:text-[0.92rem]",
                     t === tab ? "font-medium text-ivory after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-full after:bg-brass" : "text-ivory/75 hover:text-ivory",
                   )}
                 >
@@ -118,7 +149,7 @@ export default function VanityDesigner() {
           <>
             <div className="vd-body">
               <div key={tab} className="plan-step mx-auto max-w-[720px] px-4 pb-6 pt-5 md:px-6 lg:px-8 lg:pt-8">
-                {tab === "color" && <ColorStep />}
+                {tab === "color" && <ColorStep onCompare={() => setSheet("compare")} />}
                 {tab === "size" && <SizeStep />}
                 {tab === "style" && <StyleStep />}
                 {tab === "top" && <TopStep />}
@@ -134,7 +165,7 @@ export default function VanityDesigner() {
             </div>
             <div className="vd-bar border-t border-white/10 bg-[#161412]">
               {notice && (
-                <div key={notice.key} role="status" className="plan-step absolute inset-x-3 bottom-full mb-3 flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#26221D] py-1.5 pl-4 pr-1.5 font-display text-[0.95rem] leading-snug text-ivory shadow-2xl md:mx-auto md:max-w-[560px]">
+                <div key={notice.key} role="status" className="plan-step absolute inset-x-4 bottom-full mb-3 flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#26221D] py-1.5 pl-4 pr-1.5 font-display text-[0.95rem] leading-snug text-ivory shadow-2xl md:mx-auto md:max-w-[560px] lg:inset-x-8">
                   <span className="py-1.5">{notice.text}</span>
                   <span className="flex shrink-0 items-center">
                     {notice.undo && (
@@ -162,7 +193,7 @@ export default function VanityDesigner() {
         {sent ? "" : spoken}
       </p>
       <Suspense fallback={null}>
-        {sheet === "look" && <LookCloser open onClose={() => setSheet(null)} />}
+        {(sheet === "look" || sheet === "compare") && <LookCloser open what={sheet === "compare" ? "compare" : tab === "top" ? "stone" : "wood"} onClose={() => setSheet(null)} />}
         {sheet === "price" && (
           <PriceSheet
             open
@@ -180,14 +211,14 @@ export default function VanityDesigner() {
 
 export function PriceBar({ total, onPrice, children }: { total: string; onPrice: () => void; children: React.ReactNode }) {
   return (
-    <div className="vd-price mx-auto flex max-w-[720px] items-center justify-between gap-3 px-4 md:px-6 lg:px-8">
+    <div className="vd-price mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-6 lg:px-8">
       <button type="button" onClick={onPrice} className="plan-press min-h-[48px] min-w-0 text-left font-display">
-        <span className="plan-figures block text-[1.6rem] font-semibold leading-tight text-ivory">{total}</span>
+        <span className="plan-figures block whitespace-nowrap text-[1.6rem] font-semibold leading-tight text-ivory">{total}</span>
         <span className="block whitespace-nowrap text-[0.86rem] leading-tight text-ivory/75">
-          Cabinet only. <span className="underline underline-offset-4">See why</span>
+          Cabinet only. <span className="underline underline-offset-4">Details</span>
         </span>
       </button>
-      <div className="shrink-0">{children}</div>
+      <div className="shrink-0 max-[300px]:w-full [&>button]:max-[300px]:w-full">{children}</div>
     </div>
   );
 }

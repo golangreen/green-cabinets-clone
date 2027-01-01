@@ -1,4 +1,4 @@
-// Price my plans: the browser's Back button walks the flow.
+// Price my plans and the vanity designer: the browser's Back button walks the flow.
 //
 // Every step is an entry in the browser history (same URL), and so is every
 // open sheet. Back closes an open sheet first, then goes to the step before.
@@ -12,7 +12,8 @@
 // the steps before are added behind it, so Back walks the flow instead of
 // leaving the page.
 import { useEffect, useId, useRef } from "react";
-import type { FlowStep } from "@/lib/plans/store";
+
+type FlowStep = string;
 
 interface Entry {
   step: FlowStep;
@@ -59,6 +60,9 @@ function whenIdle(fn: () => void) {
   if (expected > 0) queue.push(fn);
   else fn();
 }
+
+/** The step this page was on before a reload, or when somebody comes back to it with Back or Forward. */
+export const stepBefore = (): string | null => current()?.step ?? null;
 
 /** A history move we make ourselves (its popstate is ours, not the person's). */
 function move(delta: number) {
@@ -115,15 +119,15 @@ export function useBackCloses(open: boolean, close: () => void) {
  * Wires the flow's steps to the browser history. `step` is the step on screen,
  * `goTo` moves the flow (it may refuse a step that is out of reach).
  */
-export function useFlowHistory(
-  step: FlowStep,
-  goTo: (s: FlowStep) => void,
-  getStep: () => FlowStep,
+export function useFlowHistory<S extends string>(
+  step: S,
+  goTo: (s: S) => void,
+  getStep: () => S,
   ready: boolean,
   /** The steps Back can walk to before this one, in order (for a fresh load mid-flow). */
-  stepsBefore?: (s: FlowStep) => FlowStep[],
+  stepsBefore?: (s: S) => S[],
 ) {
-  const prev = useRef<FlowStep | null>(null);
+  const prev = useRef<S | null>(null);
   const behindOf = useRef(stepsBefore);
   behindOf.current = stepsBefore;
 
@@ -159,7 +163,7 @@ export function useFlowHistory(
         return;
       }
       if (pmp.step !== now) {
-        goTo(pmp.step);
+        goTo(pmp.step as S);
         // Out of reach (rooms removed meanwhile): the entry follows the screen.
         if (getStep() !== pmp.step) write("replace", { step: getStep(), depth: pmp.depth });
       }

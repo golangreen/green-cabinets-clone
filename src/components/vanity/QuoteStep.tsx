@@ -11,11 +11,11 @@ import { toQuery } from "@/lib/vanity/link";
 import photo1 from "@/assets/gallery/bathroom-floating-wood-vanity-marble-tub.jpg";
 import photo2 from "@/assets/gallery/contemporary-bathroom-wood-vanity-double-sink.webp";
 import photo3 from "@/assets/gallery/modern-bathroom-floating-wood-vanity.jpeg";
-import { BOROUGHS, WANTS, check, didYouMean, useContact, type Contact, type ContactErrors } from "./contact";
-import { Photo, StepTitle, toStepTop, useRadioKeys } from "./parts";
+import { BOROUGHS, WHEN, check, didYouMean, useContact, wantsFor, type Contact, type ContactErrors } from "./contact";
+import { Photo, Pills, StepTitle, toStepTop, useRadioKeys } from "./parts";
 import { sendQuote } from "./send";
 import type { StageHandle } from "./Stage";
-import { useVanity } from "./store";
+import { designLink, useVanity } from "./store";
 import { PriceBar, copyDesignLink } from "./VanityDesigner";
 import { short } from "./words";
 
@@ -29,7 +29,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
       </label>
       {children}
       <Problem id={`${id}-error`} text={error} />
-      {hint && <p className="mt-1.5 font-display text-[0.9rem] text-ivory/70">{hint}</p>}
+      {hint && !error && <p className="mt-1.5 font-display text-[0.9rem] text-ivory/70">{hint}</p>}
     </div>
   );
 }
@@ -65,10 +65,20 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
   const [typing, setTyping] = useState(false);
   const back = useRef(0);
   useEffect(() => () => window.clearTimeout(back.current), []);
+  // this step loads a moment later than the others: the reader still starts at its title
+  useEffect(() => document.querySelector<HTMLElement>(".vd-body h2")?.focus({ preventScroll: true }), []);
+  // back online: the "you are offline" line goes away by itself
+  useEffect(() => {
+    const online = () => setState((s) => (s === "offline" ? "idle" : s));
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
   const busy = state === "sending" || state === "slow";
   const price = priceOf(design);
   const f = finishOf(design.finish);
   const notes = checks(design);
+  // the way out when sending fails twice still brings the design along
+  const mail = `mailto:orders@greencabinetsny.com?subject=${encodeURIComponent("My vanity design")}&body=${encodeURIComponent(`${short(design).join("\n")}\n\n${designLink(design)}\n\n`)}`;
 
   // one picture of the design as it is now, for the card here and for the emails
   const key = toQuery(design);
@@ -158,7 +168,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
     >
       <div className="vd-body">
         <div className="plan-step mx-auto max-w-[720px] px-4 pb-8 pt-5 md:px-6 lg:px-8 lg:pt-8">
-          <StepTitle title="Get your quote" hint="Free. Nothing to pay now. We reply within 1 business day." />
+          <StepTitle keep title="Get your quote" hint="Free. Nothing to pay now. We reply within 1 business day." />
           <div className="flex gap-4 rounded-2xl border border-white/12 p-3">
             <div className="relative w-[38%] max-w-[190px] shrink-0 self-start overflow-hidden rounded-xl bg-[#CFC8BC]">
               {picture ? <img src={picture.url} alt="Your vanity" className="aspect-[3/2] w-full object-cover" /> : <Photo src={f && tileOf(f)} hex={f?.hex ?? "#C9B79C"} className="aspect-[3/2] w-full" />}
@@ -186,6 +196,15 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
             </div>
           )}
 
+          <div className="mt-5">
+            <div className="grid grid-cols-3 gap-2">
+              {[photo1, photo2, photo3].map((src) => (
+                <img key={src} src={src} alt="A bathroom vanity from our work" decoding="async" className="aspect-[3/2] w-full rounded-xl object-cover" />
+              ))}
+            </div>
+            <p className="mt-2.5 font-display text-[0.92rem] leading-snug text-ivory/80">Our work. We measure first and bring real samples. Insured. Since 2009. 4 to 6 weeks from approved drawings to install.</p>
+          </div>
+
           <div className="mt-6 space-y-5">
             <Field id="vd-name" label="Your name" error={errors.name}>
               <input id="vd-name" name="name" autoComplete="name" enterKeyHint="next" maxLength={100} value={contact.name} onChange={(e) => edit({ name: e.target.value })} onKeyDown={jump("vd-email")} {...described("name")} className={cn(INPUT, errors.name ? "border-[#EFA98C]" : "border-white/20")} />
@@ -200,13 +219,13 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                     Did you mean {typo}?
                   </button>
                 ) : (
-                  "Your price comes here."
+                  "We send your design here now, and your full quote within 1 business day."
                 )
               }
             >
               <input id="vd-email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" enterKeyHint="next" maxLength={255} value={contact.email} onChange={(e) => edit({ email: e.target.value })} onBlur={leave("email")} onKeyDown={jump("vd-phone")} {...described("email")} className={cn(INPUT, errors.email ? "border-[#EFA98C]" : "border-white/20")} />
             </Field>
-            <Field id="vd-phone" label="Phone (optional)" error={errors.phone} hint="So we can still reach you if an email gets lost.">
+            <Field id="vd-phone" label="Phone (optional)" error={errors.phone} hint="We text you to set the measure visit.">
               <input id="vd-phone" name="tel" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="done" maxLength={30} value={contact.phone} onChange={(e) => edit({ phone: e.target.value })} onBlur={leave("phone")} onKeyDown={jump("vd-borough-0")} {...described("phone")} className={cn(INPUT, errors.phone ? "border-[#EFA98C]" : "border-white/20")} />
             </Field>
             <div>
@@ -227,7 +246,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                 Also price these for me
               </p>
               <div role="group" aria-labelledby="vd-wants" className="grid grid-cols-2 gap-2">
-                {WANTS.map((w) => {
+                {wantsFor(design).map((w) => {
                   const on = contact.wants.includes(w.id);
                   return (
                     <button
@@ -247,21 +266,13 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                 })}
               </div>
             </div>
+            <Pills label="When do you need it? (optional)" value={contact.when} options={WHEN.map((w) => ({ value: w, name: w }))} onPick={(when) => edit({ when: when as Contact["when"] })} />
             <Field id="vd-notes" label="Anything else? (optional)">
               <textarea id="vd-notes" name="notes" rows={3} maxLength={2000} value={contact.notes} onChange={(e) => edit({ notes: e.target.value })} className="w-full rounded-xl border border-white/20 bg-white/[0.04] px-4 py-3 font-display text-base leading-snug text-ivory focus:border-brass focus:outline-none" />
             </Field>
             <input {...honeypotProps} />
           </div>
 
-          <div className="mt-7 border-t border-white/10 pt-6">
-            <p className="font-display text-[0.95rem] leading-relaxed text-ivory/85">We measure before we build. We bring real samples. Insured. Since 2009.</p>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              {[photo1, photo2, photo3].map((src) => (
-                <img key={src} src={src} alt="A bathroom vanity we made" loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-xl object-cover" />
-              ))}
-            </div>
-            <p className="mt-2 font-display text-[0.9rem] text-ivory/70">Vanities we made</p>
-          </div>
         </div>
       </div>
 
@@ -276,7 +287,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                 <>
                   {" "}
                   Or email us at{" "}
-                  <a className="text-brass underline underline-offset-4" href="mailto:orders@greencabinetsny.com?subject=My%20vanity%20design">
+                  <a className="text-brass underline underline-offset-4" href={mail}>
                     orders@greencabinetsny.com
                   </a>
                 </>
@@ -305,7 +316,7 @@ function Thanks({ contact, copied, picture, onChange }: { contact: Contact; copi
       "We got your design, with the picture and the sizes."
     ),
     "We check your size and price the rest.",
-    "You hear from us within 1 business day.",
+    "You get your full quote within 1 business day.",
   ];
   return (
     <div className="vd-body">
@@ -322,7 +333,15 @@ function Thanks({ contact, copied, picture, onChange }: { contact: Contact; copi
             </li>
           ))}
         </ol>
-        {copied && <p className="mt-4 font-display text-[0.92rem] text-ivory/70">No email? Look in your spam folder.</p>}
+        <p className="mt-5 font-display text-[0.95rem] leading-snug text-ivory/85">
+          {copied ? "Have a photo of your bathroom? Reply to the email with it. It helps us price the rest. No email? Look in your spam folder." : "Have a photo of your bathroom? Send it to orders@greencabinetsny.com. It helps us price the rest."}
+        </p>
+        <p className="mt-2 font-display text-[0.95rem] text-ivory/85">
+          Questions? Call the office:{" "}
+          <a href="tel:+17188045488" className="inline-flex min-h-[44px] items-center whitespace-nowrap text-brass underline underline-offset-4">
+            (718) 804-5488
+          </a>
+        </p>
         <div className="mt-7 grid gap-3">
           <button type="button" className="lux-btn w-full" onClick={() => void copyDesignLink()}>
             Copy my design link
@@ -338,7 +357,7 @@ function Thanks({ contact, copied, picture, onChange }: { contact: Contact; copi
             Change my design
           </button>
           <Link to="/gallery?category=vanities" className="flex min-h-[48px] items-center justify-center font-display text-[0.98rem] text-ivory/85 underline underline-offset-4">
-            See vanities we made
+            See our work
           </Link>
         </div>
       </div>

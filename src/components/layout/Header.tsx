@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import QuoteForm from "@/components/marketing/QuoteForm";
-import { QUOTE_EVENT, openQuote } from "@/lib/quote";
+import { QUOTE_EVENT, QUOTE_STEP_EVENT, openQuote } from "@/lib/quote";
 import { isApp } from "@/lib/platform";
 import logoWhite from "@/assets/logos/logo-white.svg";
 
@@ -77,10 +77,10 @@ const Header = () => {
 
   // One quote form for the whole site; any button can open it via openQuote()
   useEffect(() => {
-    const open = () => setQuoteOpen(true);
+    const open = () => (designer ? window.dispatchEvent(new Event(QUOTE_STEP_EVENT)) : setQuoteOpen(true));
     window.addEventListener(QUOTE_EVENT, open);
     return () => window.removeEventListener(QUOTE_EVENT, open);
-  }, []);
+  }, [designer]);
 
   // Over the homepage hero the bar is clear; everywhere else it is a material
   const clear = isHome && atTop;
@@ -124,7 +124,7 @@ const Header = () => {
           <button
             type="button"
             onClick={openQuote}
-            className={`${pricingPlans || designer ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} ${designer ? "book:!hidden" : ""} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
+            className={`${pricingPlans || designer ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} ${designer ? "!hidden" : ""} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
           >
             <span className="sm:hidden">Quote</span>
             <span className="hidden sm:inline">Request a quote</span>

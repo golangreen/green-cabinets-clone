@@ -12,12 +12,22 @@ export const CABINET_NAMES = { "framed-shelf": "Framed, with an open shelf", fra
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** "36 inches wide, Sheer Beauty wood, 2 drawers, 1 sink." */
+/** What is really on the front: "3 drawers", "2 doors, 2 drawers". A style name can say two where the size has one. */
+export function fronts(d: VanityDesign): string {
+  const all = layoutVanity(d).fronts;
+  const n = (kind: string) => all.filter((f) => f.kind === kind).length;
+  const drawers = n("drawer");
+  const doors = n("door");
+  return [doors && many(doors, "door"), drawers && many(drawers, "drawer")].filter(Boolean).join(", ");
+}
+const styleWords = (d: VanityDesign) => (d.style === "stone-apron" || d.style === "powder" ? `${styleOf(d.style).name}, ${fronts(d)}` : fronts(d));
+
+/** "36 inches wide, Sheer Beauty color, 2 drawers, 1 sink." */
 export function say(d: VanityDesign): string {
   const f = finishOf(d.finish);
   const wood = f ? `${f.name}${f.wood ? " wood" : ""}` : "";
   if (d.piece === "cabinet") return `Mirror cabinet, ${inches(d.cabinet.width)} inches wide, ${wood}.`;
-  return `${inches(d.width)} inches wide, ${wood}, ${styleOf(d.style).name.toLowerCase()}, ${many(d.sinks, "sink")}.`;
+  return `${inches(d.width)} inches wide, ${wood}, ${styleWords(d).toLowerCase()}, ${many(d.sinks, "sink")}.`;
 }
 
 /** Label and value pairs, for the customer. No trade words. */
@@ -27,7 +37,7 @@ export function summary(d: VanityDesign): Array<[string, string]> {
   if (d.piece !== "cabinet") {
     const L = layoutVanity(d);
     rows.push(["Vanity", `${inches(d.width)} in wide, ${inches(d.depth)} in deep, top at ${inches(L.counterTop)} in`]);
-    rows.push(["Style", `${styleOf(d.style).name}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`]);
+    rows.push(["Style", `${styleWords(d)}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`]);
   }
   rows.push(["Color", `${f?.name ?? "To choose"}${f ? ` by ${f.brand}` : ""}`]);
   if (d.piece !== "cabinet") {
@@ -46,7 +56,7 @@ export function summary(d: VanityDesign): Array<[string, string]> {
 export function short(d: VanityDesign): string[] {
   const f = finishOf(d.finish);
   const out: string[] = [];
-  if (d.piece !== "cabinet") out.push(`${d.qty > 1 ? `${d.qty} vanities, ` : ""}${inches(d.width)} in wide, ${inches(d.depth)} in deep`, `${styleOf(d.style).name}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`);
+  if (d.piece !== "cabinet") out.push(`${d.qty > 1 ? `${d.qty} vanities, ` : ""}${inches(d.width)} in wide, ${inches(d.depth)} in deep`, `${styleWords(d)}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`);
   if (d.piece !== "vanity") out.push(`Mirror cabinet, ${inches(d.cabinet.width)} in wide`);
   if (f) out.push(`${f.name} by ${f.brand}`);
   if (d.piece !== "cabinet") out.push(d.counter === "own" ? "My own top" : `${stoneName(d.counter)} stone top`);

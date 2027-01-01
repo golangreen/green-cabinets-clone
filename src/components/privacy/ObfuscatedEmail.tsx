@@ -44,7 +44,7 @@ export default function ObfuscatedEmail({
         <button
           type="button"
           onClick={() => setGateOpen(true)}
-          className={`${className} inline-flex min-h-11 md:min-h-6 items-center py-0.5 underline underline-offset-2`}
+          className={`${className} inline-flex min-h-11 md:min-h-6 items-center gap-1 py-0.5 underline underline-offset-2`}
         >
           {masked} <span className="whitespace-nowrap">(show)</span>
           <span className="sr-only">: verify you are human to reveal our email address</span>

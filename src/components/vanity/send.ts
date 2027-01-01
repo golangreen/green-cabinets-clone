@@ -2,9 +2,9 @@
 import type { SpamGuard } from "@/lib/spamGuard";
 import { frontDrawing, notchDrawing } from "@/lib/vanity/drawing";
 import { dollars, priceOf } from "@/lib/vanity/price";
-import { shopText } from "@/lib/vanity/sheet";
+import { checks, shopText } from "@/lib/vanity/sheet";
 import type { VanityDesign } from "@/lib/vanity/types";
-import { WANTS, type Contact } from "./contact";
+import { wantsFor, type Contact } from "./contact";
 import { designLink } from "./store";
 import { summary } from "./words";
 
@@ -34,15 +34,16 @@ async function png(svg: string): Promise<Blob | null> {
 export async function quoteForm({ design, contact, picture, guard }: { design: VanityDesign; contact: Contact; picture: Blob | null; guard: SpamGuard }): Promise<FormData> {
   const link = designLink(design);
   const price = priceOf(design);
-  const wants = WANTS.filter((w) => contact.wants.includes(w.id)).map((w) => w.name);
+  const wants = wantsFor(design).filter((w) => contact.wants.includes(w.id)).map((w) => w.name);
   const f = new FormData();
   f.set("name", contact.name.trim());
   f.set("email", contact.email.trim());
   f.set("phone", contact.phone.trim());
   f.set("borough", contact.borough);
+  f.set("when", contact.when);
   f.set("notes", contact.notes.trim());
   f.set("quote", shopText(design, price, link));
-  f.set("customer", JSON.stringify({ summary: summary(design), total: dollars(price.total), totalNote: "", link, wants }));
+  f.set("customer", JSON.stringify({ summary: summary(design), total: dollars(price.total), totalNote: "", link, wants, notes: checks(design) }));
   f.set("design", JSON.stringify(design));
   f.set("hp", guard.hp);
   f.set("elapsedMs", String(Math.round(guard.elapsedMs)));

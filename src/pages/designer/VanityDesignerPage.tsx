@@ -2,14 +2,18 @@ import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import VanityDesigner from "@/components/vanity/VanityDesigner";
+import { RATES, dollars } from "@/lib/vanity/price";
 
 const TITLE = "Custom Bathroom Vanity Designer NYC | Live Price";
-const ABOUT = "Design a custom bathroom vanity in 3D: your size, real wood colors, and the price as you go. Built to the inch for Brooklyn, Manhattan, Queens and Staten Island.";
+const ABOUT = "Design a custom bathroom vanity in 3D: your size, wood look and real wood veneer, and the price as you go. Brooklyn, Manhattan, Queens, Staten Island.";
+
+const LOW = Math.min(...Object.values(RATES));
+const HIGH = Math.max(...Object.values(RATES));
 
 const FAQS = [
   {
     q: "How much does a custom bathroom vanity cost in NYC?",
-    a: "The price on the screen is for the cabinet: the width times the price of the wood you pick. It changes as you design, so you see the number before you talk to us. The stone top, sink, faucet and installation are priced in your quote.",
+    a: `The cabinet is ${dollars(LOW)} to ${dollars(HIGH)} an inch, by the panel you pick. A 24 inch cabinet starts at ${dollars(24 * LOW)}, 36 inches at ${dollars(36 * LOW)}, and 60 inches at ${dollars(60 * LOW)}. Stone, sink, faucet, delivery, installation and sales tax are not in that price. Your quote lists them.`,
   },
   {
     q: "Can you build a vanity to an exact size?",
@@ -30,6 +34,18 @@ const FAQS = [
   {
     q: "Which areas do you serve?",
     a: "Brooklyn, Manhattan, Queens and Staten Island, by appointment. We measure and install on site. There is no walk-in showroom.",
+  },
+  {
+    q: "How long does a custom vanity take?",
+    a: "Most jobs take 4 to 6 weeks from approved drawings to install. Your quote has the dates for your vanity.",
+  },
+  {
+    q: "Do you take out the old vanity?",
+    a: "Tick \"Take out the old one\" when you ask for your quote, and we price it with the rest.",
+  },
+  {
+    q: "My building asks for insurance papers. Do you have them?",
+    a: "Yes. We send a certificate of insurance that names your building, its agent and the board, usually within 48 hours.",
   },
   {
     q: "Do I have to pay or sign up to use the designer?",
@@ -90,6 +106,9 @@ export default function VanityDesignerPage() {
                   </details>
                 ))}
               </div>
+              <button type="button" className="lux-btn mt-10" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>
+                Design my vanity
+              </button>
             </div>
           </section>
         </main>

@@ -4,13 +4,14 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tileOf, type Finish } from "@/lib/vanity/catalog";
 
-export function StepTitle({ title, hint }: { title: string; hint?: ReactNode }) {
+/** keep: a line people need to read, so it stays on short phones too. */
+export function StepTitle({ title, hint, keep }: { title: string; hint?: ReactNode; keep?: boolean }) {
   return (
     <div className="mb-4 lg:mb-6 lg:pt-7">
-      <h2 tabIndex={-1} className="font-lux text-[1.75rem] leading-[1.1] text-ivory outline-none focus-visible:!outline-none lg:text-[2.4rem]">
+      <h2 tabIndex={-1} className="font-lux text-[1.75rem] leading-[1.1] text-ivory outline-none focus-visible:!outline-none lg:text-[2rem] xl:text-[2.4rem]">
         {title}
       </h2>
-      {hint && <p className="vd-hint mt-1.5 font-display text-[0.95rem] leading-snug text-ivory/70 [text-wrap:balance]">{hint}</p>}
+      {hint && <p className={cn(!keep && "vd-hint", "mt-1.5 font-display text-[0.95rem] leading-snug text-ivory/70 [text-wrap:balance]")}>{hint}</p>}
     </div>
   );
 }
@@ -81,21 +82,21 @@ export function Photo({ src, hex, alt = "", className }: { src?: string; hex: st
 }
 
 /** A group of color tiles that behaves like radio buttons. */
-export function ColorTiles({ finishes, value, onPick, extra, labelledBy, wide }: { finishes: Finish[]; value: string; onPick: (id: string) => void; extra: (f: Finish) => string; labelledBy?: string; wide?: boolean }) {
+export function ColorTiles({ finishes, value, onPick, extra, labelledBy, wide }: { finishes: Finish[]; value: string; onPick: (id: string) => void; extra?: (f: Finish) => string; labelledBy?: string; wide?: boolean }) {
   const ids = finishes.map((f) => f.id);
   const radio = useRadioKeys(ids, value, onPick);
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : "Colors"} className={cn("-mx-2 grid gap-2 lg:gap-x-3", wide ? "grid-cols-3 one:min-[480px]:grid-cols-4" : "grid-cols-3")}>
       {finishes.map((f, i) => {
         const on = f.id === value;
-        const more = extra(f);
+        const more = extra?.(f);
         return (
           <button key={f.id} type="button" {...radio(i)} aria-label={`${f.name}, ${f.hint}${more ? `, ${more}` : ""}`} className={cn(TILE, on ? "border-brass bg-[#1F1C19]" : "border-transparent hover:bg-white/[0.04]")}>
             <Photo src={tileOf(f)} hex={f.hex} className="vd-tile aspect-[5/4] w-full rounded-[0.65rem] ring-1 ring-inset ring-white/10" />
             {on && <Tick />}
-            <span className="mt-1.5 block break-words px-0.5 font-display text-[0.88rem] font-medium leading-tight text-ivory">{f.name}</span>
-            <span className="mt-0.5 block px-0.5 pb-0.5 font-display text-[0.8rem] leading-tight text-ivory/70">{f.hint}</span>
-            {more && <span className="block px-0.5 pb-0.5 font-display text-[0.8rem] leading-tight text-ivory/70">{more}</span>}
+            <span className="mt-1.5 block break-words font-display text-[0.9rem] font-medium leading-tight text-ivory">{f.name}</span>
+            <span className="mt-0.5 block pb-0.5 font-display text-[0.875rem] leading-tight text-ivory/70">{f.hint}</span>
+            {more && <span className="block pb-0.5 font-display text-[0.875rem] leading-tight text-ivory/70">{more}</span>}
           </button>
         );
       })}

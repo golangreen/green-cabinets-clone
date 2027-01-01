@@ -5,6 +5,7 @@ import { useVanity } from "./store";
 export function PriceSheet({ open, onClose, onQuote }: { open: boolean; onClose: () => void; onQuote: () => void }) {
   const design = useVanity((s) => s.design);
   const p = priceOf(design);
+  const mirror = design.piece === "cabinet";
   return (
     <ResponsiveSheet
       open={open}
@@ -31,14 +32,14 @@ export function PriceSheet({ open, onClose, onQuote }: { open: boolean; onClose:
           <dd className="plan-figures text-[1.4rem] font-semibold">{dollars(p.total)}</dd>
         </div>
       </dl>
-      <div className="mt-3 grid gap-4 font-display text-[0.98rem] leading-snug text-ivory/80 sm:grid-cols-2">
+      <div className="mt-3 space-y-4 font-display text-[0.98rem] leading-snug text-ivory/80">
         <p>
           <span className="mb-1 block font-medium text-ivory">In this price</span>
-          The cabinet, drawers, finish and handles.
+          {mirror ? "The mirror cabinet and its color." : "The cabinet, drawers, color and handles."}
         </p>
         <p>
-          <span className="mb-1 block font-medium text-ivory">In your quote</span>
-          Stone top, sink, faucet and installation.
+          <span className="mb-1 block font-medium text-ivory">Not in this price</span>
+          {mirror ? "Delivery, installation and sales tax." : `Stone top, sink, faucet, ${design.piece === "set" ? "" : "mirror, "}delivery, installation and sales tax.`} Your quote lists them.
         </p>
       </div>
       <p className="mt-5 font-display text-[0.92rem] leading-snug text-ivory/70">This is an estimate. The final price comes after we measure.</p>

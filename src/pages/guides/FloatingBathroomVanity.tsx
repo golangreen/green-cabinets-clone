@@ -170,7 +170,7 @@ const FloatingBathroomVanity = () => (
           <ul className="list-disc pl-5 space-y-2 text-base text-muted-foreground mb-12">
             <li><strong>Counter rim:</strong> 33"–36" off finished floor. 34½" is our default.</li>
             <li><strong>Floor clearance under cabinet:</strong> 8"–14" looks intentional. Less than 6" defeats the purpose.</li>
-            <li><strong>Drain centerline:</strong> 14"–16" off finished floor (vs. 18"–20" for a floor vanity).</li>
+            <li><strong>Drain centerline:</strong> usually 19"–22" off finished floor. We send your plumber the exact height with the drawings.</li>
             <li><strong>Supply lines:</strong> 18"–20" off finished floor, 4" outboard of drain.</li>
             <li><strong>Outlet:</strong> Inside the cabinet body, on a GFCI, for electric toothbrush docks and night lights.</li>
           </ul>

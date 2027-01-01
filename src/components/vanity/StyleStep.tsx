@@ -4,11 +4,13 @@ import { cn } from "@/lib/utils";
 import { inches } from "@/lib/vanity/price";
 import { STYLES, TWO_SINKS_FROM, canHaveTwoSinks, withStyle, type StyleRule } from "@/lib/vanity/rules";
 import type { VanityDesign } from "@/lib/vanity/types";
-import { CABINET_NAMES } from "./words";
+import { CABINET_NAMES, HANDLE_NAMES, METAL_NAMES } from "./words";
 import { Pills, StepTitle, Tick, useRadioKeys } from "./parts";
 import { StylePicture } from "./StylePicture";
 import { useVanity } from "./store";
 
+const METAL_DOTS = { brass: "#B08A52", black: "#26231F", nickel: "#B5B0A8", chrome: "#DADDDF" } as const;
+const keys = <T extends string>(o: Record<T, string>) => Object.keys(o) as T[];
 const CARD = "plan-press relative flex min-w-0 flex-col rounded-2xl border-2 p-2.5 text-left";
 
 function Face({ s, d, span, note }: { s: StyleRule; d: VanityDesign; span: number; note?: string }) {
@@ -61,7 +63,7 @@ export function StyleStep() {
 
   return (
     <div>
-      <StepTitle title="Pick a style" hint={`These fit ${inches(width)} in, in your wood.`} />
+      <StepTitle title="Pick a style" hint={`These fit ${inches(width)} inches.`} />
       <div role="radiogroup" aria-label="Style" className="grid grid-cols-2 gap-2.5">
         {fits.map((s, i) => {
           const on = s.id === design.style;
@@ -86,8 +88,11 @@ export function StyleStep() {
           onPick={(sinks) => set({ sinks })}
         />
       ) : (
-        width >= 48 && <p className="mt-6 font-display text-[0.92rem] text-ivory/70">{width < TWO_SINKS_FROM ? `Two sinks need ${TWO_SINKS_FROM} in or wider.` : "For two sinks, pick four drawers or a stone front."}</p>
+        <p className="mt-5 font-display text-[0.92rem] leading-snug text-ivory/70">{width < TWO_SINKS_FROM ? `One sink fits here. Two sinks need ${TWO_SINKS_FROM} in or wider.` : "For two sinks, pick four drawers or a stone front."}</p>
       )}
+
+      <Pills className="mt-7" label="Handles" value={design.handle} options={keys(HANDLE_NAMES).map((h) => ({ value: h, name: HANDLE_NAMES[h] }))} onPick={(handle) => set({ handle })} />
+      <Pills className="mt-6" label={design.handle === "channel" || design.handle === "push" ? "Faucet color" : "Faucet and handle color"} value={design.metal} options={keys(METAL_NAMES).map((m) => ({ value: m, name: METAL_NAMES[m], swatch: METAL_DOTS[m] }))} onPick={(metal) => set({ metal })} />
 
       {others.length > 0 && (
         <div className="mt-8">
