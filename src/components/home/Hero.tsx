@@ -51,7 +51,7 @@ const Hero = () => (
 
     <div className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 pt-32 pb-10 md:pb-14">
       <p className="lux-eyebrow lux-fade mb-6" style={{ "--d": "100ms" } as React.CSSProperties}>
-        Your phone measures the room, we price it
+        {isApp() ? "Your phone measures the room, we price it" : "Your sizes in, your price out"}
       </p>
 
       <h1 className="lux-display text-[clamp(2.75rem,6.2vw,6.25rem)]">
@@ -68,7 +68,8 @@ const Hero = () => (
         className="lux-body lux-fade mt-7 max-w-xl text-base sm:text-lg text-ivory/80"
         style={{ "--d": "420ms" } as React.CSSProperties}
       >
-        Scan with your phone, pick colors, get a real price. Designed in Bushwick, built to spec, installed across Brooklyn, Manhattan and Queens.
+        {isApp() ? "Scan with your phone, pick colors, get a real price." : "Type your sizes or upload your plans, pick your finishes, and see a price range in minutes."}{" "}
+        Designed in Bushwick, built to spec, installed across Brooklyn, Manhattan, Queens and Staten Island.
       </p>
 
       <div
@@ -87,12 +88,12 @@ const Hero = () => (
           </>
         ) : (
           <>
-            <Link to="/scan" className="lux-btn">
-              <ScanLine className="h-5 w-5" aria-hidden="true" /> Scan your room
-            </Link>
-            <button type="button" onClick={openQuote} className="lux-btn-ghost">
+            <button type="button" onClick={openQuote} className="lux-btn">
               Request a quote
             </button>
+            <Link to="/price-my-plans" className="lux-btn-ghost">
+              Price my plans
+            </Link>
           </>
         )}
       </div>

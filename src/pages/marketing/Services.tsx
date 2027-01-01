@@ -71,7 +71,9 @@ const STEPS = [
 const Services = () => {
   useLuxPage();
   const tools = [
-    { to: "/scan", k: isApp() ? "In this app" : "iPhone app", t: "Scan your room", d: "Walk the room with a LiDAR iPhone and send us a 3D outline with every wall measured." },
+    isApp()
+      ? { to: "/scan", k: "In this app", t: "Scan your room", d: "Walk the room with a LiDAR iPhone and send us a 3D outline with every wall measured." }
+      : { to: "/scan", k: "iPhone and iPad", t: "Get our app", d: "Type your sizes, see new cabinets in 3D and a price from our published rates." },
     { to: "/estimator", k: "Instant", t: "Cost estimator", d: "Upload drawings or a cabinet list and get a ballpark number in minutes." },
     { to: "/designer", k: "Try it", t: "Design a vanity", d: "Pick a size, layout and finish, and send the design to us for a quote." },
     { to: "/finishes-colors", k: "Real panels", t: "Finishes and colors", d: "Browse the actual panels we order from, save favorites and share the list." },
@@ -83,7 +85,7 @@ const Services = () => {
         <title>Services: Custom Kitchens, Vanities, Closets & Millwork</title>
         <meta
           name="description"
-          content="Custom kitchen cabinets, bathroom vanities, closets, built-ins and commercial millwork for Brooklyn, Manhattan and Queens. Designed in Bushwick since 2009."
+          content="Custom kitchen cabinets, vanities, closets, built-ins and millwork for Brooklyn, Manhattan, Queens and Staten Island. Designed in Bushwick since 2009."
         />
         <link rel="canonical" href="https://greencabinetsny.com/services" />
         <meta property="og:title" content="Services | Green Cabinets NY" />
@@ -97,7 +99,7 @@ const Services = () => {
           itemListElement: MAKE.map((m, i) => ({
             "@type": "ListItem",
             position: i + 1,
-            item: { "@type": "Service", name: m.title, description: m.body, provider: { "@id": "https://greencabinetsny.com/#localbusiness" }, areaServed: ["Brooklyn", "Manhattan", "Queens"] },
+            item: { "@type": "Service", name: m.title, description: m.body, provider: { "@id": "https://greencabinetsny.com/#localbusiness" }, areaServed: ["Brooklyn", "Manhattan", "Queens", "Staten Island"] },
           })),
         })}</script>
         <script type="application/ld+json">{JSON.stringify({
@@ -120,7 +122,7 @@ const Services = () => {
               Everything that&rsquo;s <em className="italic text-brass">built in</em>.
             </>
           }
-          lede="Custom kitchen cabinets, vanities, closets, built-ins and commercial millwork for Brooklyn, Manhattan and Queens. Designed in Bushwick since 2009."
+          lede="Custom kitchen cabinets, vanities, closets, built-ins and commercial millwork for Brooklyn, Manhattan, Queens and Staten Island. Designed in Bushwick since 2009."
         />
 
         {/* What we make */}

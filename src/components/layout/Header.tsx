@@ -32,7 +32,7 @@ const MENU_GROUPS = [
     links: [
       { label: "Price my plans", to: "/price-my-plans" },
       { label: "Services", to: "/services" },
-      { label: "Scan your room", to: "/scan" },
+      { label: "iPhone app", to: "/scan" },
       { label: "How it works", to: "/#process" },
       { label: "Pricing", to: "/#pricing" },
       { label: "Cost estimator", to: "/estimator" },

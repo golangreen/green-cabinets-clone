@@ -50,7 +50,7 @@ const write = (k: string, v: unknown) => {
 const STEPS = [
   { k: "Walk the room", v: "About two minutes. Point your iPhone at the walls, corners and floor while it draws the room." },
   { k: "See it in 3D", v: "Every wall, door, window and cabinet, measured, in feet and inches." },
-  { k: "Send it to us", v: "We plan your cabinets from the real room and reply within 24 hours." },
+  { k: "Send it to us", v: "We plan your cabinets from the real room and reply within 1 business day." },
 ];
 
 // Punchlee is a separate app (com.greencabinetsny.punchlee on Google Play).
@@ -77,6 +77,46 @@ const OwnScanner = () => (
       ))}
     </div>
   </aside>
+);
+
+export const APP_STORE_URL = "https://apps.apple.com/us/app/green-cabinets-ny/id6820087849";
+
+const APP_STEPS = [
+  { k: "Type your sizes", v: "How long each wall is, in feet and inches. No drawings needed." },
+  { k: "See it in 3D", v: "New cabinets on your walls, in the finishes we order, with a price from our published rates." },
+  { k: "Send it to us", v: "We check it by hand and reply within 1 business day." },
+];
+
+/** What visitors of the website see at /scan: the iPhone app and where to get it. */
+const AppIntro = () => (
+  <section aria-labelledby="scan-title">
+    <p className="lux-eyebrow lux-fade mb-5">Free for iPhone and iPad</p>
+    <h1 id="scan-title" className="lux-display max-w-[16ch] text-[clamp(2.6rem,6vw,5.25rem)]">
+      See your new kitchen <em className="italic text-brass">before you call us.</em>
+    </h1>
+
+    <div className="mt-9 flex flex-wrap items-center gap-4">
+      <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex">
+        <img src="/img/app-store-badge.svg" alt="Download Green Cabinets NY on the App Store" width={180} height={60} className="h-[60px] w-auto" />
+      </a>
+      <button type="button" onClick={openQuote} className="lux-btn-ghost">
+        Request a quote
+      </button>
+    </div>
+    <p className="lux-body mt-6 text-sm text-ivory/70">
+      No iPhone? <Link to="/price-my-plans" className="lux-link text-ivory">Price my plans</Link> does the same on any phone or computer.
+    </p>
+
+    <ol className="mt-12 grid grid-cols-1 gap-x-8 md:grid-cols-3">
+      {APP_STEPS.map((s, i) => (
+        <li key={s.k} className="border-t border-white/15 py-6">
+          <p className="font-display text-xs uppercase tracking-[0.18em] text-brass">{String(i + 1).padStart(2, "0")}</p>
+          <h2 className="lux-display mt-3 text-[1.9rem]">{s.k}</h2>
+          <p className="lux-body mt-2 text-ivory/70">{s.v}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
 );
 
 const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -279,17 +319,18 @@ const RoomScan = () => {
   return (
     <div className="min-h-screen bg-ink text-ivory">
       <Helmet>
-        <title>Scan Your Room | Green Cabinets NY</title>
+        <title>Kitchen Design App for iPhone | Green Cabinets NY</title>
         <meta
           name="description"
-          content="Scan your kitchen with the Green Cabinets iPhone app and send us the measured room. We plan custom cabinets from the real walls in Brooklyn, Manhattan & Queens."
+          content="Get the free Green Cabinets app for iPhone and iPad. Type your sizes, see new cabinets in 3D, and see a price from our published rates."
         />
         <link rel="canonical" href="https://greencabinetsny.com/scan" />
       </Helmet>
       <Header />
 
       <main id="main" tabIndex={-1} className="mx-auto max-w-[1200px] px-4 pb-24 pt-28 sm:px-6 md:pt-36 lg:px-10">
-        {stage === "intro" && (
+        {stage === "intro" && !isApp() && <AppIntro />}
+        {stage === "intro" && isApp() && (
           <section aria-labelledby="scan-title">
             <p className="lux-eyebrow lux-fade mb-5">Room scan</p>
             <h1 id="scan-title" className="lux-display max-w-[16ch] text-[clamp(2.6rem,6vw,5.25rem)]">
@@ -559,7 +600,7 @@ const RoomScan = () => {
               Scan {cur.scanId} is with us.
             </h1>
             <p className="lux-body mt-4 text-lg text-ivory/75">
-              We'll study your room and get back to you within 24 hours to book the in-home consultation.
+              We'll study your room and get back to you within 1 business day to book the in-home consultation.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link to="/" className="lux-btn">
