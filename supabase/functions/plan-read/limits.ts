@@ -6,8 +6,30 @@ import { BUSY_MESSAGE } from "./model.ts";
 
 export type Action = "triage" | "read" | "refine";
 
+/**
+ * The owner's switch (plan_settings read_mode):
+ *   "off"   no plan goes to the AI.
+ *   "on"    plans are read on Google's PAID plan.
+ *   "free"  plans are read on Google's FREE plan: about 20 requests a day for each model, for the
+ *           whole site, and Google may use what is sent. So as few calls as possible (model.ts
+ *           onQuota "next", no hedging, 40 small pages in one call).
+ */
+export type ReadMode = "off" | "on" | "free";
+
+/** The switch as stored. Anything we do not know is off. */
+export function readMode(value: unknown): ReadMode {
+  return value === "on" || value === "free" ? value : "off";
+}
+
+/** What the page is told (action "status"). */
+export function statusOf(mode: ReadMode): { reading: boolean; free?: true } {
+  return mode === "free" ? { reading: true, free: true } : { reading: mode === "on" };
+}
+
 /** Pages per triage model call. */
 export const TRIAGE_BATCH = 20;
+/** On the free plan a call is worth more than a little sharpness: one call looks at all the pages a browser sends at once. */
+export const FREE_TRIAGE_BATCH = 40;
 
 /** Requests per visitor (IP) per hour. */
 export const HOURLY_PER_IP: Record<Action, number> = { triage: 10, read: 10, refine: 30 };
@@ -34,8 +56,8 @@ export function dailyCaps(override = ""): Record<Action, number> {
 }
 
 /** Daily units one request uses. */
-export function units(action: Action, pages: number): number {
-  return action === "triage" ? Math.max(1, Math.ceil(pages / TRIAGE_BATCH)) : 1;
+export function units(action: Action, pages: number, free = false): number {
+  return action === "triage" ? Math.max(1, Math.ceil(pages / (free ? FREE_TRIAGE_BATCH : TRIAGE_BATCH))) : 1;
 }
 
 /**
@@ -57,6 +79,7 @@ export const OFF_MESSAGE = "We read plans by hand right now. Add your rooms and 
 
 /** What the gate needs from the function: the owner's switch and the shared event counter. */
 export interface GateDeps {
+  /** True for "on" and for "free" (readMode). */
   readingOn(): Promise<boolean>;
   /** Counts one event and says whether it was under `max` in the window (plan_rate_hit). */
   hit(ip: string, kind: string, max: number, windowSeconds: number): Promise<boolean>;

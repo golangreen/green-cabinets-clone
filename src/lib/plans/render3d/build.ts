@@ -13,8 +13,10 @@ import { addFront, addPull, offset, rod, type Ctx } from "./parts";
 import { FRONT_T, REVEAL, TOE_SET, hangOf, hingeToward, pullFor, rodHeights, splitFronts, toeFor, type FrontRect } from "./fronts";
 import { COUNTER_T, counterSegments, runToPlan, type CounterSeg, type SinkCut } from "./counters";
 import { roomRect, wallReturns } from "./room";
+import { openSides } from "@plans/spans.ts";
+import { isOvenTower } from "../ovenTower";
 import type { MaterialLib } from "./materials";
-import { basin, dishwasher, faucet, fridge, hood, range } from "./appliances";
+import { basin, dishwasher, faucet, fridge, hood, range, wallOven } from "./appliances";
 import { bookDecor, foldedStack, garment, stool, bowl, bottles, vase } from "./props";
 import { CASING, baseboards, closetStrips, downlights, mirrorWindows, pendants, splash, wallMesh, windowUnit } from "./dressing";
 
@@ -136,6 +138,14 @@ function endPanels(g: THREE.Object3D, up: THREE.Object3D, ctx: Ctx, run: Run) {
       const zb = run.island ? -FRONT_T : 0;
       (y0 >= UPPER_FROM ? up : g).add(boxMesh(ctx.front.mat, x0, y0, zb, x0 + FRONT_T, s.y1, s.d, { r: 0.06, vAxis: "y", offset: offset(ctx) }));
     }
+  }
+}
+
+/** The same panel on a cabinet side that faces bare floor inside a run (a kitchen that follows a plan). */
+function sidePanels(g: THREE.Object3D, ctx: Ctx, run: Run) {
+  for (const { at, piece: p, side } of openSides(run)) {
+    const x0 = side === "right" ? at : at - FRONT_T;
+    g.add(boxMesh(ctx.front.mat, x0, 0, 0, x0 + FRONT_T, p.elevation + p.height, p.kind === "fridge" ? 25 : p.depth, { r: 0.06, vAxis: "y", offset: offset(ctx) }));
   }
 }
 
@@ -601,6 +611,7 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
           if (layout.kind === "builtin" && p.kind === "base") lowerWithTop(g, ctx, run, p);
           else if (layout.kind === "builtin" && (p.kind === "drawer-base")) break;
           else cabinet(g, ctx, run, p, cuts);
+          if (isOvenTower(p)) wallOven(g, ctx, p);
           break;
         case "filler":
           if (layout.kind === "closet") {
@@ -648,6 +659,7 @@ export async function buildArea(ctx: Ctx, rest: () => Promise<void> = async () =
     else bookcases(g, ctx, run, layout.variant === "media");
     if (layout.kind === "paneling") paneling(g, ctx, run, layout.variant || "flat");
     if (layout.kind !== "paneling" && layout.kind !== "closet") endPanels(g, up, ctx, run);
+    sidePanels(g, ctx, run);
     if (run.island) islandBack(g, ctx, run);
     counters(g, ctx, segs.filter((s) => s.run === ri));
     if (layout.kind === "kitchen" || layout.kind === "bar") splash(g, ctx, ri, segs, slabWindow);

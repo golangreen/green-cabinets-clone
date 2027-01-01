@@ -43,6 +43,7 @@ import type {
   Run,
   VanitySpec,
 } from "./types.ts";
+import { layDrawn, usesDrawn } from "./drawn.ts";
 
 export const BASE_DEPTH = 24;
 export const BASE_HEIGHT = 34.5; // box, plus 1.5 in counter = 36
@@ -559,6 +560,8 @@ interface KitchenPlan {
   /** Fridge side panel on the counter side (only with a deep cabinet above the fridge). */
   panel?: Slot;
   talls: Slot[];
+  /** Drawn kitchens: bare floor with no wall cabinets over it. */
+  bare?: Slot[];
   /** Smaller appliances used in place of the ones asked for (a short kitchen): their widths. */
   compact?: { dw?: number; range?: number; fridge?: number };
   /** Width of the fridge itself (its slot is the opening). */
@@ -1549,6 +1552,7 @@ function buildUppers(g: KGeo, plan: KitchenPlan, run: Run, r: number, spot?: Win
     else blocks.push({ from, to, edge: "hood", add: () => upper("hood", from, w, `HOOD${Math.round(w)}`, 0, { height: top - 66, depth: 20, elevation: 66, appliance: true }) });
   }
   if (spot) blocks.push({ from: spot.from, to: spot.to, edge: "gap" });
+  for (const s of plan.bare || []) if (on(s)) blocks.push({ from: s.from, to: s.to, edge: "gap" });
   blocks.sort((a, b) => a.from - b.from);
   // against a side wall: the tall filler beside a fridge or tall unit already reaches the top
   const sideWall = (b: Block | undefined, end: End) => (end === "lo" ? g.stopLo[r] : g.stopHi[r]) && !!b && b.edge === "block";
@@ -1950,6 +1954,7 @@ export function islandAdvice(k: KitchenSpec): IslandAdvice | undefined {
   };
   const asked = topSpec(k.island, 24);
   if (!asked) return undefined;
+  if (usesDrawn(k)) return { ok: true }; // it stands where the plan has it
   const first = fits(k);
   if (first.ok) return { ok: true };
   const galley = k.shape === "galley";
@@ -2397,6 +2402,8 @@ export function layoutArea(area: Area): AreaLayout {
   seq = 0;
   switch (area.kind) {
     case "kitchen":
+      // a plan that says what stands where is followed piece by piece (drawn.ts)
+      if (usesDrawn(area.kitchen)) return layDrawn(area, area.kitchen!);
       return layKitchen(area, area.kitchen || defaultKitchen());
     case "vanity":
       return layVanity(area, area.vanity || { width: 36, depth: 21, sinks: 1, mount: "floating" });
@@ -2429,3 +2436,7 @@ export function cabinetPieces(layout: AreaLayout): Array<{ run: Run; piece: Piec
   for (const run of layout.runs) for (const piece of run.pieces) if (!piece.appliance) out.push({ run, piece });
   return out;
 }
+
+// The parts of the planner a drawn kitchen is built with too (drawn.ts).
+export { boundsOf, buildBase, buildUppers, butts, END_FILL_MAX, fillBase, kitchenGeo, mergeFillers, nkbaChecks, placeIsland, runPoint, setCorners, topSpec, windowSpot };
+export type { Corner, IslandFit, KGeo, KitchenPlan, Slot, WindowSpot };

@@ -66,6 +66,7 @@ const CODE_WORDS: Array<[RegExp, string, string]> = [
   [/^LB/, "LB", "lower cabinet"],
   [/^SH/, "SH", "open shelves"],
   [/^TP/, "TP", "tall cabinet"],
+  [/^OV/, "OV", "wall oven cabinet"],
   [/^B\d/, "B", "base cabinet"],
   [/^W\d/, "W", "wall cabinet"],
   [/^V\d/, "V", "vanity"],
@@ -174,7 +175,7 @@ export function plainLabel(p: Pick<Piece, "kind" | "width" | "label">, sink = tr
     case "corner-wall":
       return ["Upper corner", "Corner"];
     case "tall":
-      return [`Pantry ${w}`, "Pantry"];
+      return /^OV/i.test(p.label) ? ["Wall oven", "Oven"] : [`Pantry ${w}`, "Pantry"];
     case "end-panel":
       return ["Panel"];
     case "vanity":

@@ -90,6 +90,50 @@ export interface KitchenSpec {
   stops?: { left: boolean; right: boolean };
   /** Explicit cabinet list read from a plan with cabinet codes. When present, pricing uses it instead of the auto layout's lengths. */
   cabinets?: CabinetCode[];
+  /**
+   * The kitchen exactly as the plan draws it: what stands where, piece by piece. When present,
+   * the layout, the 3D, the drawings and the price follow it (drawn.ts) and nothing is moved.
+   * Missing: we plan the kitchen ourselves from the wall lengths.
+   */
+  drawn?: DrawnKitchen;
+}
+
+/** What can stand on the floor, in customer words: see DRAWN_FLOOR in drawn.ts. */
+export type DrawnFloorKind = "base" | "drawers" | "sink" | "corner" | "dishwasher" | "range" | "fridge" | "tall" | "oven" | "open" | "filler";
+/** What hangs above the counter. "open": nothing there (a window, bare wall). */
+export type DrawnUpperKind = "wall" | "hood" | "open" | "filler";
+
+export interface DrawnFloor {
+  kind: DrawnFloorKind;
+  /** Inches along the wall. A corner cabinet: the inches it takes on this wall, from the corner. */
+  width: number;
+  /** The code printed on the plan, if any. Drop it when the customer changes the kind or the width. */
+  code?: string;
+  /** Front to back, only when the plan shows a shallower or deeper cabinet than usual (a 12 in deep pantry). */
+  depth?: number;
+}
+export interface DrawnUpper {
+  kind: DrawnUpperKind;
+  width: number;
+  /** Cabinet height when the plan shows it: 12, 15, 18, 24, 30, 36 or 42. Missing: KitchenSpec.upperHeight. */
+  height?: number;
+  code?: string;
+}
+/** One wall, left to right as you stand in the room and look at it. */
+export interface DrawnWall {
+  floor: DrawnFloor[];
+  /** From the same left end as `floor`. Missing: wall cabinets over the base cabinets, as we would hang them. Empty: none. */
+  upper?: DrawnUpper[];
+}
+export interface DrawnKitchen {
+  /** Same order as KitchenSpec.walls. */
+  walls: DrawnWall[];
+  /** The island's cabinet side, left to right as you stand at it. Missing: we fill it. */
+  island?: DrawnFloor[];
+  /** The peninsula's cabinet side, from the wall to the free end. Missing: we fill it. */
+  peninsula?: DrawnFloor[];
+  /** Which end of walls[0] the peninsula leaves from, as you look at that wall. Missing: right. */
+  peninsulaEnd?: "left" | "right";
 }
 
 export interface VanitySpec {
@@ -257,6 +301,11 @@ export interface Run {
   peninsula?: boolean;
   /** Sink centers along the run in run inches (vanity tops). Kitchens use the sink-base piece instead. */
   sinks?: number[];
+  /**
+   * Drawn kitchens only: bare floor the plan leaves between or beside the cabinets, [from, to] in run
+   * inches. No cabinet and no countertop there, and the cabinet sides that face it are finished.
+   */
+  gaps?: Array<[number, number]>;
 }
 
 export interface NkbaCheck {
@@ -304,6 +353,8 @@ export interface AreaLayout {
   stops?: { left: boolean; right: boolean };
   /** What was asked for and did not fit, so it is not in `runs`. Without a sink, stove or fridge the job is priced by hand. */
   leftOut?: LeftOut[];
+  /** True when the kitchen follows the plan's own arrangement (KitchenSpec.drawn): price and pictures are for its pieces. */
+  drawn?: true;
   /** Sub-type that changes how the area looks: paneling style ("flat" | "shaker" | "fluted"), built-in type ("bookcase" | "media" | ...), closet type ("reach-in" | "walk-in"), vanity mount ("floating" | "standing"). */
   variant?: string;
 }

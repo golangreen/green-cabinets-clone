@@ -1,5 +1,6 @@
 // Price my plans: AI plan reading.
 //
+// POST { action: "status" } -> { reading: boolean, free?: true }   free: on Google's free plan
 // POST { action: "triage", pages: [{ index, image, width, height, text? }] }       up to 80 small pages
 //   -> { pages: PlanPage[], failed?: number[] }
 // POST { action: "read", pages: [{ index, image, width, height, text? }], context? } up to 8 large pages
@@ -16,9 +17,10 @@
 // (model quota used up or our daily cap reached: ask for typed sizes, still take the plans),
 // "limit" (this visitor, this hour), "too-big", "invalid", "timeout", "failed".
 //
-// Cost guard rails: each model request makes at most 2 calls (model.ts), a 429 from Google stops
-// at once, one connection (IP) gets a few requests an hour and a day, and everyone together gets
-// a few units a day (a read, a refine, or one 20-page triage batch): numbers in
+// Cost guard rails: each model request makes at most 2 calls (model.ts). A 429 from Google stops at
+// once; on the free plan it goes to the next model, which has its own daily share. One connection
+// (IP) gets a few requests an hour and a day, and everyone together gets a few units a day (a read,
+// a refine, or one triage batch of 20 pages, 40 on the free plan): numbers in
 // _shared/plans-server/readLimits.ts (READ_CAPS; reads 8 per connection and 40 for everyone a day,
 // triage 15 units a day), counted with plan_hit when the work starts, so failed attempts count
 // too. The owner's switch (plan_settings read_mode) and the daily units hold for our own eval
@@ -27,7 +29,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 import { BUSY_MESSAGE, FriendlyError, generateJson, pool, type ErrorCode, type Part, type Usage } from "./model.ts";
 import { itemToRaw, normArea, normPages, normRead, withCount } from "./normalize.ts";
-import { ipOf, OFF_MESSAGE, TRIAGE_BATCH, units } from "./limits.ts";
+import { FREE_TRIAGE_BATCH, ipOf, OFF_MESSAGE, readMode, type ReadMode, statusOf, TRIAGE_BATCH, units } from "./limits.ts";
 import { corsGate, corsHeadersFor } from "../_shared/plans-server/http.ts";
 import { readGate } from "../_shared/plans-server/readLimits.ts";
 import { KIND_ITEMS, READ_PROMPT, READ_SCHEMA, REFINE_PROMPT, TRIAGE_PROMPT, TRIAGE_SCHEMA } from "./prompts.ts";
@@ -42,7 +44,7 @@ const MAX_READ_PAGES = 8;
 
 // Measured 2026-11-27 (scripts/plans/eval-read.mjs). The key is on Gemini's Free Tier: Pro models
 // have no quota there, gemini-3.8-flash is often overloaded (503, minutes per answer), and each flash
-// model allows about 20 requests a day. With billing on, set PLAN_READ_MODEL (comma list) to try Pro.
+// model allows about 20 requests a day (new day at midnight Pacific time). With billing on, set PLAN_READ_MODEL (comma list) to try Pro.
 const READ_MODELS = (Deno.env.get("PLAN_READ_MODEL") || "gemini-3.5-flash,gemini-3.8-flash").split(",").map((s) => s.trim()).filter(Boolean);
 const TRIAGE_MODELS = (Deno.env.get("PLAN_TRIAGE_MODEL") || "gemini-3.5-flash,gemini-3.8-flash").split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -137,26 +139,27 @@ function checkPages(v: unknown, max: number): InPage[] | string {
 // ---------------------------------------------------------------- rate limits
 
 /**
- * The owner's switch for AI reading (table plan_settings, key "read_mode", value "on" or "off").
- * Missing or unreadable means OFF: customer plans only go to the AI once the owner has turned
- * it on (after billing is enabled on the Gemini key, so plans are not used to train models).
- * Cached for a minute per instance.
+ * The owner's switch for AI reading (table plan_settings, key "read_mode", value "on", "free" or
+ * "off": limits.ts ReadMode). Missing or unreadable means OFF: plans only go to the AI once the
+ * owner has turned it on. "on" is Google's paid plan (billing enabled on the Gemini key, plans are
+ * not used to train models). "free" is Google's free plan: few calls a day, and Google may use what
+ * is sent, so the page tells people first. Cached for a minute per instance.
  */
-let readingCache: { on: boolean; at: number } | null = null;
-async function readingOn(): Promise<boolean> {
-  if (readingCache && Date.now() - readingCache.at < 60_000) return readingCache.on;
-  let on = false;
+let modeCache: { mode: ReadMode; at: number } | null = null;
+async function readingMode(): Promise<ReadMode> {
+  if (modeCache && Date.now() - modeCache.at < 60_000) return modeCache.mode;
+  let mode: ReadMode = "off";
   try {
     const client = db();
     if (client) {
       const { data } = await client.from("plan_settings").select("value").eq("key", "read_mode").maybeSingle();
-      on = (data as { value?: unknown } | null)?.value === "on";
+      mode = readMode((data as { value?: unknown } | null)?.value);
     }
   } catch {
-    on = false;
+    mode = "off";
   }
-  readingCache = { on, at: Date.now() };
-  return on;
+  modeCache = { mode, at: Date.now() };
+  return mode;
 }
 
 let dbClient: ReturnType<typeof createClient> | null | undefined;
@@ -196,6 +199,16 @@ interface Options {
   media?: "low" | "medium" | "high";
   thinking?: "low" | "high";
   text?: boolean;
+  /** Google's free plan: as few calls as possible. */
+  free?: boolean;
+}
+
+/**
+ * How one answer may be asked for. Paid: a slow model gets company after `hedgeAfterMs`, a 429
+ * stops. Free: no company (it burns a second call), and a used up model hands over to the next.
+ */
+function effort(opt: Options, hedgeAfterMs: number) {
+  return opt.free ? { maxCalls: 2, onQuota: "next" as const } : { maxCalls: 2, hedgeAfterMs };
 }
 
 function pageParts(pages: InPage[], withText: boolean, textMax: number): Part[] {
@@ -216,7 +229,8 @@ function addUsage(a: Usage, b: Usage): Usage {
 async function triage(pages: InPage[], opt: Options) {
   const batches: InPage[][] = [];
   // 20 small pages per model call: few calls matter while the key has a small daily quota.
-  for (let i = 0; i < pages.length; i += TRIAGE_BATCH) batches.push(pages.slice(i, i + TRIAGE_BATCH));
+  const size = opt.free ? FREE_TRIAGE_BATCH : TRIAGE_BATCH;
+  for (let i = 0; i < pages.length; i += size) batches.push(pages.slice(i, i + size));
   let usage: Usage = { prompt: 0, output: 0, thoughts: 0, total: 0 };
   const failed: number[] = [];
   let model = "";
@@ -241,8 +255,7 @@ async function triage(pages: InPage[], opt: Options) {
         thinking: opt.thinking || "low",
         maxOutputTokens: 12288,
         timeoutMs: 120_000,
-        hedgeAfterMs: 40_000,
-        maxCalls: 2,
+        ...effort(opt, 40_000),
       });
       usage = addUsage(usage, r.usage);
       model = r.model;
@@ -281,8 +294,7 @@ async function read(pages: InPage[], context: string, opt: Options): Promise<{ r
     thinking: opt.thinking || "high",
     maxOutputTokens: 32768,
     timeoutMs: 280_000,
-    hedgeAfterMs: 75_000,
-    maxCalls: 2,
+    ...effort(opt, 75_000),
   });
   return { read: normRead(r.json, pages.map((p) => p.index), r.model), usage: r.usage, ms: r.ms };
 }
@@ -301,8 +313,7 @@ async function refine(page: InPage, area: Area, opt: Options): Promise<{ area: A
     thinking: opt.thinking || "high",
     maxOutputTokens: 16384,
     timeoutMs: 120_000,
-    hedgeAfterMs: 45_000,
-    maxCalls: 2,
+    ...effort(opt, 45_000),
   });
   const raw = itemToRaw(area.kind, { ...(r.json as Record<string, unknown>), sources: [] });
   const fixed = raw && normArea(raw, new Set([page.index]));
@@ -399,7 +410,7 @@ async function handle(req: Request): Promise<Response> {
 
   const action = body.action;
   if (action === "status") {
-    return new Response(JSON.stringify({ reading: await readingOn() }), {
+    return new Response(JSON.stringify(statusOf(await readingMode())), {
       status: 200,
       headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" },
     });
@@ -407,8 +418,10 @@ async function handle(req: Request): Promise<Response> {
   if (action !== "triage" && action !== "read" && action !== "refine") return fail("Unknown action.", 400, "invalid");
   const evalRun = await isEval(req);
   // The owner's switch comes first, for eval runs too: no page is looked at while it is off.
-  if (!(await readingOn())) return fail(OFF_MESSAGE, 503, "off");
-  const opt = evalRun ? evalOptions(body) : {};
+  const mode = await readingMode();
+  if (mode === "off") return fail(OFF_MESSAGE, 503, "off");
+  const free = mode === "free";
+  const opt: Options = { ...(evalRun ? evalOptions(body) : {}), free };
 
   let pages: InPage[];
   let area: Area | undefined;
@@ -427,7 +440,7 @@ async function handle(req: Request): Promise<Response> {
   }
   const context = typeof body.context === "string" ? body.context.replace(/[\u0000-\u001f]/g, " ").slice(0, 2000).trim() : "";
 
-  const refused = await readGate(ipOf(req.headers), action, units(action, pages.length), { evalRun });
+  const refused = await readGate(ipOf(req.headers), action, units(action, pages.length, free), { evalRun });
   if (refused) {
     if (refused.code === "busy") console.warn(`plan-read: daily ${action} cap reached`);
     return fail(refused.code === "busy" ? BUSY_MESSAGE : refused.message, refused.status, refused.code);

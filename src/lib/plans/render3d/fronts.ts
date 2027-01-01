@@ -5,6 +5,7 @@
 // Every front is inset half a reveal on each side, so neighbors show a 1/8 in
 // gap, like full-overlay frameless cabinets.
 
+import { isOvenTower, ovenZone } from "../ovenTower";
 import type { AreaLayout, DoorStyle, Piece, PieceKind, Run } from "@plans/types.ts";
 
 export const REVEAL = 0.125;
@@ -34,6 +35,7 @@ export interface PieceLike {
   drawers: number;
   elevation: number;
   depth?: number;
+  label?: string;
 }
 
 export interface SplitOpts {
@@ -153,6 +155,10 @@ export function splitFronts(p: PieceLike, opts: SplitOpts = {}): FrontRect[] {
       return doorRow(x0, x1, y0, y1, cols);
     }
     case "tall": {
+      if (isOvenTower(p)) {
+        const { from, to } = ovenZone(p.height);
+        return [...drawerStack(x0, x1, y0, from, Math.max(1, p.drawers)), ...(y1 - to > 6 ? doorRow(x0, x1, to, y1, doorColumns(x1 - x0, p.doors || 2)) : [])];
+      }
       const doors = Math.max(1, p.doors || 2);
       const rows = doors >= 3 || H > 80 ? 2 : 1;
       const cols = doorColumns(x1 - x0, Math.ceil(doors / rows)) > 1 && (x1 - x0) / 2 >= 15 ? 2 : 1;

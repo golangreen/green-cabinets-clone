@@ -2,7 +2,8 @@
 // Unknown keys are dropped, numbers are bounded, strings are capped. Sizes are inches.
 
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-import type { ProjectSpec } from "../plans/types.ts";
+import type { KitchenSpec, ProjectSpec } from "../plans/types.ts";
+import { cleanDrawn } from "../plans/drawn.ts";
 import { HttpError } from "./http.ts";
 
 const num = (min: number, max: number) => z.number().finite().min(min).max(max);
@@ -55,7 +56,13 @@ const kitchen = z.object({
   across: num(36, 720).optional(),
   stops: z.object({ left: z.boolean(), right: z.boolean() }).optional(),
   cabinets: z.array(cabinetCode).max(300).optional(),
-}).refine((k) => !k.window || k.window.wall < k.walls.length, { path: ["window", "wall"], message: "The window is on a wall without cabinets" });
+  // what stands where, piece by piece: checked by drawn.ts, like in the browser
+  drawn: z.unknown().optional(),
+}).refine((k) => !k.window || k.window.wall < k.walls.length, { path: ["window", "wall"], message: "The window is on a wall without cabinets" })
+  .transform(({ drawn, ...k }): KitchenSpec => {
+    const safe = drawn ? cleanDrawn(drawn, k) : undefined;
+    return safe ? { ...k, drawn: safe } : k;
+  });
 
 const vanity = z.object({
   width: num(6, 300),

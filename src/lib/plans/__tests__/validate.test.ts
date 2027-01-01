@@ -3,6 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { createSchema, customerSpecSchema, ownerSpecSchema } from "../../../../supabase/functions/_shared/plans-server/validate.ts";
 import type { ProjectSpec } from "@plans/types.ts";
+import { layoutArea } from "@plans/layout.ts";
+import { drawnFromLayout } from "@plans/drawn.ts";
+import { takeoff } from "@plans/takeoff.ts";
+import { kitchenArea, someKitchen } from "./fixtures/kitchenSpecs";
 
 const spec: ProjectSpec = {
   version: 1,
@@ -63,6 +67,27 @@ describe("server spec validator", () => {
   it("an older design without those fields is still fine, and gets none added", () => {
     const k = (customerSpecSchema.parse(spec) as unknown as ProjectSpec).areas[0].kitchen!;
     expect("window" in k || "across" in k || "stops" in k).toBe(false);
+  });
+
+  it("keeps what stands where, and the price with it", () => {
+    for (let n = 0; n < 30; n++) {
+      const k = someKitchen(n);
+      const drawn = drawnFromLayout(layoutArea(kitchenArea(k)), k, { uppers: n % 2 === 0 });
+      const sent = { ...spec, areas: [{ ...kitchenArea({ ...k, drawn }), id: "k1" }] } as ProjectSpec;
+      for (const schema of [customerSpecSchema, ownerSpecSchema]) {
+        const out = schema.parse(JSON.parse(JSON.stringify(sent))) as unknown as ProjectSpec;
+        expect(out.areas[0].kitchen?.drawn).toEqual(drawn);
+        expect(takeoff(out)).toEqual(takeoff(sent));
+      }
+    }
+  });
+
+  it("drops a drawn kitchen that cannot be used, and keeps the rest of the design", () => {
+    for (const drawn of [null, "x", { walls: [] }, { walls: [{ floor: [{ kind: "sofa", width: 30 }] }, { floor: [] }] }]) {
+      const k = (customerSpecSchema.parse(withKitchen({ drawn })) as unknown as ProjectSpec).areas[0].kitchen!;
+      expect("drawn" in k).toBe(false);
+      expect(k.walls).toEqual([144, 120]);
+    }
   });
 
   it("refuses nonsense in those fields", () => {
