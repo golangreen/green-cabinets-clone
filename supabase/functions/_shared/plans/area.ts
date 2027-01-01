@@ -3,7 +3,7 @@
 
 import type { ProjectSpec } from "./types.ts";
 
-/** Manhattan, Staten Island, Queens and Brooklyn ZIPs (104, the Bronx, is not one of ours). */
+/** Manhattan, Staten Island, Queens and Brooklyn ZIPs (104 is not one of ours). */
 export function inOurBoroughs(zip: string): boolean {
   return /^(100|101|102|103|111|112|113|114|116)/.test(zip) || ["11001", "11004", "11005"].includes(zip);
 }
