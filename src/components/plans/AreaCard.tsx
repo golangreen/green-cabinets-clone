@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { cropArea, markPage } from "@/lib/plans/drawings";
 import { areaSummary, checkWords, roomNotes } from "./describe";
 import { sampleNote } from "./ownSizes";
+import { hold } from "./words";
 import { canvasToUrl, pageBitmap } from "./reading";
 import { RoomOutline } from "./RoomOutline";
 import { KIND_ICONS } from "./AddRoomSheet";
@@ -79,7 +80,7 @@ export function AreaCard({
     }
   }, [area]);
   const notes = useMemo(() => {
-    const ours = [sampleNote(area)].filter(Boolean);
+    const ours = [hold(sampleNote(area))].filter(Boolean);
     return layout ? [...ours, ...roomNotes(area, layout)] : ours;
   }, [area, layout]);
   const Icon = KIND_ICONS[area.kind];
@@ -88,7 +89,7 @@ export function AreaCard({
 
   return (
     <article aria-labelledby={titleId} className={cn("overflow-hidden rounded-3xl border bg-ink", flag ? "border-brass/50" : "border-white/10")}>
-      <div className="plan-split plan-card-split grid sm:grid-cols-[minmax(0,18rem)_1fr]">
+      <div className="plan-split plan-card-split grid sm:grid-cols-[minmax(0,min(18rem,45%))_minmax(0,1fr)]">
         {crop ? (
           <button
             type="button"
@@ -113,11 +114,11 @@ export function AreaCard({
         )}
 
         <div className="p-5 sm:p-6">
-          <div className="flex items-start gap-3">
+          <div className="plan-icon-row flex items-start gap-3">
             <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
               <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div>
               <h3 id={titleId} className="break-words font-lux text-[1.55rem] leading-tight text-ivory">
                 {area.name}
               </h3>
@@ -127,7 +128,7 @@ export function AreaCard({
             </div>
           </div>
 
-          <p className="mt-3 font-display text-[0.98rem] leading-relaxed text-ivory/80">{areaSummary(area)}</p>
+          <p className="mt-3 font-display text-[0.98rem] leading-relaxed text-ivory/80">{hold(areaSummary(area))}</p>
 
           {note && (
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-brass/[0.08] px-3 py-2.5 font-display text-[0.9rem] text-ivory">

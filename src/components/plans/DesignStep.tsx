@@ -221,7 +221,7 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
   return (
     <ul aria-label="Materials" className="divide-y divide-white/10 rounded-2xl border border-white/10">
       {rows.map((r) => (
-        <li key={r.k} className="flex items-center gap-3 px-4 py-3">
+        <li key={r.k} className="plan-icon-row flex items-center gap-3 px-4 py-3">
           {r.swatch ? (
             <SwatchImage info={r.swatch} className="h-11 w-11 shrink-0 rounded-lg" size={88} />
           ) : (
@@ -229,7 +229,7 @@ function MaterialList({ area, materials }: { area: Area; materials: Materials })
               {r.icon}
             </span>
           )}
-          <div className="min-w-0">
+          <div>
             <p className="font-display text-[0.74rem] uppercase tracking-[0.16em] text-stone">
               {r.k}
               <span className="sr-only">:</span>
@@ -391,7 +391,7 @@ function TotalBlock({
                 failed={failed}
                 retry={retry}
                 label={(price?.areas.length ?? 0) > 1 ? "All rooms" : ""}
-                className="[&>p:last-child]:text-[2.2rem] sm:[&>p:last-child]:text-[2.8rem]"
+                className="[&>p:last-child]:text-[min(2.2rem,11vw)] sm:[&>p:last-child]:text-[min(2.8rem,6.6vw)]"
               />
             </div>
             <p className="mt-2 max-w-xl font-display text-[0.95rem] text-ivory/75">
@@ -414,7 +414,7 @@ function TotalBlock({
       </div>
 
       <div className="plan-half mt-7">
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="plan-fit grid gap-6 [--fit:10.5rem]">
           <div>
             <h4 className="font-display text-[0.95rem] font-medium text-ivory">Included</h4>
             <ul className="mt-3 space-y-2">

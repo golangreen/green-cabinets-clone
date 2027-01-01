@@ -302,7 +302,7 @@ export function SendStep({ focus }: { focus: boolean }) {
         <Field label="Your name" name="name" error={errors.name}>
           {(p) => <input {...p} type="text" autoComplete="name" value={contact.name} onBlur={() => left("name")} onChange={(e) => type("name", e.target.value)} />}
         </Field>
-        <Field label="Email" name="email" error={errors.email} hint="Your price and design come here.">
+        <Field label="Email" name="email" error={errors.email} hint={handOnly ? "Your price comes here." : "Your price and design come here."}>
           {(p) => (
             <input
               {...p}
@@ -420,7 +420,7 @@ export function SendStep({ focus }: { focus: boolean }) {
             labelledBy={roleId}
             value={contact.role || undefined}
             onChange={(role) => setContact({ role })}
-            className="grid-cols-1 sm:grid-cols-3 book:!grid-cols-1"
+            className="plan-fit [--fit:max(12rem,30%)] book:!grid-cols-1"
             options={[
               { value: "homeowner", title: "Homeowner" },
               { value: "designer", title: "Designer or architect" },
@@ -437,7 +437,7 @@ export function SendStep({ focus }: { focus: boolean }) {
             labelledBy={timingId}
             value={contact.timing || undefined}
             onChange={(timing) => setContact({ timing })}
-            className="grid-cols-1 sm:grid-cols-2"
+            className="plan-fit [--fit:max(14rem,40%)]"
             options={[
               { value: "asap", title: "As soon as possible" },
               { value: "1-3", title: "In 1 to 3 months" },
@@ -510,7 +510,7 @@ function Summary({ areas, price, failed, retry }: { areas: Area[]; price: Custom
   const { shots, failed: noPicture } = useRoomShots(areas[0], resolveMaterials(spec, areas[0]));
   const names = areas.map(roomName);
   return (
-    <section aria-label="What you are sending" className="plan-summary mb-6 flex items-center gap-4 rounded-2xl border border-white/10 bg-ink p-3 sm:p-4">
+    <section aria-label="What you are sending" className="plan-summary mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-white/10 bg-ink p-3 sm:p-4">
       {!noPicture && (
         <div className="aspect-[4/3] w-[112px] shrink-0 overflow-hidden rounded-xl bg-[#141210] min-[390px]:w-[128px] sm:w-[176px]">
           {shots ? (
@@ -520,7 +520,7 @@ function Summary({ areas, price, failed, retry }: { areas: Area[]; price: Custom
           )}
         </div>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[6.8rem]">
         <p className="break-words font-display text-[1rem] leading-snug text-ivory">
           {names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")}
         </p>

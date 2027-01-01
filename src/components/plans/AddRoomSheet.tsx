@@ -26,7 +26,7 @@ export function ProjectTypeChoice({ className, compact, missing }: { className?:
         labelledBy={id}
         value={value}
         onChange={set}
-        className="plan-project grid-cols-1 min-[440px]:grid-cols-2"
+        className="plan-project plan-fit [--fit:11.5rem]"
         options={[
           { value: "home", title: "Home", visual: <Home className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" /> },
           { value: "business", title: "Business", hint: BUSINESS_HINT, visual: <Building2 className="h-5 w-5 shrink-0 text-brass" aria-hidden="true" /> },
@@ -84,7 +84,7 @@ export function AddRoomSheet({
           Pick a room to start
         </p>
       )}
-      <ul aria-labelledby={askProject ? listId : undefined} className="plan-rooms grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
+      <ul aria-labelledby={askProject ? listId : undefined} className="plan-rooms plan-fit grid gap-3 pt-2 [--fit:max(13rem,40%)]">
         {KIND_ORDER.map((kind) => {
           const Icon = KIND_ICONS[kind];
           return (

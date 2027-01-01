@@ -89,7 +89,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
   };
 
   const buttons = (
-    <div role="group" aria-label="View" className="mx-auto mt-2 flex w-fit shrink-0 gap-0.5 rounded-full bg-white/[0.06] p-1">
+    <div role="group" aria-label="View" className="mx-auto mt-2 flex w-fit max-w-full shrink-0 gap-0.5 rounded-full bg-white/[0.06] p-1">
       {VIEWS.map((v) => (
         <button
           key={v.id}
@@ -97,7 +97,7 @@ export function Preview3D({ area, materials, className }: { area: Area; material
           aria-pressed={view === v.id}
           onClick={() => pick(v.id)}
           className={cn(
-            "plan-press min-h-[44px] min-w-[64px] rounded-full px-4 font-display text-[0.88rem] transition-colors",
+            "plan-press min-h-[44px] w-[4.4rem] min-w-min whitespace-nowrap rounded-full px-1 font-display text-[0.88rem] transition-colors",
             view === v.id ? "bg-ivory text-ink" : "text-ivory/80 hover:text-ivory",
           )}
         >

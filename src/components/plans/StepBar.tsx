@@ -21,7 +21,7 @@ export function StepBar({ step, onGo }: { step: FlowStep; onGo: (s: FlowStep) =>
   const planFiles = usePlanFlow((s) => s.planFiles);
   const state = { spec, sent, reached, step, planFiles };
   return (
-    <nav aria-label="Steps" className="mb-5 sm:mb-10">
+    <nav aria-label="Steps" className="plan-steps mb-5 sm:mb-10">
       <ol className="grid grid-cols-5 gap-1.5 sm:gap-3">
         {FLOW_STEPS.map((s, i) => {
           const on = i === current;
@@ -34,7 +34,7 @@ export function StepBar({ step, onGo }: { step: FlowStep; onGo: (s: FlowStep) =>
               <span
                 aria-hidden="true"
                 className={cn(
-                  "block h-1 w-full rounded-full transition-colors duration-300",
+                  "plan-step-line block h-1 w-full rounded-full transition-colors duration-300",
                   on ? "bg-brass" : done ? "bg-brass/70" : "bg-white/[0.12]",
                 )}
               />

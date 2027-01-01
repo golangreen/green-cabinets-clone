@@ -105,6 +105,29 @@ body:has(.plan-wrap) header.fixed { background: #0E0D0C; -webkit-backdrop-filter
 /* Large text: two shapes across instead of four, so no word breaks. */
 :is(.plan-sheet, .plan-dialog) [role="radiogroup"]:has(> .plan-shape) { grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); }
 
+/* Large text or a zoomed page: cards stand side by side only while their words fit, so no word breaks. */
+.plan-fit { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--fit)), 1fr)); }
+.plan-tight.grid-cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.4rem), 1fr)); }
+.plan-tight.grid-cols-3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.6rem), 1fr)); }
+.plan-pair.grid-cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.2rem), 1fr)); }
+/* ... words go under their icon when there is no room beside it, the steps name only the one you are on, */
+.plan-icon-row { flex-wrap: wrap; }
+.plan-icon-row > :last-child { flex: 1 1 var(--words, 7rem); min-width: 0; }
+.plan-sent-next .plan-icon-row { --words: 9rem; }
+.plan-steps { container: plan-steps / inline-size; }
+@container plan-steps (max-width: 30rem) { .plan-step-label > svg { display: none; } }
+@container plan-steps (max-width: 20rem) { .plan-steps .plan-step-label { font-size: 0.76rem; } }
+@container plan-steps (max-width: 17.4rem) {
+  .plan-steps ol { gap: 0; }
+  .plan-steps .plan-step-line { width: calc(100% - 4px); }
+  .plan-steps .plan-step-label { white-space: nowrap; }
+  .plan-steps li:nth-child(n + 4) .plan-step-label { justify-content: flex-end; }
+  .plan-step-label:not(.plan-step-on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* ... and our name leaves the site bar before it would run under the menu button. */
+body:has(.plan-wrap) header.fixed nav > a { flex-wrap: wrap; align-content: flex-start; max-height: 2.5rem; overflow: hidden; }
+@media (min-width: 768px) { body:has(.plan-wrap) header.fixed nav > a { max-height: 3rem; } }
+
 /* The makers of our finishes: three across on a phone, two when the words are large. */
 .plan-makers { grid-template-columns: repeat(auto-fill, minmax(max(6.4rem, 30%), 1fr)); }
 
@@ -254,7 +277,7 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-sheet.plan-sheet { top: max(8px, env(safe-area-inset-top, 0px)); height: auto !important; max-height: none; margin-top: 0; }
   .plan-sheet.plan-sheet > :first-child { display: none; }
   .plan-sheet[data-pages] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .plan-sheet .plan-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-sheet .plan-rooms { --fit: max(11rem, 40%); }
   .plan-sheet .plan-rooms button { min-height: 60px; }
   .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px max(16px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
 }
@@ -309,7 +332,7 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-summary { flex-direction: row; align-items: center; }
   .plan-wrap .plan-summary > div:first-child:not(:last-child) { width: 104px; aspect-ratio: 1; }
   .plan-sheet .plan-rooms button { gap: 10px; padding: 8px 10px; }
-  .plan-wrap .plan-sent-icon { display: none; }
+  .plan-wrap .plan-sent-icon, .plan-wrap .plan-sent-go svg { display: none; }
   .plan-wrap .plan-project { grid-template-columns: minmax(0, 1fr); }
   .plan-sheet[data-pages] .plan-pair { grid-template-columns: minmax(0, 1fr); }
   .plan-sheet .plan-rooms button > span:first-child { width: 36px; height: 36px; }
@@ -334,7 +357,7 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-stay > div:first-child { margin-bottom: 12px; }
   .plan-sheet[data-pages] .plan-sheet-desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .plan-sheet .plan-sheet-note { display: block; }
-  .plan-sheet .plan-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .plan-sheet .plan-rooms { --fit: max(9.5rem, 30%); }
   .plan-wrap .plan-left-head { margin-bottom: 12px; }
   .plan-wrap .plan-card-split > :first-child { align-items: flex-start; }
   .plan-sheet .plan-shape { padding-top: 8px !important; padding-bottom: 6px !important; gap: 4px !important; }
@@ -367,9 +390,9 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-pages:has(> .plan-pages > .plan-stick) { display: flex; flex-direction: column; }
   .plan-wrap .plan-pages > .plan-pages:has(> .plan-stick) { display: contents; }
   /* The steps and the picture fill the top page, the title and the choices start under the fold. */
-  .plan-wrap .plan-stick.plan-stick { order: -1; display: flex; flex-direction: column; height: calc(50svh - 8.5rem - env(safe-area-inset-top, 0px)); margin-bottom: 16px; }
+  .plan-wrap .plan-stick.plan-stick { order: -1; display: flex; flex-direction: column; height: max(calc(6.4rem + 194px), calc(50svh - 8.5rem - env(safe-area-inset-top, 0px))); margin-bottom: 16px; }
   .plan-wrap .plan-stick-fill.plan-stick-fill { flex: 1; min-height: 0; height: auto; }
-  .plan-sheet[data-pages] { top: 8px; height: auto !important; max-height: none; margin-top: 0; display: grid; grid-template-rows: minmax(0, calc(50svh - 8px)) minmax(24rem, 1fr); }
+  .plan-sheet[data-pages] { top: 8px; height: auto !important; max-height: none; margin-top: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, calc(50svh - 8px)) minmax(min(24rem, 50svh), 1fr); }
   .plan-sheet[data-pages] > :first-child { display: none; }
   .plan-sheet[data-pages] .plan-sheet-picture { padding: 16px 20px; overflow: hidden; }
   /* A drawing up close: the drawing on the top page, everything to tap under the fold. */
@@ -384,10 +407,19 @@ body:has(> .plan-live) .plan-bar .plan-next { visibility: hidden; }
   .plan-wrap .plan-room { display: flex; flex-direction: column; }
   .plan-wrap .plan-room > * { order: 4; }
   .plan-wrap .plan-room > .plan-split, .plan-wrap .plan-room-shots { display: contents; }
-  .plan-wrap .plan-room-picture { order: 0; aspect-ratio: auto; height: calc(50svh - 8.5rem - 20px - env(safe-area-inset-top, 0px)); border-width: 0 0 1px; border-radius: 0; }
+  .plan-wrap .plan-room-picture { order: 0; aspect-ratio: auto; height: max(200px, calc(50svh - 8.5rem - 20px - env(safe-area-inset-top, 0px))); border-width: 0 0 1px; border-radius: 0; }
   .plan-wrap .plan-room > .plan-room-head { order: 1; }
   .plan-wrap .plan-room-views { order: 2; padding: 0 28px; }
   .plan-wrap .plan-room-mats { order: 3; align-self: stretch; margin: 16px 28px 0; }
+  /* Send: what they send on the top page, the boxes to fill under the fold. */
+  .plan-wrap .plan-left:has(+ #plan-send-form) { min-height: calc(50svh - 9.9rem); }
+  /* Thank you: what happens next and its one button stay on the top page. */
+  .plan-wrap .plan-sent-head { margin-bottom: 24px; }
+  /* A third line there is more than the top page holds: the button starts under the fold. */
+  .plan-wrap .plan-sent-next > ol:has(> li:nth-child(3)) { min-height: calc(50svh - 12.5rem); }
+  .plan-wrap .plan-sent-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
+  .plan-wrap .plan-sent-go > a { flex-shrink: 0; }
+  .plan-wrap .plan-sent-go > p { flex: 1 1 12rem; margin-top: 0; }
   /* The customer's design page: its name on the top page, the price starts under the fold. */
   .pp-cover-words { display: flex; flex-direction: column; justify-content: center; min-height: calc(50svh - 8rem - env(safe-area-inset-top, 0px)); }
   /* A small dialog keeps to the lower page. */

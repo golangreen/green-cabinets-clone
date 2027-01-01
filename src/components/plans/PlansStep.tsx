@@ -246,7 +246,7 @@ export function PlansStep({ focus }: { focus: boolean }) {
         <>
           <StepHeading focus={focus} title="How do you want to start?" className="sr-only" />
           {message}
-          <div className="plan-cards grid gap-3 sm:grid-cols-2 sm:gap-4">
+          <div className="plan-cards plan-fit grid gap-3 [--fit:max(15rem,40%)] sm:gap-4">
             <StartCard icon={Ruler} title="I know my sizes." text="See a price now.">
               <a
                 href={SIZES_HASH}
@@ -302,11 +302,11 @@ function StartCard({ icon: Icon, title, text, over, children }: { icon: typeof R
   const id = useId();
   return (
     <section aria-labelledby={id} data-over={over} className="plan-drop flex flex-col rounded-3xl border border-white/15 bg-ink p-4 transition-colors duration-200 sm:p-6">
-      <div className="flex flex-1 items-start gap-4">
+      <div className="plan-icon-row flex flex-1 items-start gap-4">
         <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0 flex-1">
+        <div>
           <h3 id={id} className="font-lux text-[1.55rem] leading-tight text-ivory">
             {title}
           </h3>

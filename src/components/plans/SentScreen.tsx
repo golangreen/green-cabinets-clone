@@ -78,7 +78,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
 
       <div className="plan-sent-next rounded-3xl border border-white/10 bg-ink p-5 sm:p-8">
         <ol className="space-y-5">
-          <li className="flex gap-4">
+          <li className="plan-icon-row flex gap-4">
             <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
               <Mail className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -107,7 +107,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
               </p>
             )}
           </li>
-          <li className="flex gap-4">
+          <li className="plan-icon-row flex gap-4">
             <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
               <CalendarClock className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -131,7 +131,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
             </p>
           </li>
           {sent.away && (
-            <li className="flex gap-4">
+            <li className="plan-icon-row flex gap-4">
               <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
                 <Truck className="h-5 w-5" aria-hidden="true" />
               </span>
@@ -142,7 +142,7 @@ export function SentScreen({ focus }: { focus: boolean }) {
             </li>
           )}
           {sent.handOnly && Boolean(sent.files?.length) && (
-            <li className="flex gap-4">
+            <li className="plan-icon-row flex gap-4">
               <span className="plan-sent-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brass/[0.12] text-brass">
                 <FileText className="h-5 w-5" aria-hidden="true" />
               </span>
@@ -160,15 +160,15 @@ export function SentScreen({ focus }: { focus: boolean }) {
           )}
         </ol>
         {sent.viewUrl ? (
-          <>
-            <a href={sent.viewUrl} className="lux-btn mt-8 !min-h-[52px] w-full sm:w-auto">
+          <div className="plan-sent-go mt-8">
+            <a href={sent.viewUrl} className="lux-btn !min-h-[52px] w-full sm:w-auto">
               {sent.handOnly ? "Open your page" : "Open your design page"}
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </a>
             <p className="mt-3 font-display text-[0.85rem] text-stone">
               {sent.receiptLimited ? "Keep this link. It is private to you." : "Keep this link. It is private to you, and it is in your email too."}
             </p>
-          </>
+          </div>
         ) : (
           <p className="mt-6 font-display text-[0.92rem] text-ivory/75">The link to your private {sent.handOnly ? "" : "design "}page comes with your price by email.</p>
         )}
