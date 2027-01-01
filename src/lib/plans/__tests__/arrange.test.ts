@@ -5,7 +5,7 @@ import { layoutArea } from "@plans/layout.ts";
 import { cleanDrawn, drawnFromLayout, usesDrawn, withDrawn } from "@plans/drawn.ts";
 import type { DrawnFloor, DrawnKitchen, KitchenSpec } from "@plans/types.ts";
 import { SAYS } from "../../../../supabase/functions/plan-read/arrange.ts";
-import { mergeAreas, normArea, normRead } from "../../../../supabase/functions/plan-read/normalize.ts";
+import { CHECKS, finalizeAreas, mergeAreas, normArea, normRead } from "../../../../supabase/functions/plan-read/normalize.ts";
 import { KIND_ITEMS, READ_PROMPT } from "../../../../supabase/functions/plan-read/prompts.ts";
 import { asRead, type AsReadOptions } from "./fixtures/asRead";
 import { kitchenArea, someKitchen } from "./fixtures/kitchenSpecs";
@@ -338,6 +338,76 @@ describe("through the function and the browser", () => {
   });
 });
 
+describe("a plan that does not draw wall cabinets", () => {
+  // a floor plan with every floor piece and nothing above them, as most floor plans are
+  const floorPlan = {
+    shape: "L",
+    uppers: false,
+    appliances: { ...APPLIANCES, hood: false },
+    island: { length: 72, depth: 40, seats: false, back: "bottom", floor: ["base 36 B36", "base 36 B36"] },
+    sides: [wall("top", ["corner 36 LS36", "dishwasher 24 DW", "sink 36 SB36", "drawers 18 3DB18", "range 30 RANGE 30"], { length: 144 }), wall("left", ["corner 36 LS36", "base 24 B24", "base 24 B24", "fridge 36 REF 36"], { length: 120 })],
+  };
+  const answer = (item: Record<string, unknown>, page = 0) =>
+    normRead({ pages: [{ index: 0, kind: "floor-plan", millwork: true }, { index: 1, kind: "elevation", millwork: true }], projectType: "home", kitchens: [{ name: "Kitchen", sources: [{ page, box: [100, 100, 400, 500] }], measure: "", basis: "printed", count: 1, confidence: 0.95, ...base, ...item }] }, [0, 1], "m").areas[0];
+  const withUpper = (i: number, upper: string[], upperFrom = "plan") => ({ ...floorPlan, sides: floorPlan.sides.map((x, at) => (at === i ? { ...x, upper, upperFrom } : x)) });
+
+  it("follows the plan and says so, without doubting the sizes", () => {
+    const a = answer(floorPlan);
+    expect(a.kitchen!.uppers).toBe(false);
+    expect(a.check).toBe(CHECKS.noUppers);
+    expect(CHECKS.noUppers).toBe("Please check the wall cabinets. Your plan does not show any. If you want them, tap Check sizes and turn them on.");
+    expect(a.confidence).toBe(0.95);
+    expect(layoutArea(a).runs.flatMap((r) => r.pieces).some((p) => p.kind === "wall")).toBe(false);
+  });
+  it("says it once, also after the browser reads the answer again", () => {
+    const first = normRead({ pages: [{ index: 0, kind: "floor-plan", millwork: true }], areas: [answer(floorPlan)] }, [0], "m").areas;
+    expect(first[0].check).toBe(CHECKS.noUppers);
+    expect(finalizeAreas(first)[0].check).toBe(CHECKS.noUppers);
+  });
+  it("turning them on hangs them over the base cabinets", () => {
+    const a = answer(floorPlan);
+    const on = layoutArea({ ...a, kitchen: { ...a.kitchen!, uppers: true } });
+    expect(on.drawn).toBe(true);
+    expect(on.runs.flatMap((r) => r.pieces).some((p) => p.kind === "wall")).toBe(true);
+  });
+  it("says nothing when the plan says there are none", () => {
+    expect(answer(withUpper(0, ["none"])).check).toBeUndefined();
+    // the front view of that wall: a window and a hood, and bare wall between them
+    expect(answer(withUpper(0, ["open 60", "window 36", "open 18", "hood 30"], "elevation")).check).toBeUndefined();
+  });
+  it("says nothing when the plan shows them", () => {
+    expect(answer(withUpper(0, ["open 12", "wall 24 W2430", "wall 24 W2430"])).check).toBeUndefined();
+  });
+  it("a window or a hood on the floor plan does not mean there are none", () => {
+    const a = answer(withUpper(0, ["open 60", "window 36", "open 18", "hood 30"]));
+    expect(a.check).toBe(CHECKS.noUppers);
+    expect(a.kitchen!.window).toEqual({ wall: a.kitchen!.drawn!.walls.findIndex((w) => w.floor.some((f) => f.kind === "sink")), width: 36 });
+    expect(a.kitchen!.appliances.hood).toBe(true);
+    expect(a.kitchen!.uppers).toBe(false);
+    const on = layoutArea({ ...a, kitchen: { ...a.kitchen!, uppers: true } });
+    expect(on.runs.flatMap((r) => r.pieces).some((p) => p.kind === "wall")).toBe(true);
+  });
+  it("takes the sentence back when another page shows them", () => {
+    const seen = answer({ ...withUpper(0, ["open 12", "wall 24 W2430", "wall 24 W2430"], "elevation"), uppers: true }, 1);
+    const pages = [{ index: 0, kind: "floor-plan" as const, millwork: true }, { index: 1, kind: "elevation" as const, millwork: true }];
+    const [one] = finalizeAreas(mergeAreas([[answer(floorPlan)], [seen]], pages), pages);
+    expect(one.kitchen!.uppers).toBe(true);
+    expect(one.check).toBeUndefined();
+  });
+  it("names wall cabinets that are only in the plan's list", () => {
+    const a = answer({ ...floorPlan, cabinets: ["W2430 x 2"] });
+    expect(a.check).toBe(SAYS.codes(["W2430"]));
+  });
+  it("never pushes out what could not be read", () => {
+    const a = answer({ ...floorPlan, check: `${"We could not read the small print beside the sink wall. ".repeat(4).trim()}` });
+    expect(a.check).toContain("We could not read the small print");
+    expect(a.check!.length).toBeLessThanOrEqual(240);
+  });
+  it("leaves other rooms and kitchens with wall cabinets alone", () => {
+    expect(answer({ ...floorPlan, uppers: true }).check).toBeUndefined();
+  });
+});
+
 describe("the prompt and the answer's shape", () => {
   it("asks for every field the arrangement needs", () => {
     const k = KIND_ITEMS.kitchen.schema as unknown as { properties: Record<string, { items: { properties: Record<string, unknown>; required: string[] } }>; required: string[] };
@@ -346,7 +416,7 @@ describe("the prompt and the answer's shape", () => {
     for (const w of ["sides", "back", "floorFrom", "upperFrom", "corner 24", "BBC42", "first", "last"]) expect(READ_PROMPT).toContain(w);
   });
   it("has no long dashes in what a customer reads", () => {
-    const all = [SAYS.unread, SAYS.mirror, SAYS.corner, SAYS.extra, SAYS.wall("x"), SAYS.sum("x", 2), SAYS.sum("x", -2), SAYS.width("x"), SAYS.missing(["a", "b"]), SAYS.codes(["A"])].join(" ");
+    const all = [...Object.values(CHECKS), SAYS.unread, SAYS.mirror, SAYS.corner, SAYS.extra, SAYS.wall("x"), SAYS.sum("x", 2), SAYS.sum("x", -2), SAYS.width("x"), SAYS.missing(["a", "b"]), SAYS.codes(["A"])].join(" ");
     expect(all).not.toMatch(/[\u2013\u2014]/);
   });
 });
