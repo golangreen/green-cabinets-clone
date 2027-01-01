@@ -1,15 +1,18 @@
 // The four material choices: door style, finish, countertop, handles.
-// Lead picks first, everything else one tap deeper in a sheet.
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+// Lead picks first, every other color one tap deeper in a list beside the 3D.
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check } from "lucide-react";
+import { create } from "zustand";
 import type { DoorStyle, HardwareStyle } from "@plans/types.ts";
 import { DOOR_STYLES, HARDWARE_STYLES, LEAD_COUNTERS, LEAD_FINISHES } from "@plans/catalog.ts";
-import { counterOptions, finishGroups, firstLookUrl, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
-import { FINISH_LOOKS, FINISH_TAB_BLURBS, FINISH_TAB_LABELS, finishLook, finishTabs, type FinishLook, type FinishTab } from "@/lib/plans/finishTabs";
+import { counterOptions, firstLookUrl, lookupFinish, type FinishInfo } from "@/lib/plans/finishLookup";
+import { addRecent, finishMakers, looksOf, shortRow, type Maker, type MakerId } from "@/lib/plans/finishMakers";
+import { FINISH_LOOKS, finishLook, type FinishLook } from "@/lib/plans/finishTabs";
 import { cn } from "@/lib/utils";
 import { roundPrice } from "@plans/sell.ts";
 import { CLOSE_WORDS, formatMoney, stoneNote, stoneWords } from "./describe";
-import { ChoiceGroup, ResponsiveSheet, SectionTitle } from "./ui";
+import { LiveList } from "./LiveList";
+import { ChoiceGroup, SectionTitle } from "./ui";
 
 /** Three across on a phone, up to five where there is room. */
 const SHEET_GRID = "grid-cols-[repeat(auto-fill,minmax(max(88px,17%),1fr))]";
@@ -86,7 +89,7 @@ function SwatchButton({
         )}
       </span>
       <span className="mt-2 block break-words font-display text-sm leading-tight text-ivory">{info.name}</span>
-      <span className="mt-1 block font-display text-[0.8rem] leading-tight text-stone">{sub ?? `${info.brand} · ${info.tierWords}`}</span>
+      {sub !== "" && <span className="mt-1 block font-display text-[0.8rem] leading-tight text-stone">{sub ?? `${info.brand} · ${info.tierWords}`}</span>}
       {change && !selected && <span className="mt-1 block font-display text-[0.8rem] leading-tight text-ivory/85">{change}</span>}
     </button>
   );
@@ -188,20 +191,38 @@ export function DoorPicker({ value, onChange, change }: { value: DoorStyle; onCh
 
 // ------------------------------------------------------------ finish
 
-// The tab names, their lines and what is in each live in finishTabs.ts (shared with the iPhone app).
-const TAB_LABELS = FINISH_TAB_LABELS;
+/** The last picks from the full lists, kept in the short rows so two of them can be compared. */
+const usePicked = create<{ finish: string[]; counter: string[] }>(() => ({ finish: [], counter: [] }));
 
-export function FinishPicker({ value, onChange, change }: { value: string; onChange: (id: string) => void; change?: Change<string> }) {
+/** A short row's ids, and a pick that remembers itself. */
+function useShortRow(kind: "finish" | "counter", leads: string[], value: string, onChange: (id: string) => void) {
+  const recent = usePicked((s) => s[kind]);
+  const items = useMemo(() => shortRow(leads, recent, value).map(lookupFinish).filter(Boolean) as FinishInfo[], [leads, recent, value]);
+  const pick = (id: string) => {
+    // the one they had stays in the row too, when it came from the full list
+    usePicked.setState((s) => ({ [kind]: addRecent(lookupFinish(value) ? addRecent(s[kind], value, leads) : s[kind], id, leads) }) as Partial<{ finish: string[]; counter: string[] }>);
+    onChange(id);
+  };
+  return { items, pick };
+}
+
+interface ListProps {
+  /** Beside "Done" in the full list: the price and what just changed. */
+  listFooter?: ReactNode;
+  /** The full list opened or closed. */
+  onList?: (open: boolean) => void;
+}
+
+export function FinishPicker({ value, onChange, change, listFooter, onList }: { value: string; onChange: (id: string) => void; change?: Change<string> } & ListProps) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  const lead = useMemo(() => {
-    const list = LEAD_FINISHES.map(lookupFinish).filter(Boolean) as FinishInfo[];
-    const cur = lookupFinish(value);
-    // Something picked from the full list shows up front, so the choice is always visible.
-    if (cur && !LEAD_FINISHES.includes(value)) return [cur, ...list.slice(0, 7)];
-    return list;
-  }, [value]);
+  const [open, setOpen] = useState<MakerId | null>(null);
+  const makers = useMemo(() => finishMakers(), []);
+  const { items, pick } = useShortRow("finish", LEAD_FINISHES, value, onChange);
   const current = lookupFinish(value);
+  const show = (m: MakerId | null) => {
+    setOpen(m);
+    onList?.(m !== null);
+  };
   return (
     <section aria-labelledby={id}>
       <SectionTitle id={id} hint={
@@ -212,95 +233,91 @@ export function FinishPicker({ value, onChange, change }: { value: string; onCha
       >
         Finish
       </SectionTitle>
-      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-[repeat(auto-fill,minmax(max(76px,22%),1fr))]" sub={(f) => f.brand} change={change} />
-      <button type="button" onClick={() => setOpen(true)} className="lux-btn-ghost mt-5 !min-h-[48px] w-full">
-        See all finishes
-      </button>
-      <FinishSheet
-        open={open}
-        onOpenChange={setOpen}
-        value={value}
-        change={change}
-        onPick={(f) => {
-          onChange(f);
-          setOpen(false);
-        }}
-      />
+      <ul aria-label="Finishes by maker" className="plan-makers mb-5 grid gap-2">
+        {makers.map((m) => (
+          <li key={m.id}>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => show(m.id)}
+              className="plan-press flex h-full min-h-[64px] w-full flex-col justify-center rounded-2xl border border-white/20 px-2.5 py-2 text-left hover:border-white/45"
+            >
+              <span className="block font-display text-[0.95rem] font-medium leading-tight text-ivory">{m.name}</span>
+              <span className="mt-1 block font-display text-[0.82rem] leading-snug text-ivory/75">
+                {m.words}
+                <span className="sr-only">,</span> <span className="plan-figures block">{m.items.length} colors</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <SwatchGrid items={items} value={value} onPick={pick} labelledBy={id} className="grid-cols-[repeat(auto-fill,minmax(max(76px,22%),1fr))]" sub={(f) => (f.brand === "Paint" ? "Painted" : f.brand)} change={change} />
+      <LiveList
+        open={open !== null}
+        onClose={() => show(null)}
+        title="All colors"
+        description="Tap a color to see it in the room."
+        footer={listFooter}
+      >
+        {open && <FinishList makers={makers} start={open} value={value} onPick={pick} change={change} />}
+      </LiveList>
     </section>
   );
 }
 
-/** The list by look (what most people search by), with the supplier tabs under "By brand". */
-function FinishSheet({
-  open,
-  onOpenChange,
-  value,
-  onPick,
-  change,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  value: string;
-  onPick: (id: string) => void;
-  change?: Change<string>;
-}) {
-  const tabs = useMemo(() => finishTabs(finishGroups()), []);
-  const [look, setLook] = useState<FinishLook | "brand">(() => {
-    const cur = lookupFinish(value);
-    return cur ? finishLook(cur) : "light-wood";
-  });
-  const [tab, setTab] = useState<FinishTab>(() => tabs.find((t) => t.items.some((i) => i.id === value))?.id || "Tafisa");
-  const brand = tabs.find((t) => t.id === tab) || tabs[0];
-  const items = useMemo(() => (look === "brand" ? brand.items : tabs.flatMap((t) => t.items).filter((f) => finishLook(f) === look)), [look, brand, tabs]);
-  const label = look === "brand" ? TAB_LABELS[brand.id] : FINISH_LOOKS.find((l) => l.id === look)!.label;
+/** Every finish: the makers first, the looks next to them, both at once if you like. */
+function FinishList({ makers, start, value, onPick, change }: { makers: Maker[]; start: MakerId; value: string; onPick: (id: string) => void; change?: Change<string> }) {
+  const [maker, setMaker] = useState<MakerId>(start);
+  const [look, setLook] = useState<FinishLook | null>(null);
+  const m = makers.find((x) => x.id === maker) || makers[0];
+  const looks = useMemo(() => looksOf(m.items), [m]);
+  const items = look ? m.items.filter((f) => finishLook(f) === look) : m.items;
   return (
-    <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="All finishes" description="Tap one to use it. The 3D view and price follow." wide>
-      <div className="sticky top-0 z-10 -mx-1 mb-4 bg-ink-2 px-1 py-2">
-        <ChipRow<FinishLook | "brand">
-          label="Look"
-          prefix="flook"
-          value={look}
-          onChange={setLook}
-          chips={[...FINISH_LOOKS, { id: "brand" as const, label: "By brand" }]}
+    <>
+      <div className="plan-live-chips space-y-2 pb-3">
+        <Chips<MakerId>
+          label="Maker"
+          value={m.id}
+          onPick={(id) => {
+            setMaker(id);
+            if (look && !looksOf(makers.find((x) => x.id === id)?.items || []).some((l) => l.id === look)) setLook(null);
+          }}
+          chips={makers.map((x) => ({ id: x.id, label: x.name }))}
         />
-        {look === "brand" && (
-          <div className="mt-2 border-t border-white/10 pt-2">
-            <ChipRow<FinishTab> label="Suppliers" prefix="ftab" value={tab} onChange={setTab} chips={tabs.map((t) => ({ id: t.id, label: TAB_LABELS[t.id] }))} />
-          </div>
-        )}
+        {looks.length > 1 && <Chips<FinishLook> small label="Look" value={look} onPick={(l) => setLook(l === look ? null : l)} chips={looks} />}
       </div>
-      <div role="tabpanel" id="finish-panel" aria-labelledby={look === "brand" ? `ftab-${brand.id}` : `flook-${look}`}>
-        {look === "brand" && <p className="mb-4 font-display text-sm text-stone">{FINISH_TAB_BLURBS[brand.id]}</p>}
-        <SwatchGrid
-          key={`${look}-${tab}`}
-          items={items}
-          value={value}
-          onPick={onPick}
-          label={`${label} finishes`}
-          className={SHEET_GRID}
-          sub={(f) => (f.brand === "Paint" ? "Painted" : look === "brand" && brand.id !== "More" ? f.tierWords : `${f.brand} · ${f.tierWords}`)}
-          change={change}
-        />
-      </div>
-    </ResponsiveSheet>
+      <p className="mb-4 font-display text-[0.92rem] leading-snug text-ivory/75" role="status">
+        {m.about} {items.length}&nbsp;colors{look ? ` in ${FINISH_LOOKS.find((l) => l.id === look)!.label.toLowerCase()}` : ""}.
+      </p>
+      <SwatchGrid
+        key={`${m.id}-${look}`}
+        items={items}
+        value={value}
+        onPick={onPick}
+        label={`${m.name}${look ? `, ${FINISH_LOOKS.find((l) => l.id === look)!.label.toLowerCase()}` : ""}`}
+        className={SHEET_GRID}
+        // one maker's colors are all the same kind, said once above them
+        sub={(f) => (m.id === "all" || m.id === "More" ? (f.brand === "Paint" ? "Painted" : `${f.brand} · ${f.tierWords}`) : "")}
+        change={change}
+      />
+    </>
   );
 }
 
-function ChipRow<T extends string>({ label, prefix, value, onChange, chips }: { label: string; prefix: string; value: T; onChange: (v: T) => void; chips: Array<{ id: T; label: string }> }) {
+/** One row of choices that wraps. The small ones sit under the big ones and can be tapped off again. */
+function Chips<T extends string>({ label, value, onPick, chips, small }: { label: string; value: T | null; onPick: (v: T) => void; chips: Array<{ id: T; label: string }>; small?: boolean }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} className={cn("flex flex-wrap", small ? "gap-1.5" : "gap-2")}>
       {chips.map((c) => (
         <button
           key={c.id}
           type="button"
-          role="tab"
-          id={`${prefix}-${c.id}`}
-          aria-selected={value === c.id}
-          aria-controls="finish-panel"
-          onClick={() => onChange(c.id)}
+          aria-pressed={value === c.id}
+          onClick={() => onPick(c.id)}
           className={cn(
-            "plan-press min-h-[44px] shrink-0 rounded-full border px-4 font-display text-[0.92rem]",
-            value === c.id ? "border-ivory bg-ivory text-ink" : "border-white/20 text-ivory/80",
+            "plan-press min-h-[44px] rounded-full border font-display",
+            small ? "px-3 text-[0.88rem]" : "px-3.5 text-[0.92rem]",
+            value === c.id ? "border-ivory bg-ivory text-ink" : small ? "border-white/[0.14] bg-white/[0.05] text-ivory/80" : "border-white/25 text-ivory/90",
           )}
         >
           {c.label}
@@ -312,23 +329,29 @@ function ChipRow<T extends string>({ label, prefix, value, onChange, chips }: { 
 
 // ------------------------------------------------------------ countertop
 
-export function CounterPicker({ value, onChange, note, change }: { value: string; onChange: (id: string) => void; note?: string; change?: Change<string> }) {
+export function CounterPicker({
+  value,
+  onChange,
+  note,
+  change,
+  listFooter,
+  onList,
+}: { value: string; onChange: (id: string) => void; note?: string; change?: Change<string> } & ListProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const lead = useMemo(() => {
-    const list = LEAD_COUNTERS.map(lookupFinish).filter(Boolean) as FinishInfo[];
-    const cur = value !== "none" && value !== "own" ? lookupFinish(value) : undefined;
-    if (cur && !LEAD_COUNTERS.includes(value)) return [cur, ...list.slice(0, 5)];
-    return list;
-  }, [value]);
+  const { items, pick } = useShortRow("counter", LEAD_COUNTERS, value !== "none" && value !== "own" ? value : "", onChange);
   const all = useMemo(() => counterOptions(), []);
   const aside = stoneNote(value);
+  const show = (o: boolean) => {
+    setOpen(o);
+    onList?.(o);
+  };
   return (
     <section aria-labelledby={id}>
       <SectionTitle id={id} hint={note || "Quartz and natural stone from Raphael Stone."}>
         Countertop
       </SectionTitle>
-      <SwatchGrid items={lead} value={value} onPick={onChange} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
+      <SwatchGrid items={items} value={value} onPick={pick} labelledBy={id} className="grid-cols-3" sub={(f) => stoneWords(f.category, f.name)} change={change} />
       <p role="status" className={cn("font-display text-[0.9rem] leading-snug text-ivory/75 [text-wrap:pretty]", aside && "mt-3")}>
         {aside}
       </p>
@@ -354,22 +377,12 @@ export function CounterPicker({ value, onChange, note, change }: { value: string
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => setOpen(true)} className="lux-btn-ghost mt-3 !min-h-[48px] w-full">
-        See all countertops
+      <button type="button" aria-haspopup="dialog" onClick={() => show(true)} className="lux-btn-ghost mt-3 !min-h-[48px] w-full">
+        See all {all.length} countertops
       </button>
-      <ResponsiveSheet open={open} onOpenChange={setOpen} title="All countertops" description="Raphael Stone quartz and natural stone. Tap one to use it." wide>
-        <SwatchGrid
-          items={all}
-          value={value}
-          onPick={(v) => {
-            onChange(v);
-            setOpen(false);
-          }}
-          label="Countertops"
-          className={SHEET_GRID}
-          sub={(f) => stoneWords(f.category, f.name)}
-        />
-      </ResponsiveSheet>
+      <LiveList open={open} onClose={() => show(false)} title="All countertops" description="Quartz and natural stone from Raphael Stone. Tap one to see it in the room." footer={listFooter}>
+        <SwatchGrid items={all} value={value} onPick={pick} label="Countertops" className={SHEET_GRID} sub={(f) => stoneWords(f.category, f.name)} change={change} />
+      </LiveList>
     </section>
   );
 }

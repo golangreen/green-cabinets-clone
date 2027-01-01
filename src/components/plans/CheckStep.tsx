@@ -3,8 +3,7 @@
 // reload, read only in part, or finished while the person typed sizes.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileSearch, Loader2, Plus, Ruler } from "lucide-react";
-import { toast } from "sonner";
-import type { AreaKind } from "@plans/types.ts";
+import type { Area, AreaKind } from "@plans/types.ts";
 import { missingPlanFiles, planPageTotal, usePlanFiles, usePlanFlow, type FlowSpec } from "@/lib/plans/store";
 import { AddRoomSheet, ProjectTypeChoice } from "./AddRoomSheet";
 import { AreaCard } from "./AreaCard";
@@ -28,7 +27,8 @@ import {
   typeWhileReading,
   useReading,
 } from "./reading";
-import { ActionBar, BackButton, StepHeading, TOAST_BUTTONS } from "./ui";
+import { ActionBar, BackButton, BarNote, StepHeading } from "./ui";
+import { roomName } from "./words";
 
 export function CheckStep({ focus }: { focus: boolean }) {
   const status = useReading((s) => s.status);
@@ -306,6 +306,11 @@ function FoundList({ focus }: { focus: boolean }) {
   const { price, failed, retry } = usePrice(spec);
   const question = useRef<HTMLDivElement>(null);
   const [missed, setMissed] = useState(false);
+  /** A room just removed: "Undo" waits above the buttons until the rooms change again. */
+  const [gone, setGone] = useState<{ name: string; before: Area[] } | null>(null);
+  useEffect(() => {
+    if (gone && areas.length >= gone.before.length) setGone(null);
+  }, [areas, gone]);
 
   // The next steps load while the rooms are looked over, so Next opens at once.
   useEffect(() => {
@@ -338,17 +343,9 @@ function FoundList({ focus }: { focus: boolean }) {
 
   const remove = (id: string) => {
     const before = usePlanFlow.getState().spec.areas;
-    const gone = before.find((a) => a.id === id);
+    const removed = before.find((a) => a.id === id);
     removeArea(id);
-    if (gone)
-      toast(`${gone.name} removed`, {
-        position: "top-center",
-        classNames: TOAST_BUTTONS,
-        action: {
-          label: "Undo",
-          onClick: () => usePlanFlow.setState((s) => ({ spec: { ...s.spec, areas: before } })),
-        },
-      });
+    setGone(removed ? { name: roomName(removed), before } : null);
   };
 
   const empty = areas.length === 0;
@@ -439,7 +436,15 @@ function FoundList({ focus }: { focus: boolean }) {
       {/* Answered already: still here to change, below the rooms. */}
       {!askFirst && <ProjectTypeChoice compact className="mt-8" />}
 
-      <ActionBar>
+      <ActionBar
+        note={
+          gone && (
+            <BarNote actions={[{ label: "Undo", onClick: () => usePlanFlow.setState((s) => ({ spec: { ...s.spec, areas: gone.before } })) }]}>
+              {gone.name} removed.
+            </BarNote>
+          )
+        }
+      >
         <BackButton onClick={() => goTo("plans")} />
         {empty ? (
           <button type="button" data-add-room onClick={() => setRoomsOpen(true)} className="lux-btn !min-h-[52px] flex-1 sm:ml-auto sm:flex-none sm:min-w-[260px]">

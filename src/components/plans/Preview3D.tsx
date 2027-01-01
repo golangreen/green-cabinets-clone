@@ -110,15 +110,17 @@ export function Preview3D({ area, materials, className }: { area: Area; material
   return (
     // the size given by the caller covers the picture and the buttons under it
     <div className={cn("flex flex-col", className)}>
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10 bg-[#E7E3DC]">
+      <div className={cn("relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-white/10", failed ? "bg-[#141210]" : "bg-[#E7E3DC]")}>
         <div ref={box} className="absolute inset-0" aria-hidden="true" />
         {(loading || !ready) && (!drawn || slow) && !failed && (
           // the color sits inline, so the shimmer class (which sets its own background) cannot thin it
           <div
-            className="plan-shimmer pointer-events-none absolute inset-0 !rounded-none"
+            className="plan-shimmer pointer-events-none absolute inset-0 flex items-center justify-center !rounded-none p-4 text-center"
             style={{ backgroundColor: drawn ? "rgba(28, 26, 23, 0.6)" : "#1c1a17" }}
             aria-hidden="true"
-          />
+          >
+            <span className="font-display text-[0.95rem] text-ivory">{drawn ? "One moment" : "Loading your 3D view"}</span>
+          </div>
         )}
         <p className="sr-only" aria-live="polite">
           {failed ? "The 3D view could not start on this device." : loading ? "Loading your 3D view" : `3D view of the ${area.name.toLowerCase()}, ${view} view`}
