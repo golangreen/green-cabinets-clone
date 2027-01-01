@@ -76,7 +76,9 @@ export const useVanity = create<VanityState>((put, get) => {
     setCabinet: (p) => change(fit({ ...get().design, cabinet: { ...get().design.cabinet, ...p } })),
     setWidth: (w) => {
       const before = get().design;
-      const after = withWidth(before, w);
+      let after = withWidth(before, w);
+      // a mirror cabinet as wide as the vanity stays as wide as the vanity
+      if (after.piece === "set" && before.cabinet.width === Math.min(60, before.width)) after = fit({ ...after, cabinet: { ...after.cabinet, width: Math.min(60, after.width) } });
       // dragging the slider on: undo still goes back to where it started
       const was = get().notice;
       const note = styleNote(before, after) ?? (was?.undo && was.undo.style !== after.style ? was : null);

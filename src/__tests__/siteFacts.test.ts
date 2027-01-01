@@ -3,13 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MERGED_BLOG_POSTS } from "@/data/blogSeo";
 
-/** Every file whose words reach a customer: pages, data, the page shell, llms.txt, the vanity tool and the emails. */
+/** Every file whose words reach a customer: pages, data, the page shell, llms.txt and the emails. */
 const files = [
   ...(readdirSync("src", { recursive: true }) as string[]).map((f) => join("src", f)),
   ...(readdirSync("supabase/functions", { recursive: true }) as string[]).map((f) => join("supabase/functions", f)),
   "index.html",
   "public/llms.txt",
-  "public/vanity-designer.html",
 ].filter((f) => /\.(tsx?|html|txt)$/.test(f) && !/__tests__|\.test\.|\.spec\./.test(f));
 const text = files.map((f) => [f, readFileSync(f, "utf8")] as const);
 const where = (re: RegExp) =>

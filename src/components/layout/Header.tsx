@@ -55,6 +55,8 @@ const Header = () => {
   const { pathname } = useLocation();
   const isHome = pathname === "/";
   const pricingPlans = pathname === "/price-my-plans" || pathname.startsWith("/price-my-plans/");
+  // The vanity designer needs the whole phone screen: there the bar scrolls away with the page
+  const designer = pathname === "/designer";
   // Which top-level section the current page belongs to (anchors on the homepage never are)
   const sectionOf = (to: string) => {
     if (to.includes("#")) return false;
@@ -85,7 +87,7 @@ const Header = () => {
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-300 ${
+      className={`${designer ? "absolute lg:fixed" : "fixed"} inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-300 ${
         clear ? "bg-transparent border-b border-transparent" : "lux-material border-b border-white/10"
       }`}
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
@@ -96,7 +98,7 @@ const Header = () => {
       >
         <Link to="/" aria-label="Green Cabinets NY, home" className="flex min-w-0 items-center gap-3">
           <img src={logoWhite} alt="" className="h-10 md:h-12 w-auto" width={52} height={40} />
-          <span className="hidden min-[360px]:inline font-lux text-[1.35rem] md:text-2xl leading-none tracking-tight text-ivory whitespace-nowrap">
+          <span className={`hidden ${designer ? "lg:inline" : "min-[360px]:inline"} font-lux text-[1.35rem] md:text-2xl leading-none tracking-tight text-ivory whitespace-nowrap`}>
             Green Cabinets
           </span>
         </Link>
@@ -117,12 +119,12 @@ const Header = () => {
 
         <div className="flex shrink-0 items-center gap-2">
           {/* Homepage phones already have the bottom quote bar; don't show the action twice.
-              On Price my plans the flow has its own one next step: the quote button steps back
+              On Price my plans and the vanity designer the flow has its own one next step: the quote button steps back
               (hidden on phones, quiet on bigger screens). */}
           <button
             type="button"
             onClick={openQuote}
-            className={`${pricingPlans ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
+            className={`${pricingPlans || designer ? "lux-btn-ghost max-md:!hidden" : "lux-btn"} !min-h-[44px] !px-5 text-sm ${isHome ? "max-md:!hidden" : ""} ${isApp() ? "!hidden" : ""}`}
           >
             <span className="sm:hidden">Quote</span>
             <span className="hidden sm:inline">Request a quote</span>

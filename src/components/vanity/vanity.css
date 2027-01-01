@@ -1,0 +1,39 @@
+/* Vanity designer: the picture stays on top on phones and on the left on computers. The page itself scrolls. */
+.vd { --stage: clamp(208px, 38svh, 360px); --tabs: 52px; --top: env(safe-area-inset-top, 0px); position: relative; }
+@media (max-width: 359px) { .vd { --tabs: 48px; } }
+@media (min-width: 700px) { .vd { --stage: clamp(380px, 42svh, 520px); --tabs: 56px; } }
+.vd[data-plain] { --stage: 0px; }
+.vd-stage { position: sticky; top: var(--top); z-index: 20; height: var(--stage); }
+.vd-tabs { position: sticky; top: calc(var(--top) + var(--stage)); z-index: 20; height: var(--tabs); }
+.vd-panel { display: flex; flex-direction: column; min-height: calc(100svh - var(--stage)); background: #0E0D0C; }
+.vd-body { flex: 1 1 auto; scroll-margin-top: calc(var(--top) + var(--stage) + var(--tabs)); }
+.vd-bar { position: sticky; bottom: 0; z-index: 20; }
+/* Typing on a phone: the bar steps out of the way, so the keyboard never hides the field. */
+@media (max-width: 1023px) { .vd:has(input:focus, textarea:focus) .vd-bar[data-form] { position: static; } }
+.vd input, .vd textarea { scroll-margin: calc(var(--stage) + var(--tabs) + 24px) 0 110px; }
+@media (min-width: 1024px) {
+  .vd, .vd[data-plain] { --stage: calc(100svh - 80px); --tabs: 64px; --top: 80px; --panel: clamp(420px, 36vw, 520px); display: grid; grid-template-columns: minmax(0, 1fr) var(--panel); align-items: start; }
+  .vd-tabs { top: var(--top); }
+  .vd-panel { min-height: var(--stage); }
+  .vd-body { scroll-margin-top: calc(var(--top) + var(--tabs)); }
+  .vd input, .vd textarea { scroll-margin: 160px 0 120px; }
+}
+
+/* On computers the page title is a small line over the step's own title. */
+@media (min-width: 1024px) { .vd-h1 { font-family: Outfit, sans-serif; font-size: 0.78rem; font-weight: 500; line-height: 1; letter-spacing: 0.2em; text-transform: uppercase; color: #C6A15B; } }
+/* A short phone: the first row of colors stays in view. */
+@media (max-width: 699px) and (max-height: 719px) { .vd-hint { display: none; } .vd .vd-body > div { padding-top: 14px; } }
+
+/* The size slider: a big handle for any finger. */
+.vd-range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; touch-action: pan-y; }
+.vd-range::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, #C6A15B var(--at), rgba(242, 236, 226, 0.22) var(--at)); }
+.vd-range::-moz-range-track { height: 6px; border-radius: 99px; background: rgba(242, 236, 226, 0.22); }
+.vd-range::-moz-range-progress { height: 6px; border-radius: 99px; background: #C6A15B; }
+.vd-range::-webkit-slider-thumb { -webkit-appearance: none; height: 32px; width: 32px; margin-top: -13px; border-radius: 50%; background: #F2ECE2; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+.vd-range::-moz-range-thumb { height: 32px; width: 32px; border: 0; border-radius: 50%; background: #F2ECE2; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+.vd-range:focus-visible { outline: 2px solid #C6A15B; outline-offset: 2px; border-radius: 12px; }
+
+.vd-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+.vd-chips::-webkit-scrollbar { display: none; }
+.vd-more > summary { list-style: none; }
+.vd-more > summary::-webkit-details-marker { display: none; }

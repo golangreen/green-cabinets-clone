@@ -81,7 +81,8 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
     show();
   }, [design, show]);
   useEffect(() => scene.current?.setOpen(open), [open, live]);
-  useEffect(() => scene.current?.setActive(!hidden), [hidden, live]);
+  // on the quote step a phone hides the picture; a computer still shows it
+  useEffect(() => scene.current?.setActive(!hidden || window.matchMedia("(min-width: 1024px)").matches), [hidden, live]);
 
   useImperativeHandle(out, () => ({
     async picture(width, height) {
@@ -89,7 +90,7 @@ export const Stage = forwardRef<StageHandle, { className?: string; hidden?: bool
       try {
         while (showing.current) await showing.current;
         scene.current.setOpen(false);
-        return await scene.current.capture({ width, height, view: "angle", type: "image/jpeg", quality: 0.9 });
+        return await scene.current.capture({ width, height, view: "angle", tight: true, type: "image/jpeg", quality: 0.9 });
       } catch {
         return null;
       }

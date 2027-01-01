@@ -100,7 +100,7 @@ export function fit(d: VanityDesign): VanityDesign {
   }
   o.qty = clamp(Math.round(num(d.qty, 1)), 1, 20);
   o.cabinet = cabinetSizes(d.cabinet);
-  if (o.piece === "set") o.cabinet.width = Math.min(o.cabinet.width, Math.max(o.cabinet.style === "framed-shelf" ? 24 : 18, o.width));
+  if (o.piece === "set") o.cabinet = cabinetSizes({ ...o.cabinet, width: Math.min(o.cabinet.width, Math.max(o.cabinet.style === "framed-shelf" ? 24 : 18, o.width)) });
   return o;
 }
 export const TOE_KICK = 4;

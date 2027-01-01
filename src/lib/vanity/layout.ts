@@ -41,7 +41,9 @@ function banks(d: VanityDesign, x0: number, x1: number): Array<[number, number]>
     w = [outer, inner - 2 * outer, outer];
   } else {
     const split = d.style === "four-drawer" ? clear >= 44 : d.style === "stone-apron" ? clear > 47 : clear > 46.6;
-    w = split ? [(clear - p) / 2, (clear - p) / 2] : [clear];
+    // one stone sink in the middle: three drawers, so its pipe never comes down on an upright
+    const n = !split ? 1 : d.style === "stone-apron" && d.sinks === 1 && d.sinkSide === "center" ? 3 : 2;
+    w = Array.from({ length: n }, () => (clear - (n - 1) * p) / n);
   }
   let x = x0;
   return w.map((c) => {
@@ -143,8 +145,8 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
       const c = Math.min(hi - gap / 2, Math.max(lo + gap / 2, (a + b) / 2));
       centers = [c - gap / 2, c + gap / 2];
     }
-  } else if (cols.length % 2 === 1 && d.sinkSide === "center") centers = [mid(cols[cols.length === 3 ? 0 : (cols.length - 1) / 2])];
-  else if (apron && d.sinkSide === "center") centers = [0];
+  } else if (apron && d.sinkSide === "center") centers = [mid(cols[(cols.length - 1) / 2])];
+  else if (cols.length % 2 === 1 && d.sinkSide === "center") centers = [mid(cols[cols.length === 3 ? 0 : (cols.length - 1) / 2])];
   else centers = [mid(d.sinkSide === "right" ? cols[cols.length - 1] : cols[0])];
   // 15 in from a side wall, as far as the drawers under the sink allow
   const keepIn = (c: number) => {
@@ -171,7 +173,7 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
 
   // the drain: low enough for the bowl, high enough to keep the trap inside the cabinet
   const high = y1 - bowl.h - DRAIN_UNDER_BOWL;
-  const low = y0 + t + TRAP_DROP + 0.25;
+  const low = (base ? base.y1 : y0) + t + TRAP_DROP + 0.25;
   const at = Math.min(high, Math.max(Math.min(low, high), y1 - 12.9375));
   const drain = { fromWall, low, high, at, trapBottom: at - TRAP_DROP };
 
@@ -202,7 +204,7 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
       y -= channel;
       const r: Rect = { x0, x1, y0: y - h, y1: y };
       y -= h;
-      const over = sinks.filter((s) => s.x > c[0] - 4 && s.x < c[1] + 4 && d.sink !== "stone");
+      const over = sinks.filter((s) => s.x > c[0] - 4 && s.x < c[1] + 4);
       const box = drawerBox(c, r, over, row === rows - 1);
       fronts.push({ kind: box ? "drawer" : "fixed", row, col, ...r, box });
     });
@@ -223,8 +225,8 @@ export function layoutVanity(d: VanityDesign): VanityLayout {
         const wing = Math.min(s.x - w / 2 - bx0, bx1 - s.x - w / 2) - 2 * BOX_SIDE;
         if (wing < WING) return null;
         notches.push({ around: "bowl", x: s.x, w, d: Math.min(length - 1.25, up8(fromWall + s.d / 2 + BOWL_WALL + 0.5 - behind)) });
-      } else if (by0 + bh > drain.trapBottom - 0.5 && by0 < drain.at + 1) {
-        notches.push({ around: "trap", x: s.x, w: TRAP_NOTCH, d: up8(fromWall + 2 - behind) });
+      } else if (by0 + bh > drain.trapBottom && by0 < y1 - s.h) {
+        notches.push({ around: "trap", x: s.x, w: TRAP_NOTCH, d: Math.min(length - 1.25, up8(fromWall + 2 - behind)) });
       }
     }
     return { x0: bx0, x1: bx1, y0: by0, y1: by0 + bh, length, notches };

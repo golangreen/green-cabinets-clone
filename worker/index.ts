@@ -28,6 +28,7 @@ const EXACT_REDIRECTS: Record<string, string> = {
   "/blog/pull-out-trash-recycling-nyc": "/blog/pull-out-trash-recycling-cabinets-nyc",
   "/vanity-configurator": "/designer",
   "/vanity-designer": "/designer",
+  "/vanity-designer.html": "/designer",
   "/staten-island-kitchen-cabinets": "/kitchen-cabinets-staten-island",
   // Linked from old posts but never built; the service area for these is
   // not decided, so they go to the closest existing page.
@@ -206,28 +207,11 @@ export async function privateAppPage(request: Request, env: Env): Promise<Respon
   return res;
 }
 
-// ---------------------------------------------------------------- the 3D vanity designer
-//
-// /designer shows the tool in a frame that loads /vanity-designer.html. The assets
-// server answers any .html address with a redirect to the address without ".html",
-// and /vanity-designer redirects to /designer, so the frame would load its own page.
-// Serve the file itself here.
-
-const VANITY_TOOL = "/vanity-designer.html";
-
-async function vanityTool(request: Request, env: Env): Promise<Response> {
-  const file = await env.ASSETS.fetch(new Request(new URL("/vanity-designer", request.url).toString(), { method: request.method, headers: request.headers }));
-  const res = new Response(file.body, file);
-  res.headers.set("x-robots-tag", "noindex"); // /designer is the page for search engines
-  return res;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/swatch" && url.hostname !== `www.${APEX}`) return handleSwatch(request);
     if (url.hostname !== `www.${APEX}` && PRIVATE_APP.test(url.pathname)) return privateAppPage(request, env);
-    if (url.hostname !== `www.${APEX}` && url.pathname === VANITY_TOOL) return vanityTool(request, env);
     const target = redirectFor(url);
     if (target) return Response.redirect(target, 301);
     return env.ASSETS.fetch(request);

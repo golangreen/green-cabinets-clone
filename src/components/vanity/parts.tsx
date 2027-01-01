@@ -12,11 +12,11 @@ export function StepTitle({ title, hint, focusKey }: { title: string; hint?: Rea
     else ref.current?.focus({ preventScroll: true });
   }, [focusKey]);
   return (
-    <div className="mb-4 lg:mb-6">
+    <div className="mb-4 lg:mb-6 lg:pt-7">
       <h2 ref={ref} tabIndex={-1} className="font-lux text-[1.75rem] leading-[1.1] text-ivory outline-none focus-visible:!outline-none lg:text-[2.4rem]">
         {title}
       </h2>
-      {hint && <p className="mt-1.5 font-display text-[0.95rem] leading-snug text-ivory/70">{hint}</p>}
+      {hint && <p className="vd-hint mt-1.5 font-display text-[0.95rem] leading-snug text-ivory/70 [text-wrap:balance]">{hint}</p>}
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function ColorTiles({ finishes, value, onPick, extra, labelledBy, wide }:
   const ids = finishes.map((f) => f.id);
   const radio = useRadioKeys(ids, value, onPick);
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : "Colors"} className={cn("grid gap-2", wide ? "grid-cols-3 min-[480px]:grid-cols-4 lg:grid-cols-3" : "grid-cols-3")}>
+    <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : "Colors"} className={cn("-mx-2 grid gap-2 lg:gap-x-3", wide ? "grid-cols-3 min-[480px]:grid-cols-4 lg:grid-cols-3" : "grid-cols-3")}>
       {finishes.map((f, i) => {
         const on = f.id === value;
         const more = extra(f);

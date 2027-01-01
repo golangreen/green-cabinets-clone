@@ -24,7 +24,7 @@ function htmlFiles(dir) {
     const p = join(dir, name);
     if (name === "assets" || name === "img" || name === "fonts") continue;
     if (statSync(p).isDirectory()) out.push(...htmlFiles(p));
-    else if (name.endsWith(".html") && name !== "vanity-designer.html") out.push(p);
+    else if (name.endsWith(".html")) out.push(p);
   }
   return out;
 }

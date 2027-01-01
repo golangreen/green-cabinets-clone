@@ -41,3 +41,14 @@ export function summary(d: VanityDesign): Array<[string, string]> {
   if (d.piece !== "vanity") rows.push(["Mirror cabinet", `${inches(d.cabinet.width)} in wide, ${inches(d.cabinet.height)} in high, ${CABINET_NAMES[d.cabinet.style].toLowerCase()}`]);
   return rows;
 }
+
+/** The design in three or four short lines, for the quote card. */
+export function short(d: VanityDesign): string[] {
+  const f = finishOf(d.finish);
+  const out: string[] = [];
+  if (d.piece !== "cabinet") out.push(`${d.qty > 1 ? `${d.qty} vanities, ` : ""}${inches(d.width)} in wide, ${inches(d.depth)} in deep`, `${styleOf(d.style).name}, ${d.mount === "floating" ? "floating" : "on the floor"}, ${many(d.sinks, "sink")}`);
+  if (d.piece !== "vanity") out.push(`Mirror cabinet, ${inches(d.cabinet.width)} in wide`);
+  if (f) out.push(`${f.name} by ${f.brand}`);
+  if (d.piece !== "cabinet") out.push(d.counter === "own" ? "My own top" : `${stoneName(d.counter)} stone top`);
+  return out;
+}

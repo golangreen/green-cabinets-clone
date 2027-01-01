@@ -22,7 +22,7 @@ export interface VanityScene {
   show(d: VanityDesign): Promise<void>;
   setOpen(open: boolean): void;
   setView(v: VanityView): void;
-  capture(o: { width: number; height: number; view?: VanityView; type?: "image/png" | "image/jpeg"; quality?: number }): Promise<Blob>;
+  capture(o: { width: number; height: number; view?: VanityView; tight?: boolean; type?: "image/png" | "image/jpeg"; quality?: number }): Promise<Blob>;
   /** Full screen: pinch and wheel zoom are on. In the page they would fight the scrolling. */
   setFree(on: boolean): void;
   /** Turn by this many degrees (arrow keys). */
@@ -100,6 +100,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   let frameBox = new THREE.Box3(new THREE.Vector3(-30, 0, 0), new THREE.Vector3(30, 76, 22));
   let closeBox = frameBox.clone();
   let compactTop = 0;
+  let tight = false;
 
   const stats = { samples: 0, finish: "", counter: "", calls: 0, triangles: 0, frameMs: 0 };
 
@@ -110,7 +111,7 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   function fit(v: VanityView, aspect: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
     const b = (v === "close" ? closeBox : frameBox).clone();
     // a short picture (a phone) shows the cabinet big and lets the mirror run off the top
-    if (v !== "close" && compactTop && h < 440 && !busy) b.max.y = Math.min(b.max.y, compactTop);
+    if (v !== "close" && compactTop && (busy ? tight : h < 440)) b.max.y = Math.min(b.max.y, compactTop);
     const c = b.getCenter(new THREE.Vector3());
     const [az0, el] = DIRS[v];
     // never look through a side wall
@@ -452,6 +453,8 @@ export function createVanityScene(container: HTMLElement, opts: VanitySceneOptio
   async function capture(o: Parameters<VanityScene["capture"]>[0]): Promise<Blob> {
     if (!content || disposed) throw new Error("nothing to capture");
     busy = true;
+    // the cabinet big, the mirror running off the top: not when a mirror cabinet is part of the order
+    tight = Boolean(o.tight) && shown?.piece === "vanity";
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     const keep = { pos: camera.position.clone(), target: target.clone(), aspect: camera.aspect };

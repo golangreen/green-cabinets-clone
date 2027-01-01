@@ -1,157 +1,165 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+// The vanity designer's "Send my design" form.
+// With the `customer` field: one email to the office with everything, and a short friendly copy to
+// the customer. Without it: the single email from before. Public (the page has no key), and it can
+// write to any address, so: our own site only, a honeypot, size limits, real pictures only, and
+// limits for each connection and each address, counted in the database (plan_hit) for all servers.
+import { limit, type Limit } from "../_shared/plans-server/db.ts";
+import { HttpError, ipOf, json, redact, serve } from "../_shared/plans-server/http.ts";
+import { sha256Hex } from "../_shared/plans-server/tokens.ts";
+import { checkRateLimit } from "../_shared/rateLimit.ts";
+import { sendResendEmail } from "../_shared/resendGateway.ts";
+import {
+  type Attachment,
+  base64,
+  cidOf,
+  customerMail,
+  FILES,
+  FROM,
+  isEmpty,
+  looksLikeRobot,
+  MAX_BODY,
+  MAX_IMAGE,
+  ORDERS,
+  readForm,
+  shopInbox,
+  shopMail,
+  singleMail,
+  takeFile,
+  whyNoCopy,
+} from "./mail.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const SEND_LIMITS: Limit[] = [
+  { scope: "ip", max: 6, seconds: HOUR, name: "ip-hour" },
+  { scope: "ip", max: 12, seconds: DAY, name: "ip-day" },
+  { scope: "global", max: 300, seconds: DAY },
+];
+/** Emails to an address somebody typed: a few a day for one address, and a ceiling for everyone. */
+const COPY_LIMITS: Limit[] = [
+  { scope: "detail", max: 3, seconds: DAY },
+  { scope: "global", max: 150, seconds: DAY },
+];
 
-const GATEWAY_URL = "https://api.resend.com";
+const TOO_MANY = "We got several designs from this internet connection already. Please try again a little later, or write to us at orders@greencabinetsny.com.";
+const TOO_BIG = "Your pictures are too big to send. Please try again.";
+const NOT_SENT = "We could not send your design. Please try again in a minute, or write to us at orders@greencabinetsny.com.";
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function isEmail(s: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 255;
-}
-
-function sanitizeHeader(s: string): string {
-  return s.replace(/[\r\n]+/g, " ").slice(0, 200);
-}
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+Deno.serve(serve("send-quote-form", async (req) => {
+  if (req.method !== "POST") throw new HttpError(405, "Not allowed.");
+  if (!Deno.env.get("RESEND_API_KEY")) {
+    console.error("send-quote-form: RESEND_API_KEY is missing");
+    throw new HttpError(500, NOT_SENT);
   }
+  if (Number(req.headers.get("content-length") || "0") > MAX_BODY) throw new HttpError(413, TOO_BIG);
 
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
+  let form: FormData;
   try {
-    const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-    if (!RESEND_API_KEY) {
-      console.error("Missing email credentials");
-      return new Response(JSON.stringify({ error: "Email not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const form = await req.formData();
-    const name = sanitizeHeader(String(form.get("name") ?? "")).trim();
-    const emailRaw = String(form.get("email") ?? "").trim();
-    const subject =
-      sanitizeHeader(String(form.get("_subject") ?? "")).trim() ||
-      "New Quote from Green Cabinets";
-    const quote = String(form.get("quote") ?? "");
-    const phone = sanitizeHeader(String(form.get("phone") ?? "")).trim();
-    const borough = sanitizeHeader(String(form.get("borough") ?? "")).trim();
-    
-
-    const email = emailRaw && isEmail(emailRaw) ? emailRaw : "";
-
-    const attachments: Array<{ filename: string; content: string; contentId?: string }> = [];
-    const inlineCids: Record<string, string> = {};
-
-    async function addFile(field: string, filename: string, cid?: string) {
-      const f = form.get(field);
-      if (!(f instanceof File) || f.size === 0) return;
-      const buf = new Uint8Array(await f.arrayBuffer());
-      let binary = "";
-      const chunk = 0x8000;
-      for (let i = 0; i < buf.length; i += chunk) {
-        binary += String.fromCharCode.apply(
-          null,
-          Array.from(buf.subarray(i, i + chunk)),
-        );
-      }
-      const att: { filename: string; content: string; contentId?: string } = {
-        filename,
-        content: btoa(binary),
-      };
-      if (cid) {
-        att.contentId = cid;
-        inlineCids[field] = cid;
-      }
-      attachments.push(att);
-    }
-
-    await addFile("design_image", "green-cabinets-design.png", "design-preview");
-    await addFile("ucut_plan", "ucut-plan-view.png", "ucut-plan-view");
-    await addFile("ucut_trap", "ucut-trap-side.png", "ucut-trap-side");
-    await addFile("ucut_plan_svg", "ucut-plan-view.svg");
-    await addFile("ucut_trap_svg", "ucut-trap-side.svg");
-
-    const inlineImg = (cid?: string, alt = "") =>
-      cid
-        ? `<img src="cid:${cid}" alt="${escapeHtml(alt)}" style="max-width:100%;border:1px solid #ddd;border-radius:6px;margin:8px 0"/>`
-        : "";
-
-    const html = `
-      <div style="font-family:Arial,sans-serif;color:#222;line-height:1.5;max-width:720px">
-        ${name ? `<p><strong>From:</strong> ${escapeHtml(name)}</p>` : ""}
-        ${email ? `<p><strong>Email:</strong> ${escapeHtml(email)}</p>` : ""}
-        ${phone ? `<p><strong>Phone:</strong> ${escapeHtml(phone)}</p>` : ""}
-        ${borough ? `<p><strong>Borough:</strong> ${escapeHtml(borough)}</p>` : ""}
-        <h3 style="margin-top:18px">Quote &amp; Build Measurements</h3>
-        <pre style="white-space:pre-wrap;font-family:inherit;background:#f6f6f6;padding:12px;border-radius:6px;font-size:13px">${escapeHtml(quote)}</pre>
-        ${inlineCids.design_image ? `<h3 style="margin-top:22px">Design preview</h3>${inlineImg(inlineCids.design_image, "3D design preview")}` : ""}
-        ${inlineCids.ucut_plan || inlineCids.ucut_trap ? `<h3 style="margin-top:22px">U-cut shop drawing</h3>` : ""}
-        ${inlineCids.ucut_plan ? `<p style="margin:6px 0"><strong>Plan view (looking down)</strong> — notch W×D and sink centerlines from left edge.</p>${inlineImg(inlineCids.ucut_plan, "U-cut plan view")}` : ""}
-        ${inlineCids.ucut_trap ? `<p style="margin:6px 0"><strong>Trap side view</strong> — tube Ø and trap radius.</p>${inlineImg(inlineCids.ucut_trap, "Trap side view")}` : ""}
-      </div>
-    `;
-
-    const payload: Record<string, unknown> = {
-      from: "Green Cabinets <quotes@greencabinetsny.com>",
-      to: ["orders@greencabinetsny.com"],
-      subject,
-      html,
-    };
-    if (email) {
-      payload.cc = [email];
-      payload.reply_to = email;
-    }
-    if (attachments.length) payload.attachments = attachments;
-
-    const resp = await fetch(`${GATEWAY_URL}/emails`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!resp.ok) {
-      const text = await resp.text();
-      console.error("Resend error:", resp.status, text);
-      return new Response(JSON.stringify({ error: "Failed to send" }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (e) {
-    console.error("send-quote-form error:", e);
-    return new Response(JSON.stringify({ error: "Internal error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    form = await req.formData();
+  } catch {
+    throw new HttpError(400, "We could not read your form. Please try again.");
   }
-});
+  const f = readForm((k) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v : "";
+  });
+  if (looksLikeRobot(f)) throw new HttpError(400, "Please take a moment to check your details, then send again.");
+
+  const files: Attachment[] = [];
+  const pictures: string[] = [];
+  const left: string[] = [];
+  let bytes = 0;
+  for (const rule of FILES) {
+    const v = form.get(rule.field);
+    if (!v || typeof v === "string" || v.size === 0) continue;
+    bytes += v.size;
+    if (bytes > MAX_BODY) throw new HttpError(413, TOO_BIG);
+    const got = takeFile(rule, new Uint8Array(await v.slice(0, MAX_IMAGE + 1).arrayBuffer()));
+    if ("left" in got) {
+      left.push(got.left);
+      continue;
+    }
+    files.push(got.file);
+    if (rule.kind === "picture") pictures.push(rule.field);
+  }
+  if (isEmpty(f, files.length)) throw new HttpError(400, "Please add your name, email and design, then send again.");
+
+  const counted = await admit(ipOf(req));
+  const office = { from: FROM, to: [shopInbox(f.email)], ...(f.email ? { reply_to: f.email } : {}) };
+
+  // the single email from before, with the sender in copy
+  if (!f.wantsCopy) {
+    const cc = counted && f.email && (await mayWriteTo(f.email)) ? { cc: [f.email] } : {};
+    if (!(await send({ ...office, ...cc, ...singleMail(f, pictures, left), ...attach(files) }))) throw new HttpError(502, NOT_SENT);
+    return json({ ok: true });
+  }
+
+  let why: string = whyNoCopy(f);
+  if (!why && !(counted && (await mayWriteTo(f.email)))) why = "limit";
+  const design = f.design ? [{ filename: "design.json", content: base64(new TextEncoder().encode(f.design)) }] : [];
+  if (!(await send({ ...office, ...shopMail(f, pictures, left, !why), ...attach([...files, ...design]) }))) throw new HttpError(502, NOT_SENT);
+
+  // the office has it: whatever happens to the copy, the design is not lost
+  let customerCopy = false;
+  if (!why) {
+    try {
+      const picture = files.filter((a) => a.content_id === cidOf("design_image"));
+      customerCopy = await send({ from: FROM, to: [f.email], reply_to: ORDERS, ...customerMail(f, pictures), ...attach(picture) });
+    } catch (e) {
+      console.error("send-quote-form copy", redact(String((e as Error)?.message || e)).slice(0, 200));
+    }
+    if (!customerCopy) why = "send failed";
+  }
+  if (why) console.warn("send-quote-form: no customer copy,", why);
+  return json({ ok: true, customerCopy });
+}));
+
+const attach = (attachments: Attachment[]) => (attachments.length ? { attachments } : {});
+
+/** Count this send. Throws when there were too many. false: the database is away, so only this server counted it. */
+async function admit(ip: string): Promise<boolean> {
+  let over: string | null;
+  try {
+    over = await limit("quote-form", ip, SEND_LIMITS);
+  } catch (e) {
+    console.error("send-quote-form limit", redact(String((e as Error)?.message || e)).slice(0, 200));
+    try {
+      checkRateLimit(`quote-form:${ip}`, { maxRequests: 5, windowMs: HOUR * 1000 });
+    } catch {
+      throw new HttpError(429, TOO_MANY, { code: "too-many-tries" });
+    }
+    return false;
+  }
+  if (over === "global") throw new HttpError(429, "We are getting a very large number of designs today. Please write to us at orders@greencabinetsny.com.", { code: "too-many-tries" });
+  if (over) throw new HttpError(429, TOO_MANY, { code: "too-many-tries" });
+  return true;
+}
+
+/** May one more email go to this address today? When we cannot count, no. */
+async function mayWriteTo(email: string): Promise<boolean> {
+  try {
+    return (await limit("quote-form-copy", "server", COPY_LIMITS, null, await sha256Hex(`quote-form:${email.toLowerCase()}`))) === null;
+  } catch {
+    return false;
+  }
+}
+
+/** One email. Tries again only when Resend says it is busy, so nobody gets it twice. */
+async function send(payload: Record<string, unknown>): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await sendResendEmail(payload);
+      if (res.ok) {
+        await res.body?.cancel();
+        return true;
+      }
+      console.error("send-quote-form resend", res.status, redact(await res.text()).slice(0, 300));
+      if (res.status < 500 && res.status !== 429) return false;
+    } catch (e) {
+      console.error("send-quote-form resend", redact(String((e as Error)?.message || e)).slice(0, 200));
+      return false;
+    }
+    await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+  }
+  return false;
+}

@@ -72,6 +72,34 @@ describe("whatever a customer picks", () => {
       expect(shelfChoices(d)).toContain(d.shelf);
     }
   });
+  it("no drain comes down on an upright, and every box the pipe meets is cut", () => {
+    for (const d of all) {
+      const L = layoutVanity(d);
+      for (const s of L.sinks) {
+        for (const x of L.dividers) expect(Math.abs(x - s.x), JSON.stringify([d.style, d.width, d.sinks, d.shelf, d.sink])).toBeGreaterThan(3);
+        for (const f of L.fronts) {
+          const b = f.box;
+          if (!b || s.x < b.x0 || s.x > b.x1 || b.y1 <= L.drain.trapBottom || b.y0 >= L.y1 - s.h) continue;
+          expect(b.notches.some((n) => Math.abs(n.x - s.x) < 0.01), JSON.stringify([d.style, d.width, d.sink, f.row])).toBe(true);
+          expect(L.D - L.t - b.length).toBeGreaterThanOrEqual(4);
+        }
+      }
+    }
+  });
+  it("one stone sink in the middle sits over one drawer, in the middle of the vanity", () => {
+    const L = at({ style: "stone-apron", width: 72, sinks: 1 });
+    expect(L.sinks.map((s) => s.x)).toEqual([0]);
+    expect(L.fronts).toHaveLength(3);
+  });
+  it("with an open shelf at the bottom the trap is measured from that shelf", () => {
+    const L = at({ openBase: true });
+    expect(L.drain.low).toBeGreaterThan(L.base!.y1 + 5);
+  });
+  it("a mirror cabinet made narrower by its vanity keeps doors of a real width", () => {
+    const d = fit({ ...D, piece: "set", width: 24, cabinet: { ...D.cabinet, style: "framed-shelf", width: 54, shelf: "both", shelfWidth: 14 } });
+    expect(d.cabinet.shelf).toBe("right");
+    expect(d.cabinet.width - d.cabinet.shelfWidth).toBeGreaterThanOrEqual(15);
+  });
   it("never breaks on junk from an old link", () => {
     const d = fit({ ...D, width: NaN, height: "x" as unknown as number, style: "nope" as never, shelfWidth: -4, qty: 9999 });
     expect([d.style, d.width, d.height, d.qty]).toEqual(["two-drawer", 48, 20, 20]);

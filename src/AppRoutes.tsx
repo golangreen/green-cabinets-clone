@@ -24,7 +24,7 @@ const BlogArticle = lazy(() => import("./pages/blog/BlogArticle"));
 
 const Auth = lazy(() => import("./pages/auth/Auth"));
 const Designer = lazy(() => import("./pages/designer/Designer"));
-const VanityDesignerEmbed = lazy(() => import("./pages/designer/VanityDesignerEmbed"));
+const VanityDesignerPage = lazy(() => import("./pages/designer/VanityDesignerPage"));
 const Estimator = lazy(() => import("./pages/estimator/Estimator"));
 const RoomScan = lazy(() => import("./pages/scan/RoomScan"));
 // App only: the native tools (AR cabinets, camera tape measure, drawing scanner)
@@ -77,7 +77,7 @@ const AppRoutes = () => (
             <Route path="/landing" element={<Landing />} />
             <Route path="/shop" element={<Navigate to="/" replace />} />
             <Route path="/auth" element={isApp() ? <Navigate to="/" replace /> : <Auth />} />
-            <Route path="/designer" element={<VanityDesignerEmbed />} />
+            <Route path="/designer" element={<VanityDesignerPage />} />
             <Route path="/room-designer" element={<Designer />} />
             <Route path="/estimator" element={<Estimator />} />
             <Route path="/scan" element={<RoomScan />} />

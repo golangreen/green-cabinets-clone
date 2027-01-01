@@ -56,27 +56,9 @@ describe("worker redirectFor", () => {
   });
 });
 
-describe("the 3D vanity designer inside /designer", () => {
-  // Like Cloudflare's assets with "drop-trailing-slash": a .html address answers 307 to the same address without .html
-  const ASSETS = {
-    fetch: async (req: Request) => {
-      const { pathname, origin } = new URL(req.url);
-      if (pathname === "/vanity-designer.html") return Response.redirect(`${origin}/vanity-designer`, 307);
-      if (pathname === "/vanity-designer") return new Response("THE 3D TOOL", { status: 200, headers: { "content-type": "text/html" } });
-      return new Response("not found", { status: 404 });
-    },
-  };
-  const get = (path: string) => worker.fetch(new Request(`https://greencabinetsny.com${path}`), { ASSETS });
-
-  it("serves the tool itself to the frame, not a redirect back to /designer", async () => {
-    const res = await get("/vanity-designer.html");
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("THE 3D TOOL");
-    expect(res.headers.get("x-robots-tag")).toBe("noindex");
-  });
-  it("still sends people who type /vanity-designer to the full page", async () => {
-    const res = await get("/vanity-designer");
-    expect(res.status).toBe(301);
-    expect(res.headers.get("location")).toBe("https://greencabinetsny.com/designer");
+describe("the old vanity tool's address", () => {
+  it("opens the designer with the customer's saved design", () => {
+    expect(r("https://greencabinetsny.com/vanity-designer.html")).toBe("https://greencabinetsny.com/designer");
+    expect(r("https://greencabinetsny.com/vanity-designer.html?s=eyJhIjoxfQ%3D%3D")).toBe("https://greencabinetsny.com/designer?s=eyJhIjoxfQ%3D%3D");
   });
 });
