@@ -667,7 +667,7 @@ final class PlanPanel: NSObject, DesignPictures {
     func swatchData(_ supplierURL: String, width: Int = 240) async -> Data? {
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
         guard let encoded = supplierURL.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let url = URL(string: "\(Self.scheme)://app/swatch?w=\(width)&u=\(encoded)"),
+              let url = URL(string: supplierURL.hasPrefix("/") ? "\(Self.scheme)://app\(supplierURL)" : "\(Self.scheme)://app/swatch?w=\(width)&u=\(encoded)"),
               let photo = schemeHandler.photoRequest(url) else { return nil }
         return await schemeHandler.fetch(photo).task.value
     }
@@ -821,6 +821,9 @@ final class PanelSchemeHandler: NSObject, WKURLSchemeHandler {
     /// The supplier photo hosts the website's /swatch proxy allows (worker/index.ts SWATCH_HOSTS).
     static let swatchHosts: Set<String> = ["tafisa.ca", "ods.decospan.com", "www.raphaelstoneusa.com", "cdn.egger.com"]
     static let swatchProxy = URL(string: "https://greencabinetsny.com/swatch")!
+    /// Photos the website keeps itself (Egger's woods): the page asks for them by their path there.
+    static let ownPhotos = "/finishes/"
+    static let website = URL(string: "https://greencabinetsny.com")!
     /// The website caps a photo at 8 MB.
     nonisolated static let swatchMaxBytes = 8 * 1024 * 1024
 
@@ -849,7 +852,7 @@ final class PanelSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, url.host == "app" else { return answer(task, status: 404) }
         let name = String(url.path.drop { $0 == "/" })
-        if name == "swatch" {
+        if name == "swatch" || url.path.hasPrefix(Self.ownPhotos) {
             swatch(url, task)
         } else if let type = Self.pageFiles[name], let file = Bundle.main.url(forResource: name, withExtension: nil), let data = try? Data(contentsOf: file) {
             answer(task, status: 200, type: "\(type); charset=utf-8", data: data)
@@ -865,6 +868,9 @@ final class PanelSchemeHandler: NSObject, WKURLSchemeHandler {
     /// The photo behind a page URL gcplans://app/swatch?w=...&u=<supplier photo>, nil for one the website would
     /// refuse (a host it does not proxy).
     func photoRequest(_ url: URL) -> PhotoRequest? {
+        if url.scheme == PlanPanel.scheme, url.host == "app", url.path.hasPrefix(Self.ownPhotos), !url.path.contains("..") {
+            return PhotoRequest(remote: Self.website.appendingPathComponent(url.path), file: cache.appendingPathComponent(Self.cacheKey(url.absoluteString)))
+        }
         guard url.scheme == PlanPanel.scheme, url.host == "app", url.path == "/swatch",
               let query = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let target = query.queryItems?.first(where: { $0.name == "u" })?.value.flatMap(URL.init(string:)),

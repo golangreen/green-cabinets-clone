@@ -15,6 +15,9 @@ export const SWATCH_HOSTS = new Set([
   "www.wilsonart.com",
 ]);
 
+/** Our own copies of a maker's photo (Egger's woods) are on the website itself. */
+const OWN = /^\/finishes\/[\w-]+\/[\w.-]+\.webp$/;
+
 const MAX_BYTES = 8 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -35,7 +38,9 @@ export function unwrapSwatchUrl(raw: string): string {
 export function allowedSwatch(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && !u.username && !u.password && (u.port === "" || u.port === "443") && SWATCH_HOSTS.has(u.hostname.toLowerCase());
+    if (u.protocol !== "https:" || u.username || u.password || (u.port !== "" && u.port !== "443")) return false;
+    const host = u.hostname.toLowerCase();
+    return SWATCH_HOSTS.has(host) || (host === "greencabinetsny.com" && OWN.test(u.pathname));
   } catch {
     return false;
   }

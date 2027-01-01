@@ -29,7 +29,7 @@ const page = await bundle(
   `import { ALL_PANELS } from "@/data/finishes";
    import { lookupFinish, swatchUrl } from "@/lib/plans/finishLookup";
    import { photoPicks, pickPhoto } from "@/lib/plans/render3d/materials";
-   const all = ALL_PANELS.map((p) => lookupFinish(p.id)).filter((f) => f.realPhoto);
+   const all = ALL_PANELS.map((p) => lookupFinish(p.id)).filter((f) => f.realPhoto && !f.image?.startsWith("/")); // not the ones already on our own site
    Object.assign(window, {
      ids: all.map((f) => f.id),
      async small(id) {

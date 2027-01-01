@@ -716,7 +716,7 @@ export class MaterialLib {
       const a = avgColor(cv);
       s.avg = a.hex;
       s.luminance = a.lum;
-      const photo = stonePhoto(kind, cv);
+      const photo = info.size ? { cv, tile: info.size } : stonePhoto(kind, cv);
       this.applyPhoto(s, p, photo.cv, photo.tile, kind);
       s.source = "photo";
     };
