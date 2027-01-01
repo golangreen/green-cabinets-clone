@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN } from "@/lib/vanity/defaults";
-import { check, didYouMean, type Contact } from "../contact";
+import { AWAY, check, deliveryWords, didYouMean, wantsFor, whereWords, type Contact } from "../contact";
 import { quoteForm } from "../send";
 import { short, summary } from "../words";
 
-const ok: Contact = { name: "Maria", email: "maria@mail.com", phone: "", borough: "Queens", wants: ["stone"], when: "", notes: "" };
+const ok: Contact = { name: "Maria", email: "maria@mail.com", phone: "", borough: "Queens", zip: "", wants: ["stone"], when: "", notes: "" };
 
 describe("the quote form", () => {
   it("asks only for a name, an email and a borough, each with its own words", () => {
@@ -32,6 +32,20 @@ describe("the quote form", () => {
     expect(String(f.get("quote"))).toContain("$648");
     expect(f.get("front_drawing_svg")).toBeTruthy();
     expect(f.get("ucut_plan_svg")).toBeTruthy();
+  });
+  it("outside our boroughs: asks for the ZIP, delivers, and never offers to install", async () => {
+    const far = { ...ok, borough: AWAY, zip: "", wants: ["stone", "install"] as Contact["wants"] };
+    expect(Object.keys(check(far))).toEqual(["zip"]);
+    expect(check({ ...far, zip: "07102" })).toEqual({});
+    expect(wantsFor(DEFAULT_DESIGN, true).map((w) => w.id)).toEqual(["stone", "sink", "splash"]);
+    expect([whereWords(ok), whereWords({ ...far, zip: "07102" })]).toEqual(["Queens", "07102 New Jersey, delivery only"]);
+    expect(deliveryWords(DEFAULT_DESIGN, { zip: "99501", name: "Alaska" })).toEqual({ price: null, words: "priced in your quote" });
+    const f = await quoteForm({ design: DEFAULT_DESIGN, contact: { ...far, zip: "07102" }, picture: null, guard: { hp: "", elapsedMs: 9000 } });
+    const customer = JSON.parse(String(f.get("customer")));
+    expect(f.get("borough")).toBe("07102 New Jersey, delivery only");
+    expect(customer.wants).toEqual(["Stone top"]);
+    expect(customer.totalNote).toBe("Not in this price: stone top, sink, faucet, mirror and sales tax. Delivery to New Jersey: about $200. Your own installer puts it in.");
+    expect(String(f.get("quote"))).toContain("Delivery to New Jersey: about $200");
   });
   it("describes a mirror cabinet alone without a vanity", () => {
     const d = { ...DEFAULT_DESIGN, piece: "cabinet" as const };

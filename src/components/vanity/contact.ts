@@ -1,9 +1,13 @@
 // Who the quote goes to. Kept while this browser tab is open, so a step back never empties the form.
 import { create } from "zustand";
 import { OWN_TOP } from "@/lib/vanity/catalog";
+import { deliveryTo, placeOf, type Place } from "@/lib/vanity/delivery";
+import { dollars } from "@/lib/vanity/price";
 import type { VanityDesign } from "@/lib/vanity/types";
 
 export const BOROUGHS = ["Brooklyn", "Manhattan", "Queens", "Staten Island"] as const;
+/** Everywhere else we deliver, and their own installer puts it in. */
+export const AWAY = "Anywhere else in the USA";
 export const WANTS = [
   { id: "stone", name: "Stone top" },
   { id: "install", name: "Installation" },
@@ -13,8 +17,8 @@ export const WANTS = [
 ] as const;
 export type WantId = (typeof WANTS)[number]["id"];
 /** What can be priced with this design. A mirror cabinet has no stone, sink or faucet, and some people bring their own top. */
-export const wantsFor = (d: Pick<VanityDesign, "piece" | "counter">) =>
-  WANTS.filter((w) => (d.piece === "cabinet" ? w.id === "install" || w.id === "remove" : w.id !== "stone" || d.counter !== OWN_TOP));
+export const wantsFor = (d: Pick<VanityDesign, "piece" | "counter">, away = false) =>
+  WANTS.filter((w) => !(away && (w.id === "install" || w.id === "remove"))).filter((w) => (d.piece === "cabinet" ? w.id === "install" || w.id === "remove" : w.id !== "stone" || d.counter !== OWN_TOP));
 
 /** The same words the office reads in the email. */
 export const WHEN = ["As soon as we can", "In 1 to 3 months", "Just looking"] as const;
@@ -23,15 +27,17 @@ export interface Contact {
   name: string;
   email: string;
   phone: string;
+  /** One of BOROUGHS, or AWAY with a ZIP. */
   borough: string;
+  zip: string;
   wants: WantId[];
   when: (typeof WHEN)[number] | "";
   notes: string;
 }
-export type ContactErrors = Partial<Record<"name" | "email" | "phone" | "borough", string>>;
+export type ContactErrors = Partial<Record<"name" | "email" | "phone" | "borough" | "zip", string>>;
 
 const KEY = "gc.vanity.contact";
-const EMPTY: Contact = { name: "", email: "", phone: "", borough: "", wants: ["stone", "install"], when: "", notes: "" };
+const EMPTY: Contact = { name: "", email: "", phone: "", borough: "", zip: "", wants: ["stone", "install"], when: "", notes: "" };
 
 function saved(): Contact {
   try {
@@ -63,8 +69,25 @@ export function check(c: Contact): ContactErrors {
   if (!c.email.trim()) e.email = "Please type your email. Your quote comes there.";
   else if (!EMAIL.test(c.email.trim())) e.email = "Check your email. It should look like name@mail.com";
   if (c.phone.trim() && digits(c.phone).length !== 10) e.phone = "Check your phone number. It needs 10 digits. You can also leave it empty.";
-  if (!c.borough) e.borough = "Please tap your borough.";
+  if (!c.borough) e.borough = "Please tap where the bathroom is.";
+  if (c.borough === AWAY && !placeOf(c.zip.trim())) e.zip = "Please type your ZIP code. It has 5 numbers.";
   return e;
+}
+
+/** Where we deliver. null: in our boroughs, or the ZIP is not there yet. */
+export const awayPlace = (c: Pick<Contact, "borough" | "zip">): Place | null => (c.borough === AWAY ? placeOf(c.zip.trim()) : null);
+
+/** "about $200", or "priced in your quote" for far places and bigger orders. */
+export function deliveryWords(d: Pick<VanityDesign, "piece" | "qty" | "cabinet">, place: Place): { price: number | null; words: string } {
+  const pieces = d.piece === "cabinet" ? d.cabinet.qty : d.qty;
+  const price = deliveryTo(place, pieces);
+  return { price, words: price === null ? "priced in your quote" : `about ${dollars(price)}` };
+}
+
+/** What the office reads next to "Where". */
+export function whereWords(c: Pick<Contact, "borough" | "zip">): string {
+  const p = awayPlace(c);
+  return p ? `${p.zip} ${p.name}, delivery only` : c.borough;
 }
 
 const KNOWN = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "aol.com", "comcast.net", "verizon.net", "optonline.net"];

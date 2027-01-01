@@ -82,5 +82,8 @@
 
 .vd-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
 .vd-chips::-webkit-scrollbar { display: none; }
+.vd-makers { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A short phone: the makers stay on one line that slides, so the first colors stay in view. */
+@media (max-width: 699px) and (max-height: 719px) { .vd-makers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .vd-makers::-webkit-scrollbar { display: none; } }
 .vd-more > summary { list-style: none; }
 .vd-more > summary::-webkit-details-marker { display: none; }

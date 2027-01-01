@@ -3,10 +3,10 @@ import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import VanityDesigner from "@/components/vanity/VanityDesigner";
-import { RATES, dollars } from "@/lib/vanity/price";
+import { HANDLES, PUSH, RATES, dollars } from "@/lib/vanity/price";
 
 const TITLE = "Custom Bathroom Vanity Designer NYC | Live Price";
-const ABOUT = "Design a custom bathroom vanity in 3D: your size, wood look and real wood veneer, and the price as you go. Brooklyn, Manhattan, Queens, Staten Island.";
+const ABOUT = "Design a custom bathroom vanity in 3D: your size, wood look and real wood veneer, and the price as you go. Installed in NYC, delivered anywhere in the USA.";
 
 const LOW = Math.min(...Object.values(RATES));
 const HIGH = Math.max(...Object.values(RATES));
@@ -18,11 +18,11 @@ const FAQS = [
   },
   {
     q: "Can you build a vanity to an exact size?",
-    a: "Yes. Every vanity is built to your size. Bathrooms in older Brooklyn and Manhattan buildings are rarely square, so we measure yours before we build.",
+    a: "Yes. Every vanity is built to your size. Bathrooms in older Brooklyn and Manhattan buildings are rarely square, so we check every size with you before we build.",
   },
   {
     q: "Is the color on the screen the real color?",
-    a: "The wood in the 3D picture is the maker's own photo of that panel. Every screen shows color a little differently, so we also bring real samples to you before you decide.",
+    a: "The wood in the 3D picture is the maker's own photo of that panel. Every screen shows color a little differently, so ask us for a real sample before you decide.",
   },
   {
     q: "Can I have two sinks?",
@@ -34,7 +34,15 @@ const FAQS = [
   },
   {
     q: "Which areas do you serve?",
-    a: "Brooklyn, Manhattan, Queens and Staten Island, by appointment. We measure and install on site. There is no walk-in showroom.",
+    a: "We measure and install in Brooklyn, Manhattan, Queens and Staten Island, by appointment. There is no walk-in showroom. Anywhere else in the USA, we build your vanity and deliver it.",
+  },
+  {
+    q: "Do you deliver vanities outside New York City?",
+    a: "Yes, anywhere in the USA. Pick \"Anywhere else in the USA\" and type your ZIP code when you get your quote, and you see the delivery price. We check every size with you before we build, and your own installer puts the vanity in.",
+  },
+  {
+    q: "Do handles cost more?",
+    a: `A vanity with no handles has a finger channel above each drawer, and that is in the price. Handles are ${dollars(Math.min(...Object.values(HANDLES)))} to ${dollars(Math.max(...Object.values(HANDLES)))} each, by color, and push to open is ${dollars(PUSH)} for each door or drawer. You see the price next to each choice.`,
   },
   {
     q: "How long does a custom vanity take?",
@@ -50,7 +58,7 @@ const FAQS = [
   },
   {
     q: "Do I have to pay or sign up to use the designer?",
-    a: "No. It is free and there is no account. We ask for your name, email and borough only when you want the quote.",
+    a: "No. It is free and there is no account. We ask for your name, email and where the bathroom is only when you want the quote.",
   },
 ];
 
@@ -90,7 +98,7 @@ export default function VanityDesignerPage() {
                 Pick a wood, a size and a style, and see your own vanity with its price. The colors are real panels from Tafisa, Shinnoki, Egger, AGT and Wilsonart. Every size in the designer is one we can build, from 18 to 96 inches wide, with one sink or two.
               </p>
               <p className="mt-4 font-display text-base leading-relaxed text-ivory/80 md:text-lg">
-                Each vanity is designed by our team, measured in your bathroom, and installed on site in Brooklyn, Manhattan, Queens and Staten Island, by appointment.
+                Each vanity is designed by our team, measured in your bathroom, and installed on site in Brooklyn, Manhattan, Queens and Staten Island, by appointment. Anywhere else in the USA, we check the sizes with you, build it and deliver it.
               </p>
 
               <h2 className="mt-14 font-lux text-[1.75rem] leading-tight text-ivory md:text-[2.25rem]">Questions people ask</h2>

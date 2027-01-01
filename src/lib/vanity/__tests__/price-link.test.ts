@@ -23,6 +23,19 @@ describe("the cabinet price (Golan's numbers)", () => {
     expect(total({ width: 36, finish: "tafisa-muse", piece: "set", cabinet: { ...D.cabinet, style: "led", width: 30 } })).toBe(648 + 540 + 150);
     expect(total({ finish: "tafisa-muse", piece: "cabinet", cabinet: { ...D.cabinet, style: "framed", width: 30 } })).toBe(540);
   });
+  it("charges for handles by kind, metal and how many it takes", () => {
+    const at = (p: Partial<VanityDesign>) => priceOf(fit({ ...D, width: 36, finish: "tafisa-muse", ...p }));
+    // two drawers, 36 wide: 2 bars, 2 edge pulls, 4 knobs (two on a front over 30 wide)
+    expect(at({ handle: "channel" }).total).toBe(648);
+    expect(at({ handle: "bar", metal: "brass" }).total).toBe(648 + 2 * 33);
+    expect(at({ handle: "edge", metal: "black" }).total).toBe(648 + 2 * 27);
+    expect(at({ handle: "knob", metal: "nickel" }).total).toBe(648 + 4 * 26);
+    expect(at({ handle: "push" }).total).toBe(648 + 2 * 42);
+    expect(at({ handle: "bar", metal: "brass", qty: 3 }).total).toBe(3 * (648 + 2 * 33));
+    expect(at({ handle: "knob", metal: "brass" }).lines.find((l) => /handle/i.test(l.label))).toEqual({ label: "4 round handles, brass", note: "$33 each", amount: 132 });
+    expect(at({ handle: "push" }).lines.find((l) => /push/i.test(l.label))).toEqual({ label: "Push to open, 2 fronts", note: "$42 each", amount: 84 });
+    expect(priceOf({ ...D, piece: "cabinet", handle: "bar" }).lines.some((l) => /handle/i.test(l.label))).toBe(false);
+  });
   it("writes inches the way people say them", () => expect([48, 35.5, 41.0625, 0.75].map(inches)).toEqual(["48", "35 1/2", "41 1/16", "3/4"]));
 });
 

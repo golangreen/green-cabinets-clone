@@ -372,6 +372,9 @@ function shopSubject(f: QuoteForm): string {
   return f.name ? `${what}: ${f.name}` : what;
 }
 
+/** Outside our boroughs (contact.ts whereWords): we deliver, somebody else measures and installs. */
+const isAway = (f: QuoteForm) => /, delivery only$/.test(f.borough);
+
 /** What the total does not have in it: the same words as on the page (src/lib/vanity/say.ts). */
 export function notInPrice(piece: Designed["piece"]): string {
   const more = piece === "cabinet" ? "delivery" : piece === "set" ? "stone top, sink, faucet, delivery" : "stone top, sink, faucet, mirror, delivery";
@@ -399,7 +402,7 @@ const contactRows = (f: QuoteForm): Row[] => {
   if (f.email) rows.push(["Email", link(`mailto:${f.email}`, f.email)]);
   if (f.emailTyped) rows.push(["Email, as typed", `${esc(f.emailTyped)} (this address does not work)`]);
   if (f.phone) rows.push(["Phone", link(`tel:${f.phone.replace(/[^\d+]/g, "")}`, f.phone)]);
-  if (f.borough) rows.push(["Borough", esc(f.borough)]);
+  if (f.borough) rows.push(["Where", isAway(f) ? `<strong>${esc(f.borough)}</strong>` : esc(f.borough)]);
   if (f.when) rows.push(["When", `<strong>${esc(f.when)}</strong>`]);
   return rows;
 };
@@ -430,7 +433,7 @@ export function shopMail(f: QuoteForm, pictures: Pictures, left: string[], copy:
     html: frame(`${f.name || "A customer"} sent a ${pieceWords(w)} design.${c?.total ? ` ${c.total}.` : ""}${f.when ? ` ${f.when}.` : ""}`, body, foot),
     text: plain(
       title,
-      [f.name && `Name: ${f.name}`, f.email && `Email: ${f.email}`, f.emailTyped && `Email, as typed: ${f.emailTyped} (this address does not work)`, f.phone && `Phone: ${f.phone}`, f.borough && `Borough: ${f.borough}`, f.when && `When: ${f.when}`],
+      [f.name && `Name: ${f.name}`, f.email && `Email: ${f.email}`, f.emailTyped && `Email, as typed: ${f.emailTyped} (this address does not work)`, f.phone && `Phone: ${f.phone}`, f.borough && `Where: ${f.borough}`, f.when && `When: ${f.when}`],
       f.notes && `Their note:\n${f.notes}`,
       c?.wants.length ? `They also want: ${c.wants.join(", ")}` : "",
       c?.total ? `Price they saw: ${c.total}. ${note}` : "",
@@ -465,7 +468,13 @@ export function customerMail(f: QuoteForm, pictures: Pictures): Mail {
   const notes = c.notes.map(customerText).filter(Boolean);
   const notIn = customerText(c.totalNote) || notInPrice(w.piece);
   const hello = `${first ? `Hi ${first},` : "Hello,"} thank you for designing your ${words} with Green Cabinets. Here is what you picked.`;
-  const steps = ["We check your size and price the rest.", "You hear from us within 1 business day.", "We measure before we build, and we bring real samples so you can see the color in your own bathroom."];
+  const away = isAway(f);
+  const last = away ? "The final price comes after we check your sizes with you." : "The final price comes after we measure.";
+  const steps = [
+    "We check your size and price the rest.",
+    "You hear from us within 1 business day.",
+    away ? "We check every size with you before we build. Then we deliver it to you, and your own installer puts it in." : "We measure before we build, and we bring real samples so you can see the color in your own bathroom.",
+  ];
   const change = "Want to change something? Open your design, change it and send it again. Or just reply to this email.";
   const why = "You get this email because this address was typed in our vanity designer. Not you? You can ignore it.";
   const step = (t: string, i: number) =>
@@ -482,7 +491,7 @@ export function customerMail(f: QuoteForm, pictures: Pictures): Mail {
           `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${C.soft}" style="padding:16px 14px;background:${C.soft};border-radius:12px;">
         <div style="font-family:${SANS};font-size:15px;line-height:21px;color:${C.muted};">Your cabinet estimate</div>
         <div style="font-family:'Times New Roman', Times, serif;font-variant-numeric:lining-nums;font-size:38px;line-height:46px;color:${C.text};">${esc(c.total)}</div>
-        <div style="font-family:${SANS};font-size:15px;line-height:21px;color:${C.text};">The final price comes after we measure.</div>
+        <div style="font-family:${SANS};font-size:15px;line-height:21px;color:${C.text};">${last}</div>
         <div style="padding-top:8px;font-family:${SANS};font-size:14px;line-height:20px;color:${C.muted};">${esc(notIn)}</div>
       </td></tr></table>`,
           "10px 24px",
@@ -507,7 +516,7 @@ export function customerMail(f: QuoteForm, pictures: Pictures): Mail {
     text: plain(
       hello,
       rows.map(([l, v]) => `${l}: ${v}`),
-      c.total ? [`Your cabinet estimate: ${c.total}`, "The final price comes after we measure.", notIn] : "",
+      c.total ? [`Your cabinet estimate: ${c.total}`, last, notIn] : "",
       wants.length ? `We will also price: ${wants.join(", ")}.` : "",
       `See your design: ${c.link}`,
       notes.length ? ["Good to know", ...notes.map((t) => `- ${t}`)] : "",

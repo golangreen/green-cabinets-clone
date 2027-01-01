@@ -9,7 +9,7 @@ import { DEFAULT_DESIGN as D } from "../defaults";
 import { frontDrawing, notchDrawing } from "../drawing";
 import { dollars, inches, priceOf } from "../price";
 import { fit, withStyle } from "../rules";
-import { notInPrice } from "../say";
+import { notInPrice, notInPriceAway } from "../say";
 import { checks, shopSheet, shopText } from "../sheet";
 import type { VanityDesign } from "../types";
 
@@ -125,6 +125,18 @@ describe("the customer's email", () => {
     const t = text(m.html);
     for (const w of ["Hi Dana", "Your cabinet estimate", "$864", "The final price comes after we measure.", notInPrice("vanity"), "We will also price:", `Call or text the office: ${OFFICE_PHONE}`, "See my design", "within 1 business day", "We measure before we build", "real samples", "Green Cabinets NY", "Stone top, Installation"]) expect(t).toContain(w);
     expect(m.html).toContain("cid:design-preview");
+  });
+  it("outside our boroughs promises a delivery, never a measure visit or an installation", () => {
+    const note = notInPriceAway("vanity", "New Jersey", "about $200");
+    const f = form({ borough: "07102 New Jersey, delivery only", customer: JSON.stringify({ ...customer, totalNote: note }) });
+    const mine = customerMail(f, []);
+    for (const t of [text(mine.html), mine.text!.replace(/\s+/g, " ")]) {
+      for (const w of [note, "We check every size with you before we build.", "your own installer puts it in", "after we check your sizes with you"]) expect(t).toContain(w);
+      expect(t).not.toMatch(/We measure before|comes after we measure|bring real samples/);
+    }
+    const shop = shopMail(f, [], [], true);
+    expect(text(shop.html)).toMatch(/Where ?07102 New Jersey, delivery only/);
+    expect(shop.subject).toContain("07102 New Jersey, delivery only");
   });
   it("has no shop drawings, no build sheet and no plumbing", () => {
     expect(m.html).not.toMatch(/cid:(ucut|front)/);

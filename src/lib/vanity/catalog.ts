@@ -52,10 +52,40 @@ export const tileOf = (f: Finish) => (f.photo ? `${PHOTOS}/${f.file}-360.webp` :
 export const photoOf = (f: Finish) => (f.photo ? `${PHOTOS}/${f.file}-1024.webp` : undefined);
 
 export const FAVORITES: Array<{ title: string; ids: string[] }> = [
-  { title: "Wood look", ids: ["tafisa-kiss-curl", "tafisa-sheer-beauty", "tafisa-tuxedo"] },
-  { title: "Real wood veneer", ids: ["shinnoki-s4-natural-oak", "shinnoki-s4-pure-walnut", "shinnoki-s4-milk-oak"] },
-  { title: "More favorites", ids: ["tafisa-snowfall", "tafisa-muse", "tafisa-black"] },
+  { title: "Wood look, by Tafisa", ids: ["tafisa-kiss-curl", "tafisa-sheer-beauty", "tafisa-tuxedo"] },
+  { title: "Real wood, by Shinnoki", ids: ["shinnoki-s4-natural-oak", "shinnoki-s4-pure-walnut", "shinnoki-s4-milk-oak"] },
+  { title: "Plain and black, by Tafisa", ids: ["tafisa-snowfall", "tafisa-muse", "tafisa-black"] },
 ];
+
+/** Our main panel makers first, in the owner's order. The rest wait under "More makers". */
+export type MakerId = "Shinnoki" | "Egger" | "Tafisa" | "more";
+export const MAKERS: Array<{ id: MakerId; name: string; about: string }> = [
+  { id: "Shinnoki", name: "Shinnoki", about: "Real wood veneer, finished at the factory." },
+  { id: "Egger", name: "Egger", about: "Wood looks and plain colors." },
+  { id: "Tafisa", name: "Tafisa", about: "Wood looks, plain colors and stone looks. Our widest choice." },
+  { id: "more", name: "More makers", about: "Plain colors from AGT and Wilsonart." },
+];
+const MAIN = new Set<string>(["Shinnoki", "Egger", "Tafisa"]);
+export const makerOf = (f: Finish): MakerId => (MAIN.has(f.brand) ? (f.brand as MakerId) : "more");
+
+const LOOKS: Array<{ title: string; has: (f: Finish) => boolean }> = [
+  { title: "Light wood", has: (f) => f.wood && f.group === "light" },
+  { title: "Medium wood", has: (f) => f.wood && f.group === "medium" },
+  { title: "Dark wood", has: (f) => f.wood && f.group === "dark" },
+  { title: "White", has: (f) => f.group === "white" },
+  { title: "Color", has: (f) => !f.wood && f.group !== "white" && f.group !== "stone" },
+  { title: "Stone look", has: (f) => f.group === "stone" },
+  { title: "More wood looks", has: () => true },
+];
+/** One maker's colors, in groups people search by. Every color is in one group. */
+export function byLook(maker: MakerId): Array<{ title: string; items: Finish[] }> {
+  let left = FINISHES.filter((f) => makerOf(f) === maker);
+  return LOOKS.map(({ title, has }) => {
+    const items = left.filter(has);
+    left = left.filter((f) => !items.includes(f));
+    return { title, items };
+  }).filter((g) => g.items.length);
+}
 
 export type Chip = "all" | "light" | "medium" | "dark" | "real" | "white" | "color";
 export const CHIPS: Array<{ id: Chip; name: string }> = [

@@ -335,6 +335,14 @@ export function countFronts(d: VanityDesign): FrontCount {
   return { drawers: n("drawer"), doors: n("door"), fixedFronts: n("fixed"), openShelves: L.bays.length + (L.base ? 1 : 0) };
 }
 
+/** How many handles one vanity takes: one on every front, two round ones on a drawer over 30 wide. Push to open: one on every front that opens. */
+export function handleCount(d: VanityDesign): number {
+  if (d.piece === "cabinet" || d.handle === "channel") return 0;
+  const { fronts } = layoutVanity(d);
+  if (d.handle === "push") return fronts.filter((f) => f.kind !== "fixed").length;
+  return fronts.reduce((n, f) => n + (d.handle === "knob" && f.kind !== "door" && f.x1 - f.x0 > 30 ? 2 : 1), 0);
+}
+
 /** Width of a sink carved in a stone front. */
 function stoneBowl(W: number, sinks: number): number {
   return Math.min(sinks === 2 ? W / 2 - 8 : W - 14, sinks === 2 ? 26 : 30);

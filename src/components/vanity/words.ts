@@ -40,7 +40,8 @@ export function summary(d: VanityDesign): Array<[string, string]> {
   rows.push(["Color", finishWords(d.finish)]);
   if (d.piece !== "cabinet") {
     rows.push(["Stone top", stoneName(d.counter)]);
-    rows.push(["Handles", HANDLE_NAMES[d.handle]]);
+    const metal = d.handle === "channel" || d.handle === "push" ? "" : `, ${METAL_NAMES[d.metal].toLowerCase()}`;
+    rows.push(["Handles", `${HANDLE_NAMES[d.handle]}${metal}`]);
     rows.push(["Faucet color", METAL_NAMES[d.metal]]);
     if (d.shelf !== "none") rows.push(["Open shelves", SHELF_NAMES[d.shelf]]);
     if (d.openBase) rows.push(["Open shelf at the bottom", "Yes"]);

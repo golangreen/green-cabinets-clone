@@ -5,13 +5,14 @@ import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useSpamGuard } from "@/lib/spamGuard";
 import { finishOf, tileOf } from "@/lib/vanity/catalog";
+import { boroughOf } from "@/lib/vanity/delivery";
 import { dollars, priceOf } from "@/lib/vanity/price";
 import { checks } from "@/lib/vanity/sheet";
 import { toQuery } from "@/lib/vanity/link";
 import photo1 from "@/assets/gallery/bathroom-floating-wood-vanity-marble-tub.jpg";
 import photo2 from "@/assets/gallery/contemporary-bathroom-wood-vanity-double-sink.webp";
 import photo3 from "@/assets/gallery/modern-bathroom-floating-wood-vanity.jpeg";
-import { BOROUGHS, WHEN, check, didYouMean, useContact, wantsFor, type Contact, type ContactErrors } from "./contact";
+import { AWAY, BOROUGHS, WHEN, awayPlace, check, deliveryWords, didYouMean, useContact, wantsFor, type Contact, type ContactErrors } from "./contact";
 import { Photo, Pills, StepTitle, toStepTop, useRadioKeys } from "./parts";
 import { sendQuote } from "./send";
 import type { StageHandle } from "./Stage";
@@ -97,7 +98,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
     };
   }, [key, stage]);
 
-  const first = (e: ContactErrors) => (["name", "email", "phone", "borough"] as const).find((k) => e[k]);
+  const first = (e: ContactErrors) => (["name", "email", "phone", "borough", "zip"] as const).find((k) => e[k]);
   const edit = (p: Partial<Contact>) => {
     setContact(p);
     const k = Object.keys(p)[0] as keyof ContactErrors;
@@ -142,7 +143,11 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
     }
   };
 
-  const borough = useRadioKeys([...BOROUGHS] as string[], contact.borough, (b) => edit({ borough: b }));
+  const borough = useRadioKeys([...BOROUGHS, AWAY] as string[], contact.borough, (b) => edit({ borough: b }));
+  const away = contact.borough === AWAY;
+  const place = awayPlace(contact);
+  const delivery = place && deliveryWords(design, place);
+  const near = away ? boroughOf(contact.zip.trim()) : null;
 
   if (sent) return <Thanks contact={contact} copied={copied} picture={picture?.url} onChange={onChange} />;
 
@@ -202,7 +207,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                 <img key={src} src={src} alt="A bathroom vanity from our work" decoding="async" className="aspect-[3/2] w-full rounded-xl object-cover" />
               ))}
             </div>
-            <p className="mt-2.5 font-display text-[0.92rem] leading-snug text-ivory/80">Our work. We measure first and bring real samples. Insured. Since 2009. 4 to 6 weeks from approved drawings to install.</p>
+            <p className="mt-2.5 font-display text-[0.92rem] leading-snug text-ivory/80">{away ? "Our work. We check every size with you before we build. Insured. Since 2009." : "Our work. We measure first and bring real samples. Insured. Since 2009. 4 to 6 weeks from approved drawings to install."}</p>
           </div>
 
           <div className="mt-6 space-y-5">
@@ -225,7 +230,7 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
             >
               <input id="vd-email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" enterKeyHint="next" maxLength={255} value={contact.email} onChange={(e) => edit({ email: e.target.value })} onBlur={leave("email")} onKeyDown={jump("vd-phone")} {...described("email")} className={cn(INPUT, errors.email ? "border-[#EFA98C]" : "border-white/20")} />
             </Field>
-            <Field id="vd-phone" label="Phone (optional)" error={errors.phone} hint="We text you to set the measure visit.">
+            <Field id="vd-phone" label="Phone (optional)" error={errors.phone} hint={away ? "Only if you want us to call about your vanity." : "We text you to set the measure visit."}>
               <input id="vd-phone" name="tel" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="done" maxLength={30} value={contact.phone} onChange={(e) => edit({ phone: e.target.value })} onBlur={leave("phone")} onKeyDown={jump("vd-borough-0")} {...described("phone")} className={cn(INPUT, errors.phone ? "border-[#EFA98C]" : "border-white/20")} />
             </Field>
             <div>
@@ -238,15 +243,53 @@ export default function QuoteStep({ stage, onPrice, onChange }: { stage: RefObje
                     {b}
                   </button>
                 ))}
+                <button
+                  id={`vd-borough-${BOROUGHS.length}`}
+                  type="button"
+                  {...borough(BOROUGHS.length)}
+                  className={cn("plan-press col-span-2 min-h-[60px] rounded-xl border-2 px-3 py-2 font-display text-[0.98rem] leading-tight", away ? "border-brass bg-[#1F1C19] text-ivory" : "border-white/15 text-ivory/90 hover:border-white/35")}
+                >
+                  {AWAY}
+                  <span className="mt-0.5 block text-[0.88rem] text-ivory/70">We deliver it. Your own installer puts it in.</span>
+                </button>
               </div>
               <Problem id="vd-borough-error" text={errors.borough} />
+              {away && (
+                <div className="mt-4">
+                  <Field
+                    id="vd-zip"
+                    label="Your ZIP code"
+                    error={errors.zip}
+                    hint={
+                      near ? (
+                        <button type="button" className="plan-press min-h-[44px] text-left text-brass underline underline-offset-4" onClick={() => edit({ borough: near })}>
+                          That is in {near}. We install there. Change it?
+                        </button>
+                      ) : delivery ? (
+                        <span role="status" className="text-[1rem] text-ivory">
+                          Delivery to {place.name}: <span className="plan-figures font-medium">{delivery.words}</span>.
+                          {delivery.price !== null && (
+                            <span className="block">
+                              With your vanity: <span className="plan-figures font-medium">{dollars(price.total + delivery.price)}</span>.
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        "You see the delivery price here."
+                      )
+                    }
+                  >
+                    <input id="vd-zip" name="zip" inputMode="numeric" autoComplete="postal-code" enterKeyHint="done" maxLength={5} value={contact.zip} onChange={(e) => edit({ zip: e.target.value.replace(/\D/g, "") })} onBlur={leave("zip")} {...described("zip")} className={cn(INPUT, "max-w-[11rem]", errors.zip ? "border-[#EFA98C]" : "border-white/20")} />
+                  </Field>
+                </div>
+              )}
             </div>
             <div>
               <p id="vd-wants" className="mb-2 font-display text-[0.98rem] font-medium text-ivory">
                 Also price these for me
               </p>
               <div role="group" aria-labelledby="vd-wants" className="grid grid-cols-2 gap-2">
-                {wantsFor(design).map((w) => {
+                {wantsFor(design, away).map((w) => {
                   const on = contact.wants.includes(w.id);
                   return (
                     <button

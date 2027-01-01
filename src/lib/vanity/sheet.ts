@@ -3,7 +3,7 @@
 // Shop rules: Blum 563H slides, Kohler K-20000 bowl, 1 1/4 in P-trap, 2022 NYC Plumbing Code.
 import { LED_THICK, isFlatMirror, layoutCabinet } from "./cabinet";
 import { OWN_TOP, finishOf, stoneName, stoneOf } from "./catalog";
-import { SLIDES, TWO_PIECES_OVER, countFronts, layoutVanity } from "./layout";
+import { SLIDES, TWO_PIECES_OVER, countFronts, handleCount, layoutVanity } from "./layout";
 import { bowlCut, mirrorParts, panelCut, railCut, vanityParts, type Part } from "./parts";
 import { PIPE_W, pipeZone, type PipeZone } from "./pipes";
 import { dollars, inches, type Price } from "./price";
@@ -227,8 +227,8 @@ function hardwareRows(d: VanityDesign, L: VanityLayout): Row[] {
   else if (d.handle === "push") rows.push(["Handles", "None. Push to open slides and hinges"]);
   else if (d.handle === "bar")
     rows.push(["Handles", `Bar pulls, 3/8 bar, ${metal}: ${count(L.fronts.map((f) => (f.kind === "door" ? "5 long, upright" : `${inches(wide(f) <= 24 ? 5 : wide(f) <= 36 ? 9 : 12.5)} long`)))}`]);
-  else if (d.handle === "knob") rows.push(["Handles", `Knobs, 1 1/4, ${metal}: ${L.fronts.reduce((n, f) => n + (f.kind !== "door" && wide(f) > 30 ? 2 : 1), 0)} in all (two on a front over 30 wide)`]);
-  else rows.push(["Handles", `Edge pulls, ${metal}: ${L.fronts.length} in all`]);
+  else if (d.handle === "knob") rows.push(["Handles", `Knobs, 1 1/4, ${metal}: ${handleCount(d)} in all (two on a front over 30 wide)`]);
+  else rows.push(["Handles", `Edge pulls, ${metal}: ${handleCount(d)} in all`]);
   if (d.handle === "bar" || d.handle === "knob" || d.handle === "edge") rows.push(["Where the handles go", handlePlace(d, L)]);
   rows.push(["Metal color", `${cap(metal)}, for the faucet and the pipes you can see too`]);
   return rows;
@@ -582,12 +582,12 @@ function mirrorSections(d: VanityDesign, sections: Section[], notes: string[]) {
 }
 
 /** The sheet as plain text, for the email and the file. */
-export function shopText(d: VanityDesign, price: Price, link: string): string {
+export function shopText(d: VanityDesign, price: Price, link: string, note = ""): string {
   const s = shopSheet(d);
   const out: string[] = [s.title.toUpperCase(), "All sizes in inches.", ""];
   out.push("PRICE SHOWN TO THE CUSTOMER");
   for (const l of price.lines) out.push(`  ${l.label}${l.note ? ` (${l.note})` : ""}: ${dollars(l.amount)}`);
-  out.push(`  Total: ${dollars(price.total)}. ${notInPrice(d.piece)}`, "");
+  out.push(`  Total: ${dollars(price.total)}. ${note || notInPrice(d.piece)}`, "");
   if (link) out.push("DESIGN LINK", `  ${link}`, "");
   for (const sec of s.sections) {
     out.push(sec.title.toUpperCase());

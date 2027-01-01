@@ -2,13 +2,20 @@
 // without asking. The stone, sink, faucet and installation are quoted apart.
 import { isFlatMirror } from "./cabinet";
 import { finishOf } from "./catalog";
-import type { VanityDesign } from "./types";
+import { handleCount } from "./layout";
+import type { HandleId, MetalId, VanityDesign } from "./types";
 
 /** Dollars for each inch of width, by panel maker. */
 export const RATES: Record<string, number> = { Tafisa: 18, AGT: 20, Egger: 22, Wilsonart: 22, Shinnoki: 25 };
 const OTHER = 22;
 export const SHELF = 150;
 export const LED = 150;
+/** Dollars for one handle, the same as in Price my plans. No handles (a finger channel) costs nothing more. */
+export const HANDLES: Record<MetalId, number> = { brass: 33, black: 27, nickel: 26, chrome: 26 };
+export const PUSH = 42;
+const HANDLE_WORD: Partial<Record<HandleId, string>> = { bar: "bar handle", knob: "round handle", edge: "edge handle" };
+/** What one handle costs in this design. 0: no handles. */
+export const handleRate = (d: Pick<VanityDesign, "handle" | "metal">) => (d.handle === "channel" ? 0 : d.handle === "push" ? PUSH : HANDLES[d.metal]);
 
 export interface PriceLine {
   label: string;
@@ -50,6 +57,9 @@ export function priceOf(d: VanityDesign): Price {
     lines.push({ label: d.qty > 1 ? `${d.qty} vanity cabinets` : "Vanity cabinet", note: times(d.width, d.qty), amount: d.width * rate * d.qty });
     if (d.shelf !== "none") lines.push({ label: `Open shelves ${WHERE[d.shelf]}`, amount: d.shelf === "both" ? 2 * SHELF : SHELF });
     if (d.openBase) lines.push({ label: "Open shelf at the bottom", amount: SHELF });
+    const n = handleCount(d) * d.qty;
+    const word = HANDLE_WORD[d.handle];
+    if (n) lines.push({ label: word ? `${n} ${word}${n > 1 ? "s" : ""}, ${d.metal}` : `Push to open, ${n} front${n > 1 ? "s" : ""}`, note: `${dollars(handleRate(d))} each`, amount: n * handleRate(d) });
   }
   if (d.piece !== "vanity") {
     const c = d.cabinet;
