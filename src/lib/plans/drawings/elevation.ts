@@ -35,6 +35,7 @@ import {
   type Theme,
 } from "./svg";
 import { APPLIANCE_WORDS, drawingTitle, hardwareHex, materialNote, plainLabel, runLetter, runTitle, type LabelMode } from "./words";
+import { cornerWallDoors } from "../render3d/corner";
 import { counterSegments, type SinkCut } from "../render3d/counters";
 import { REVEAL, TOE_SET, doorColumns, hingeToward, pullFor, splitFronts } from "../render3d/fronts";
 import { tallFronts } from "../render3d/doors";
@@ -409,7 +410,7 @@ function drawElevation(
       case "wall":
       case "corner-wall":
         box(x, z0, w, h, `fill="${fill}" stroke="${pal.ink}" stroke-width="${lw}"`);
-        doors(p, x, w, z0, h, Math.max(1, p.doors), "bottom");
+        doors(p, x, w, z0, h, Math.max(1, cornerWallDoors(layout, run, p)), "bottom");
         // above the pulls (they sit near the bottom of wall doors)
         labels.push({ p, zone: [x, z0 + 9, w, h - 11], halo: fill });
         break;

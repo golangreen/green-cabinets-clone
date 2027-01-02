@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { FRIDGE_PANEL_DEPTH, deskLegs, hingeSide } from "@plans/layout.ts";
 import type { AreaLayout, Piece, Run } from "@plans/types.ts";
 import { boxMesh, projectUVs, shadeFrontFace } from "./geom";
+import { cornerCovered, cornerWallDoors, endOf } from "./corner";
 import { addFront, addPull, offset, rod, type Ctx } from "./parts";
 import { FRONT_T, REVEAL, TOE_SET, hingeToward, pullFor, splitFronts, toeFor, type FrontRect } from "./fronts";
 import { COUNTER_T, counterSegments, runToPlan, stoolSpots, type CounterSeg, type SinkCut } from "./counters";
@@ -72,18 +73,12 @@ function fronts(g: THREE.Object3D, ctx: Ctx, p: Piece, list: FrontRect[], zBack 
   }
 }
 
-/** Which run end a piece touches (within `tol` in), if any. */
-function endOf(run: Run, p: Piece, tol = 1): "left" | "right" | undefined {
-  if (p.x < tol) return "left";
-  if (p.x + p.width > run.length - tol) return "right";
-  return undefined;
-}
-
-function blindFor(run: Run, p: Piece, width: number): { side: "left" | "right"; width: number; filler?: number } | undefined {
+function blindFor(layout: AreaLayout, run: Run, p: Piece, width: number): { side: "left" | "right"; width: number; filler?: number } | undefined {
   if (p.kind !== "corner-base" && p.kind !== "corner-wall") return undefined;
   // a blind corner may be pulled a few inches off the side wall (a return filler)
   const side = endOf(run, p, 7);
-  if (!side) return undefined;
+  // nothing stands in front of it (the other wall's cabinets start further along): doors across the whole front
+  if (!side || !cornerCovered(layout, run, p)) return undefined;
   const gap = side === "left" ? Math.max(0, p.x) : Math.max(0, run.length - p.x - p.width);
   return { side, width: Math.max(0, width - gap) };
 }
@@ -95,13 +90,13 @@ function cabinet(g: THREE.Object3D, ctx: Ctx, run: Run, p: Piece, cuts: SinkCut[
   const wall = p.kind === "wall" || p.kind === "corner-wall";
   // a lazy susan (LS36): one door leaf on each run, folding at the inside corner, no drawer, no filler strip
   const lazy = /^LS/i.test(p.label) && !wall;
-  const blind = blindFor(run, p, wall ? 12 : 24);
+  const blind = blindFor(ctx.layout, run, p, wall ? 12 : 24);
   if (blind && lazy) blind.filler = 0;
   // a standing vanity's sink bay is built like a sink cabinet: a fixed front without a handle over its doors
-  let list = p.kind === "tall" ? tallFronts(p, toe) : splitFronts(lazy ? { ...p, doors: 1, drawers: 0, kind: "base" } : p.fixedFront ? { ...p, kind: "sink-base" } : p, { toe, blind });
+  let list = p.kind === "tall" ? tallFronts(p, toe) : splitFronts(lazy ? { ...p, doors: 1, drawers: 0, kind: "base" } : p.fixedFront ? { ...p, kind: "sink-base" } : { ...p, doors: cornerWallDoors(ctx.layout, run, p) }, { toe, blind });
   // a single door's pull faces the middle of the run
   list = hingeToward(list, blind ? blind.side : hingeSide(run, p));
-  if (lazy && !blind) {
+  if (lazy && !blind && p.kind !== "corner-base") {
     // the second leaf of the fold carries no pull (one pull on the pair)
     for (const f of list) addFront(g, ctx, f, p.x, p.elevation, p.depth - FRONT_T);
     return;

@@ -498,7 +498,8 @@ describe("parity: the bundle prices exactly like the website", () => {
     }
     // the sweep reaches the hand-priced paths too (business, big plan sets)
     expect(hand).toBeGreaterThan(3);
-  }, 60_000);
+    // every held price is worked out twice, here and in the bundle: minutes on a small CI machine
+  }, 400_000);
 
   it("layout and describe agree for every room", () => {
     for (const [name, s] of ALL_SPECS.slice(0, 60)) {

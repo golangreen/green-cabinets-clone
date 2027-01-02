@@ -295,7 +295,8 @@ describe("customer price equals the cost report", () => {
       if (standard && rep.minimumAdded === 0) {
         const qty = rep.lines.reduce((s, l) => s + l.qty, 0);
         const plain = t.floor * (1 + RATES.profit);
-        expect(Math.abs(t.sell - plain), tag).toBeLessThanOrEqual(plain * JITTER + 0.5 * qty + 0.01 * (rep.lines.length + rep.extras.length) + 1);
+        // a held price (bigger never costs less) goes on top of it, and the report says how much
+        expect(Math.abs(t.sell - rep.heldAdded - plain), tag).toBeLessThanOrEqual(plain * JITTER + 0.5 * qty + 0.01 * (rep.lines.length + rep.extras.length) + 1);
       }
 
       // ranges
