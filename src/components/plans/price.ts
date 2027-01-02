@@ -1,6 +1,7 @@
 // Price my plans: the sell table (from the server, once) and live prices.
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { CustomerPrice, ProjectSpec } from "@plans/types.ts";
+import { withHandover, type Handover } from "@plans/area.ts";
 import { customerPrice, roundPrice, type SellTable } from "@plans/sell.ts";
 import { formatMoney } from "./describe";
 import { getSellTable } from "@/lib/plans/api";
@@ -71,17 +72,35 @@ export function priceChange(now: ProjectSpec, then: ProjectSpec, table: SellTabl
   }
 }
 
+const WAYS: Handover[] = ["install", "deliver", "pickup"];
+
+/** Installed, delivered or picked up, it costs the same: a job as small as the smallest we take. */
+export function sameAllWays(spec: ProjectSpec, far: boolean, table: SellTable | null): boolean {
+  if (!table || !spec.areas.length) return false;
+  try {
+    const [a, ...rest] = WAYS.map((how) => {
+      const s = placed(withHandover(spec, how), far);
+      return withHandPricing(s, customerPrice(s, table));
+    });
+    return !a.handPriced && rest.every((b) => !b.handPriced && b.total.low === a.total.low && b.total.high === a.total.high);
+  } catch {
+    return false;
+  }
+}
+
 /** Live price for the spec, or null while the table loads (or with no rooms). */
 export function usePrice(spec: ProjectSpec): { price: CustomerPrice | null; table: SellTable | null; failed: boolean; retry: () => void } {
   const { table, failed, retry } = useSellTable();
   const far = useFar();
+  // a tap on a size shows first, its price right behind it: a big kitchen takes a moment on an older phone
+  const job = useDeferredValue(spec);
   const price = useMemo(() => {
-    if (!table || !spec.areas.length) return null;
+    if (!table || !job.areas.length) return null;
     try {
-      return withHandPricing(spec, customerPrice(placed(spec, far), table));
+      return withHandPricing(job, customerPrice(placed(job, far), table));
     } catch {
       return null;
     }
-  }, [spec, table, far]);
+  }, [job, table, far]);
   return { price, table, failed, retry };
 }

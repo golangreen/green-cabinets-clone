@@ -70,7 +70,7 @@ let shownKey = "";
 /** Everything that changes the picture. */
 export function shotKey(area: Area, m: Materials): string {
   const { name: _n, check: _c, confidence: _f, notes: _x, sources: _s, ...shape } = area;
-  return JSON.stringify([shape, m.door, m.finish, m.counter, m.hardware]);
+  return JSON.stringify([shape, m.door, m.finish, m.counter, m.splash ?? "low", m.hardware]);
 }
 
 async function getScene(): Promise<PlanScene> {

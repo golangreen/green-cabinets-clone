@@ -1,9 +1,10 @@
 // A bigger kitchen never costs less: a longer wall or an added pantry, same shape, same choices.
 import { describe, expect, it } from "vitest";
 import { sellTable } from "@plans/engine.ts";
-import { customerPrice } from "@plans/sell.ts";
+import { customerPrice, priceCents } from "@plans/sell.ts";
 import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import { defaultKitchen, layoutArea } from "@plans/layout.ts";
+import { drawnFromLayout } from "@plans/drawn.ts";
 import type { Area, KitchenSpec, ProjectSpec } from "@plans/types.ts";
 
 const table = sellTable();
@@ -57,7 +58,78 @@ describe("a longer wall never lowers the price", () => {
   }
 });
 
+describe("one inch more", () => {
+  // Cabinets come in 3 in steps: a 90 in wall can be a perfect fit and a 91 in one not.
+  const steps = (shape: KitchenSpec["shape"], rest: number[], from: number, to: number, over: Partial<KitchenSpec>, counter: string) => {
+    const out: number[] = [];
+    let last: number | undefined;
+    for (let w = from; w <= to; w++) {
+      const p = customerPrice({ ...spec({ shape, walls: [w, ...rest], ...over }), materials: { ...DEFAULT_MATERIALS, counter } }, table);
+      const now = p.handPriced ? undefined : priceCents({ ...spec({ shape, walls: [w, ...rest], ...over }), materials: { ...DEFAULT_MATERIALS, counter } }, table).total;
+      if (now && last) out.push(now / last - 1);
+      last = now ?? last;
+    }
+    return out;
+  };
+  for (const counter of [DEFAULT_MATERIALS.counter, "none"])
+    for (const [name, over] of WITH)
+      it(`hardly ever lowers the price, and never by much: ${name}, ${counter === "none" ? "without stone" : "with stone"}`, () => {
+        const all = [
+          ...steps("one-wall", [], 84, 240, over, counter),
+          ...steps("L", [90], 72, 144, over, counter),
+          ...steps("L", [108], 72, 144, over, counter),
+          ...steps("galley", [108], 84, 144, over, counter),
+          ...steps("U", [96, 96], 84, 120, over, counter),
+        ];
+        const less = all.filter((d) => d < -0.005);
+        expect(Math.min(...all)).toBeGreaterThan(-0.03);
+        expect(less.length / all.length).toBeLessThan(0.012);
+      }, 60000);
+
+  it("8 ft 1 in is not cheaper than 8 ft", () => {
+    const at = (w: number[], over: Partial<KitchenSpec>) => price({ shape: "L", walls: w, ...over })!.mid!;
+    const window = { window: { wall: 0, width: 36 } };
+    expect(at([97, 108], window)).toBeGreaterThanOrEqual(at([96, 108], window));
+    expect(at([94, 96], { uppers: false })).toBeGreaterThanOrEqual(at([93, 96], { uppers: false }));
+  });
+});
+
+describe("\"Move things around\" and nothing moved", () => {
+  const moved = (k: K): K => {
+    const a = area(k);
+    return { ...a.kitchen!, drawn: drawnFromLayout(layoutArea(a), a.kitchen!) };
+  };
+  it("is the same kitchen at the same price", () => {
+    const off: string[] = [];
+    let held = 0;
+    for (const shape of ["one-wall", "L", "galley"] as const)
+      for (let a = 90; a <= 150; a += 5)
+        for (const b of shape === "one-wall" ? [0] : [90, 96, 109, 120]) {
+          const k: K = { shape, walls: b ? [a, b] : [a] };
+          const [own, same] = [priceCents(spec(k), table), priceCents(spec(moved(k)), table)];
+          if (own.heldAdded) held++;
+          if (Math.abs(own.total - same.total) > 100) off.push(`${shape} ${ft(k.walls)}: ${own.total / 100} -> ${same.total / 100}`);
+        }
+    expect(held).toBeGreaterThan(10);
+    expect(off).toEqual([]);
+  });
+
+  it("a kitchen that is really different is priced as it is drawn", () => {
+    const k = moved({ shape: "L", walls: [91, 90] });
+    const walls = k.drawn!.walls.map((w, i) => (i ? w : { ...w, upper: [] }));
+    expect(priceCents(spec({ ...k, drawn: { ...k.drawn!, walls } }), table).heldAdded).toBe(0);
+  });
+});
+
 describe("an added pantry never lowers the price", () => {
+  it("a U with a 36 in stove: a shorter look back misses these", () => {
+    const at = (w: number[], over: Partial<KitchenSpec>) => priceCents(spec({ shape: "U", walls: w, ...over }), table).total;
+    const stove = { appliances: { ...defaultKitchen().appliances, rangeWidth: 36 } };
+    expect(at([96, 102, 96], { ...stove, tallUnits: 1, uppers: false })).toBeGreaterThanOrEqual(at([96, 102, 96], { ...stove, tallUnits: 0, uppers: false }) - 100);
+    expect(at([84, 96, 96], { ...stove, tallUnits: 1 })).toBeGreaterThanOrEqual(at([78, 96, 96], { ...stove, tallUnits: 1 }) - 100);
+    expect(at([114, 102, 108], { ...stove, tallUnits: 2, uppers: false, window: { wall: 0, width: 36 } })).toBeGreaterThanOrEqual(at([114, 96, 108], { ...stove, tallUnits: 2, uppers: false, window: { wall: 0, width: 36 } }) - 100);
+  });
+
   const sizes: Array<[KitchenSpec["shape"], number[][]]> = [
     ["one-wall", [range(108, 240)]],
     ["L", [range(84, 192, 12), range(84, 168, 12)]],

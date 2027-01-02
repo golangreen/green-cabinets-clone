@@ -1,6 +1,6 @@
 // Price my plans: the customer's proposal document (screen and Save as PDF).
 import type { MouseEvent } from "react";
-import { coversWords, handover, PICKUP_WORDS, type Handover } from "@plans/area.ts";
+import { coversWords, handover, notCoveredWords, PICKUP_WORDS, type Handover } from "@plans/area.ts";
 import type { CustomerPrice, ProjectSpec } from "@plans/types.ts";
 import { hasCounter, resolveMaterials } from "@plans/catalog.ts";
 import { handPricedWords } from "@plans/hand.ts";
@@ -382,7 +382,7 @@ function PriceStatus({ model, isFinal, plansOnly, ask }: { model: ProposalModel;
           <p className="mt-3 font-display text-[0.92rem] text-muted-foreground print:text-[8.5pt]">
             {model.away
               ? `Design and building. Not included: installation, and delivery outside New York City. We tell you the delivery price before you pay anything.`
-              : `${coversWords(handover(model.spec))}.${{ install: "", deliver: " Installation is not included.", pickup: " Delivery and installation are not included." }[handover(model.spec)]}`}
+              : `${coversWords(handover(model.spec))}. ${notCoveredWords(handover(model.spec))}`.trim()}
           </p>
           {(final!.credit || 0) > 0 && (
             <p className="pp-num mt-2 font-display text-[0.95rem] text-foreground print:text-[9pt]" data-testid="design-credit">

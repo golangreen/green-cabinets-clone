@@ -6,7 +6,7 @@
 // (inches x scale); text sizes stay fixed so labels are legible at any size.
 
 import { FRIDGE_PANEL_DEPTH, faceRects, planPoint } from "@plans/layout.ts";
-import { counterSpans } from "@plans/spans.ts";
+import { counterSpans, stoveAt } from "@plans/spans.ts";
 import { AREA_WORDS } from "@plans/catalog.ts";
 import type { Area, AreaLayout, Piece, Run } from "@plans/types.ts";
 import { formatFtIn, formatSize } from "./format";
@@ -246,7 +246,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
     .filter((g) => g.run.counter && g.counterIn)
     .flatMap((g) => (layout.drawn ? counterSpans(g.run).map(([from, to]) => ({ g, c: { from, to } })) : [{ g, c: g.run.counter! }]))
     .map(({ g, c }) => {
-      const ends = g.run.finishedEnds;
+      const ends = g.run.finishedEnds.filter((e) => !stoveAt(g.run, e));
       const from = c.from - (ends.includes("start") && c.from <= 0.01 ? 1.5 : 0);
       const to = c.to + (ends.includes("end") && c.to >= g.run.length - 0.01 ? 1.5 : 0);
       return quad(g, from, to, g.counterIn![0], g.counterIn![1]);
@@ -279,7 +279,7 @@ function drawPlan(layout: AreaLayout, geos: RunGeo[], sc: number, pal: Palette, 
     // finished end panels
     for (const end of g.run.finishedEnds) {
       const atStart = end === "start";
-      const edge = g.floor.filter((p) => (atStart ? p.x <= 0.5 : p.x + p.width >= g.run.length - 0.5));
+      const edge = g.floor.filter((p) => p.kind !== "range" && (atStart ? p.x <= 0.5 : p.x + p.width >= g.run.length - 0.5));
       if (!edge.length) continue;
       const d = Math.max(...edge.map((p) => (p.kind === "fridge" ? FRIDGE_PANEL_DEPTH : p.depth)));
       const s0 = atStart ? -0.75 : g.run.length;

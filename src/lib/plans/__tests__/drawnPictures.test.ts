@@ -42,6 +42,20 @@ describe("pictures of a kitchen that follows a plan", () => {
     expect(fronts.every((f) => f.y + f.h <= from + 0.1 || f.y >= to - 0.1)).toBe(true);
     expect(isOvenTower({ kind: "tall", label: "TP242490", height: 90 })).toBe(false);
   });
+  it("a wall that ends with a stove has no stone and no panel past it", () => {
+    const k = drawnKitchen("one-wall", [114], ["sink:36 dishwasher:24 base:24 range:30"]);
+    const l = lay({ ...k, uppers: false });
+    expect(tops(l)).toEqual([[0, -1.5, 84]]);
+    const bands = (svg: string) => [...svg.matchAll(/data-top="([^"]+)"/g)].map((m) => m[1]);
+    expect(bands(elevationSvg(l, 0))).toEqual(["-1.5 84"]);
+    const ends = (svg: string) => [...svg.matchAll(/data-end="/g)].length;
+    expect(ends(planSvg(l))).toBe(1);
+    expect(ends(elevationSvg(l, 0))).toBe(1);
+  });
+  it("a dishwasher at an open end has its panel in the front view too", () => {
+    const l = lay({ ...drawnKitchen("one-wall", [84], ["base:24 sink:36 dishwasher:24"]), uppers: false });
+    expect([...elevationSvg(l, 0).matchAll(/data-end="([^"]+)"/g)].map((m) => m[1])).toEqual(["start", "end"]);
+  });
   it("draw whatever stands there without breaking", () => {
     const lists: Array<[Parameters<typeof drawnKitchen>[0], number[], string[]]> = [
       ["one-wall", [60], ["open:12 range:30 open:18"]],

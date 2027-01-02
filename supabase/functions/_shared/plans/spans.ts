@@ -42,6 +42,11 @@ export function counterSpans(run: Run): Span[] {
   return spans.length === 1 ? spans : spans.filter(([a, b]) => b - a > 0.5);
 }
 
+/** A stove is the last thing on the floor at this end: no stone runs past it and no panel stands beside it. */
+export function stoveAt(run: Run, end: "start" | "end"): boolean {
+  return run.pieces.some((p) => p.kind === "range" && (end === "start" ? p.x <= 0.5 : p.x + p.width >= run.length - 0.5));
+}
+
 export interface OpenSide {
   /** Where the side is, inches along the run. */
   at: number;

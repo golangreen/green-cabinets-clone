@@ -4,6 +4,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { DEFAULT_MATERIALS } from "@plans/catalog.ts";
 import { handover } from "@plans/area.ts";
+import { sellTable } from "@plans/engine.ts";
+import { RATES } from "@plans/rates.example.ts";
+import type { ProjectSpec } from "@plans/types.ts";
 import { makeArea } from "@/lib/plans/areas";
 import { EMPTY_CONTACT, usePlanFiles, usePlanFlow } from "@/lib/plans/store";
 import { groupLines, includedFor, PICKUP_WORDS } from "../describe";
@@ -11,6 +14,7 @@ import { materialRows } from "../ProposalFormat";
 import { resetFlowHistory } from "../flowHistory";
 import { HandoverPicker } from "../MaterialPickers";
 import { MaterialsStep } from "../MaterialsStep";
+import { sameAllWays } from "../price";
 import { useReading } from "../reading";
 import { SendStep } from "../SendStep";
 import { SentScreen } from "../SentScreen";
@@ -92,6 +96,15 @@ describe("installed, delivered or picked up", () => {
     expect(all[2]).toHaveTextContent("Saves about $400");
     fireEvent.click(all[2]);
     expect(picked).toEqual(["pickup"]);
+  });
+
+  it("the smallest job costs the same all three ways, and says so", () => {
+    const table = sellTable(RATES);
+    const job = (id: string, width: number) => ({ version: 1, areas: [{ id, kind: "vanity", name: "Vanity", vanity: { width, depth: 21, sinks: 1, mount: "floating" } }], materials: { ...DEFAULT_MATERIALS, counter: "none" } }) as ProjectSpec;
+    expect(sameAllWays(job("a", 24), false, table)).toBe(true);
+    expect(sameAllWays(job("b", 84), false, table)).toBe(false);
+    expect(sameAllWays(job("a", 24), false, null)).toBe(false);
+    expect(sameAllWays({ ...job("a", 24), areas: [] }, false, table)).toBe(false);
   });
 
   it("for one room's own choices, says that this one is for the whole job", () => {

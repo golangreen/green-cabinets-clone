@@ -51,6 +51,11 @@ describe("a small kitchen is not scolded", () => {
     ]);
     expect(closing).toBe("We will suggest a fix for these with your price.");
   });
+  it("a tight spot at the dishwasher has its own words, and none when there is no dishwasher", () => {
+    const words = "It is a little tight to stand at the open dishwasher.";
+    expect(customerChecks([{ id: "dw-stand", ok: false, text: "" }]).fixes).toEqual([words]);
+    for (const out of ["dishwasher", "sink"] as const) expect(customerChecks([{ id: "dw-stand", ok: false, text: "" }], [out]).fixes).not.toContain(words);
+  });
   it("nothing wrong, nothing promised", () => {
     expect(customerChecks([{ id: "sink-landing", ok: true, text: "Counter space on both sides of the sink" }]).closing).toBe("");
     expect(customerChecks([no("depth")]).closing).toBe(""); // it already asks for the sizes

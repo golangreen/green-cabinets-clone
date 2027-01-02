@@ -125,28 +125,45 @@ const HOLD_RUN: Record<KitchenSpec["shape"], number> = { "one-wall": 168, galley
 /** A wall is never looked at shorter than this (the shortest the screens offer), inches. */
 const HOLD_MIN = 60;
 
-/** How many steps back to look, over all walls together. */
-function holdBack(k: KitchenSpec): number {
+/** How many steps back to look, over all walls together. `run`: inches of cabinet run. */
+function holdBack(k: KitchenSpec, run: number): number {
+  const u = k.shape === "U";
   // without wall cabinets each foot adds less, and big appliances take more room: it takes longer to catch up
   const big = (k.appliances?.rangeWidth || 30) > 30 || (k.appliances?.fridgeWidth || 36) > 36;
+  const most = (k.shape === "galley" ? 6 : 4) + (k.uppers ? 0 : 1) + (big ? (u ? 3 : 2) : 0);
+  // it fades out one step at a time, so no size forgets what the one before it still saw
+  const fade = (past: number, full: number) => (past < 0 ? full : Math.max(0, full - 1 - Math.floor(past / HOLD_STEP)));
   // a U with a short leg gives up a corner cabinet for a sink or a stove, and takes longer to win it back
-  const shortLeg = k.shape === "U" && Math.min(...k.walls.slice(0, 3)) < 96;
-  return 4 + (k.uppers ? 0 : 1) + (big ? (k.shape === "U" ? 1 : 2) : 0) + (shortLeg ? 3 : 0);
+  const shortLeg = u ? fade(Math.min(...k.walls.slice(0, 3)) - 96, 3) : 0;
+  return fade(run - HOLD_RUN[k.shape] - 1, most + shortLeg);
 }
 
-/** The same kitchen a little smaller: every mix of shorter walls, with the pantries asked for or fewer. */
-function smallerKitchens(k: KitchenSpec): KitchenSpec[] {
-  const walls = (k.walls || []).slice(0, k.shape === "one-wall" ? 1 : k.shape === "U" ? 3 : 2);
+const wallsOf = (k: KitchenSpec) => (k.walls || []).slice(0, k.shape === "one-wall" ? 1 : k.shape === "U" ? 3 : 2);
+const pantries = (k: KitchenSpec) => Array.from({ length: Math.max(0, Math.min(4, Math.round(Number(k.tallUnits) || 0))) + 1 }, (_, t) => t);
+
+/** A kitchen with walls in whole steps, and every mix of the same one with shorter walls or fewer pantries. */
+function stepsBack(k: KitchenSpec): KitchenSpec[] {
+  const walls = wallsOf(k);
   const run = walls.reduce((t, w) => t + w, 0) - 24 * (k.shape === "L" ? 1 : k.shape === "U" ? 2 : 0);
-  let mixes: Array<{ walls: number[]; left: number }> = [{ walls: [], left: run > HOLD_RUN[k.shape] ? 0 : holdBack(k) }];
+  let mixes: Array<{ walls: number[]; left: number }> = [{ walls: [], left: holdBack({ ...k, walls }, run) }];
   for (const w of walls)
     mixes = mixes.flatMap((m) =>
       Array.from({ length: m.left + 1 }, (_, i) => ({ walls: [...m.walls, w - i * HOLD_STEP], left: m.left - i })).filter((x, i) => i === 0 || x.walls[x.walls.length - 1] >= HOLD_MIN),
     );
-  const out: KitchenSpec[] = [];
-  for (let t = Math.max(0, Math.min(4, Math.round(Number(k.tallUnits) || 0))); t >= 0; t--)
-    for (const m of mixes) out.push({ ...k, walls: m.walls, tallUnits: t });
-  return out.slice(1); // the first one is the kitchen itself
+  return pantries(k).flatMap((tallUnits) => mixes.map((m) => ({ ...k, walls: m.walls, tallUnits })));
+}
+
+/** Between two steps: every mix of the sizes from this one down to the step under it where the cabinets change. */
+function inchesBack(k: KitchenSpec): KitchenSpec[] {
+  let mixes: number[][] = [[]];
+  for (const w of wallsOf(k)) {
+    // this size, the last 3 in size and the inch under that: between those only fillers grow
+    const fit = Math.floor(w / 3) * 3;
+    const down = [w, fit, fit - 1].filter((x, i) => i === 0 || (x < w && x > Math.floor(w / HOLD_STEP) * HOLD_STEP));
+    mixes = mixes.flatMap((m) => down.map((x) => [...m, x]));
+  }
+  const all = pantries(k);
+  return all.flatMap((tallUnits) => (tallUnits === all.length - 1 ? mixes : mixes.slice(0, 1)).map((walls) => ({ ...k, walls, tallUnits })));
 }
 
 /** What a kitchen's own lines cost, cents: installation apart, and its feet of cabinets for delivery. */
@@ -171,29 +188,58 @@ function smallerLayout(area: Area, k: KitchenSpec): AreaLayout | null {
   if (v === undefined) {
     const layout = layoutArea({ ...area, kitchen: k });
     v = impossibleLayout(layout) || missingMain(layout) ? null : layout;
-    if (SMALLER.size >= 400) SMALLER.delete(SMALLER.keys().next().value as string);
+    if (SMALLER.size >= 3000) SMALLER.delete(SMALLER.keys().next().value as string);
     SMALLER.set(key, v);
   }
   return v;
 }
 
-/** What holds a kitchen at the level of the same kitchen a little smaller, cents (usually 0). `restFeet`: cabinets in the other rooms. */
+/**
+ * What holds a kitchen at the level of its neighbors, cents (usually 0): never under the same kitchen a
+ * step smaller, and between two steps never over the next one. Cabinets come in steps of 3 in, so a 93 in
+ * wall can hold more than a 96 in one; then this is a little less than nothing. `restFeet`: cabinets in
+ * the other rooms.
+ */
 function heldCents(spec: Pick<ProjectSpec, "materials" | "install" | "pickup" | "far">, area: Area, own: Level, restFeet: number, table: SellTable): { cents: number; install: number } {
-  const k = area.kitchen;
+  const none = { cents: 0, install: 0 };
+  let k = area.kitchen;
   // a kitchen that follows a plan, or a cabinet list read from one, is priced as it is
-  if (area.kind !== "kitchen" || !k || k.drawn || k.cabinets?.some((c) => c && c.width > 0)) return { cents: 0, install: 0 };
+  if (area.kind !== "kitchen" || !k || k.cabinets?.some((c) => c && c.width > 0)) return none;
   const m = resolveMaterials(spec, area);
   const van = bringsIt(spec);
   const at = (l: Level) => l.cents + (!van ? 0 : lineSellCents({ key: "delivery-ea", tier: "", door: m.door, qty: deliveryTrips(restFeet + l.feet) }, table));
-  const levels: Level[] = [];
-  for (const s of smallerKitchens(k)) {
-    const layout = smallerLayout(area, s);
-    if (layout) levels.push(levelFrom(areaLines({ materials: m }, { ...area, kitchen: s, materials: m }, layout), table));
+  const linesOf = (x: KitchenSpec, layout: AreaLayout) => areaLines({ materials: m }, { ...area, kitchen: x, materials: m }, layout);
+  if (k.drawn) {
+    // "Move things around" with nothing moved is still our own plan for these sizes, and costs the same
+    const { drawn: _drawn, ...plain } = k;
+    const words = (x: KitchenSpec) => {
+      const layout = smallerLayout(area, x);
+      return layout && JSON.stringify(linesOf(x, layout).map((l) => [unitKey(l), l.qty]).sort());
+    };
+    if (words(plain) !== words(k)) return none;
+    k = plain;
   }
-  return {
-    cents: levels.reduce((most, l) => Math.max(most, at(l)), at(own)) - at(own),
-    install: levels.reduce((most, l) => Math.max(most, l.install), own.install) - own.install,
+  /** The most any of these kitchens costs. Null when we would put a price on none of them. */
+  const most = (all: KitchenSpec[], enough?: { cents: number; install: number } | null): { cents: number; install: number } | null => {
+    let out: { cents: number; install: number } | null = null;
+    for (const s of all) {
+      if (out && enough && out.cents >= enough.cents && out.install >= enough.install) break;
+      const layout = smallerLayout(area, s);
+      if (!layout) continue;
+      const l = levelFrom(linesOf(s, layout), table);
+      out = { cents: Math.max(out?.cents ?? 0, at(l)), install: Math.max(out?.install ?? 0, l.install) };
+    }
+    return out;
   };
+  const to = (round: (v: number) => number): KitchenSpec => ({ ...k!, walls: wallsOf(k!).map((w) => round(w / HOLD_STEP) * HOLD_STEP) });
+  const mine = { cents: at(own), install: own.install };
+  const under = most(stepsBack(to(Math.floor)));
+  const between = wallsOf(k).some((w) => w % HOLD_STEP);
+  const over = between ? most(stepsBack(to(Math.ceil))) : null;
+  const open = (key: "cents" | "install") => Math.max(mine[key], under?.[key] ?? 0) < (over?.[key] ?? Infinity);
+  const near = between && (open("cents") || open("install")) ? most(inchesBack(k), over) : null;
+  const more = (key: "cents" | "install") => Math.max(under?.[key] ?? 0, Math.min(Math.max(mine[key], near?.[key] ?? 0), over?.[key] ?? Infinity)) - mine[key];
+  return { cents: more("cents"), install: more("install") };
 }
 
 /** The pieces of a customer price in whole cents (shared with the server's cost report). */

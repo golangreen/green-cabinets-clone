@@ -305,8 +305,8 @@ export function stoneWords(category: string | undefined, name = ""): string {
 
 /** The checks that only repeat that a piece is missing. */
 const CHECKS_OF: Partial<Record<LeftOut, string[]>> = {
-  sink: ["sink", "sink-landing", "sink-size", "dw", "window"],
-  dishwasher: ["dw"],
+  sink: ["sink", "sink-landing", "sink-size", "dw", "dw-stand", "window"],
+  dishwasher: ["dw", "dw-stand"],
   range: ["range", "range-landing"],
   fridge: ["fridge", "fridge-landing"],
   tall: ["tall"],
@@ -323,6 +323,7 @@ export function customerChecks(checks: Array<{ id: string; ok: boolean; text: st
   const FIX: Record<string, string> = {
     sink: "The cabinets look short for a sink.",
     dw: "The dishwasher is not right next to the sink.",
+    "dw-stand": "It is a little tight to stand at the open dishwasher.",
     range: "The stove needs more counter around it.",
     fridge: "The fridge needs a spot at the end of the cabinets.",
     triangle: "The walk between the sink, stove and fridge could be easier.",

@@ -9,7 +9,8 @@
 
 import { resendAuthHeaders, RESEND_GATEWAY_URL } from "../resendGateway.ts";
 import type { CostReport, CustomerPrice, ProjectSpec } from "../plans/types.ts";
-import { coversWords, handover, needsDeliveryCheck, PICKUP_WORDS, type Handover } from "../plans/area.ts";
+import { coversWords, handover, needsDeliveryCheck, notCoveredWords, PICKUP_WORDS, type Handover } from "../plans/area.ts";
+import { heldWords, outsourcedWords, projectWords } from "../plans/costWords.ts";
 import { handPricedWords } from "../plans/hand.ts";
 import type { Flag } from "./flags.ts";
 import { designCredit, feeWords, type Payment } from "../plans/paywall.ts";
@@ -157,6 +158,9 @@ const range = (low: number, high: number) => `${money(low)} to ${money(high)}`;
 
 // ---------------------------------------------------------------- customer receipt
 
+/** Delivery only, outside New York City. */
+const AWAY_WORDS = "It goes outside New York City, so we look at the distance first. We tell you the delivery price before you pay anything.";
+
 const greet = (firstName: string) => (firstName ? `Hi ${esc(firstName)},` : "Hello,");
 
 export function receiptEmail(input: {
@@ -197,10 +201,10 @@ export function receiptEmail(input: {
       byHand
         ? `<strong>${esc(byHandWords)}</strong>`
         : `<strong>Your final price comes within 1 business day, after we check your plans.</strong> ${
-            `It includes ${coversWords(handover(input.spec), input.away).toLowerCase()}.${{ install: "", deliver: " Installation is not included.", pickup: " Delivery and installation are not included." }[handover(input.spec)]}`
+            `It includes ${coversWords(handover(input.spec), input.away).toLowerCase()}. ${notCoveredWords(handover(input.spec), input.away)}`.trim()
           }`,
     ),
-    input.away ? callout("It goes outside New York City, so we look at the distance first. We tell you the delivery price before you pay anything.") : "",
+    input.away ? callout(AWAY_WORDS) : "",
     handover(input.spec) === "pickup" && !plansOnly ? callout(PICKUP_WORDS) : "",
     button(input.pageUrl, plansOnly ? "See your page" : "See your design", true),
     p(`Questions or changes? Just reply to this email and we will help.`, 15),
@@ -303,13 +307,13 @@ export function ownerEmail(input: {
         : `${round1(t.installFt)} ft at ${money(report.rates.install.perFt)}/ft = ${money(t.install)}`,
     ],
     [`Design, ${round1(t.designHrs)} h at ${money(report.rates.designHour)}/h`, money(t.labor - t.install)],
-    [`Stone${handover(spec) === "pickup" ? "" : extrasList.length ? ", delivery" : " and delivery"}${extrasList.length ? " and extras" : ""} (outsourced)`, money(t.sub)],
+    ...(t.sub > 0 ? ([[`${outsourcedWords(report.lines, extrasList.length > 0)} (outsourced)`, money(t.sub)]] as Array<[string, string]>) : []),
     ["Direct cost", money(t.direct)],
     [`Overhead ${pct(report.rates.overhead)}`, money(t.overhead)],
     [`Contingency ${pct(report.rates.contingency)}`, money(t.contingency)],
     ["Floor (no profit)", money(t.floor), true],
     [`Profit ${pct(report.rates.profit)}`, money(t.profit)],
-    ...(heldAdded > 0 ? ([["Held at the price of a slightly smaller kitchen", money(heldAdded)]] as Array<[string, string]>) : []),
+    ...(Math.abs(heldAdded) >= 0.5 ? ([[heldWords(heldAdded), money(heldAdded)]] as Array<[string, string]>) : []),
     ...(minimumAdded > 0 ? ([["Added to reach the minimum job", money(minimumAdded)]] as Array<[string, string]>) : []),
     ["Sell", money(t.sell), true],
     ["Margin", pct(t.margin)],
@@ -354,7 +358,7 @@ export function ownerEmail(input: {
     customer.notes ? p(`<strong>Notes:</strong> ${multiline(customer.notes)}`, 15) : "",
     h2("Areas"),
     row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${C.line};border-radius:10px;">${areaBlocks.replace(/border-top:1px solid [^;]+;/, "")}</table>`),
-    projectLines ? p(`Project lines (design, delivery): sell ${money(projectLines.sell)}, cost ${money(projectLines.cost)}.`, 14) : "",
+    projectLines ? p(`Project lines (${projectWords(spec).toLowerCase().replace(" and ", ", ")}): sell ${money(projectLines.sell)}, cost ${money(projectLines.cost)}.`, 14) : "",
     extrasList.length ? p(`Extras: ${extrasList.map((e) => `${esc(e.label)} ${money(e.price)} (cost ${money(e.cost)})`).join(", ")}`, 14) : "",
     h2("Cost summary"),
     table(costRows, { shade: true }),
@@ -402,10 +406,14 @@ export function finalEmail(input: {
   pageUrl: string;
   /** Installed by us (also when missing), delivered, or picked up. */
   how?: Handover;
+  /** Delivery only, outside New York City: its delivery price is not in here. */
+  away?: boolean;
   /** A paid design fee that comes off the price, $. */
   credit?: number;
 }): { subject: string; html: string } {
   const hi = `${greet(input.firstName)} we`;
+  const how = input.how ?? "install";
+  const left = [notCoveredWords(how, input.away), how === "pickup" ? PICKUP_WORDS : input.away ? AWAY_WORDS : ""].filter(Boolean).join(" ");
   const credit = Math.max(0, Number(input.credit) || 0);
   const sched: Array<[string, string, boolean?]> = input.rows.map((r) => [
     `${esc(r.label)} (${Math.round(r.pct)}%)<br><span style="font-size:13px;color:${C.muted};">${esc(r.when)}</span>`,
@@ -423,10 +431,11 @@ export function finalEmail(input: {
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:18px 12px;background:${C.soft};border-radius:12px;">
         <div style="font-family:${SANS};font-size:14px;color:${C.muted};">Your price</div>
         <div style="font-family:'Times New Roman', Times, serif;font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;font-size:40px;line-height:48px;color:${C.text};">${money(input.price)}</div>
-        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">${coversWords(input.how ?? "install")}</div>
+        <div style="font-family:${SANS};font-size:14px;color:${C.muted};">${coversWords(how, input.away)}</div>
       </td></tr></table>`,
       "12px 28px",
     ),
+    left ? p(left, 15) : "",
     input.note ? callout(multiline(input.note)) : "",
     h2("How you pay"),
     table(sched),

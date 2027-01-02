@@ -72,6 +72,8 @@ export const STOP_FILLER = 1.5;
 export const SINK_WIDTHS = [36, 33, 30];
 /** NKBA: 21 in of standing room between an open dishwasher door and a counter at a right angle. */
 export const DW_STAND = 21;
+/** The least we take when the sink and the dishwasher find no better place: tight, and the customer is told. */
+export const DW_STAND_TIGHT = 18;
 /** Smallest island the layout shrinks to before leaving it out. */
 export const ISLAND_MIN = 36;
 /** Knee room under a seating overhang. */
@@ -610,6 +612,8 @@ interface PlanOpts {
   fridge?: number;
   /** A 24 in sink cabinet may go on any run (the same last resort). */
   smallSink?: boolean;
+  /** The dishwasher may stand nearer to a corner than the guideline (the same last resort). */
+  tightDw?: boolean;
   island?: { cx: number; half: number };
 }
 
@@ -726,6 +730,8 @@ const COMPACT_COST = 6;
 const DW_BY_RANGE = 8;
 /** A dishwasher at an open run end (only its end panel holds the counter there): better than none. */
 const DW_AT_END = 20;
+/** ... or nearer to a corner than the guideline: better than a 24 in sink cabinet, worse than a 30 in one. */
+const DW_CLOSE = 15;
 /** A smaller fridge than the one asked for, per size down. */
 const SMALL_FRIDGE = 10;
 /** A sink or dishwasher with only a filler between it and an open run end: it should stand right at the end. */
@@ -883,7 +889,20 @@ const boxes = (g: number) => (g >= 9 - 1e-6 ? Math.ceil(g / 36 - 1e-9) : 0);
 /** The odd inches of a gap filled with cabinets end up as a small filler between them and the next piece. */
 const oddFiller = (g: number) => (g >= 9 - 1e-6 && g - 3 * Math.floor(g / 3 + 1e-9) >= 0.5 ? 0.2 : 0);
 /** A gap at a span edge: its filler and its cabinet boxes (a side wall's filler takes the odd inches). */
-const gapCost = (g: number, edge: Edge) => edgeGap(g, edge) + BOX * boxes(g) + (edge === STOP_FILL ? 0 : oddFiller(g));
+function gapCost(g: number, edge: Edge): number {
+  // the planner asks for the same few gaps thousands of times
+  let of = GAPS.get(edge);
+  if (!of) GAPS.set(edge, (of = new Map()));
+  let hit = of.get(g);
+  if (hit === undefined) {
+    hit = edgeGap(g, edge) + BOX * boxes(g) + (edge === STOP_FILL ? 0 : oddFiller(g));
+    if (of.size >= 4000) of.clear();
+    of.set(g, hit);
+  }
+  return hit;
+}
+/** By what the gap ends at (the filler lists are constants, so there are only a few). */
+const GAPS = new Map<Edge, Map<number, number>>();
 /** What a gap ends at: a corner cabinet, a fridge or tall unit, nothing special, or an end that needs one of these fillers. */
 type Edge = "corner" | "block" | "plain" | number[];
 const aEdge = (sp: Span): Edge => (sp.aCorner ? "corner" : sp.aBlock ? "block" : sp.aFill || "plain");
@@ -958,7 +977,7 @@ function cachedPlan(g: KGeo, island?: { cx: number; half: number }): KitchenPlan
     const smaller = (list: number[], w: number) => list.filter((v) => v < w && v <= 30).reverse();
     const fridges = [undefined, ...(app.fridge && !all ? smaller(FRIDGE_WIDTHS, g.fridge) : [])];
     const ranges = [g.rw, ...(app.range ? smaller(RANGE_WIDTHS, g.rw) : [])];
-    search(fridges.flatMap((fridge) => ranges.flatMap((rw) => dws.map((dw) => ({ dw, rw, fridge, smallSink: true, island })))));
+    search(fridges.flatMap((fridge) => ranges.flatMap((rw) => dws.map((dw) => ({ dw, rw, fridge, smallSink: true, tightDw: true, island })))));
     if (count() >= count(before) && missing() >= missing(before)) plan = before; // smaller pieces that gain nothing
   }
   g.fw = asked.fw;
@@ -1057,7 +1076,7 @@ function planKitchen(g: KGeo, o: PlanOpts, limit: number): KitchenPlan | undefin
               const cand: Cand = { run: r, from, to, span: sp, le, re, land, c0, lb: 0, px, py, leg: legTo(px, py), gap: 0 };
               // each dishwasher spot: the span cost of the pair, and the sink landing with the dishwasher top
               // counted as it is (a gap past it under 9 in is only a filler), its change carried in c
-              cand.dws = dwOptions(g, cand, wantDw, o.dw).map((d) => {
+              cand.dws = dwOptions(g, cand, wantDw, o.dw, o.tightDw).map((d) => {
                 const dl = sinkLand(cand, d.slot, le, re);
                 const a = d.slot ? Math.min(from, d.slot.from) : from;
                 const b = d.slot ? Math.max(to, d.slot.to) : to;
@@ -1245,14 +1264,16 @@ function windowCost(g: KGeo, r: number, sp: Span, c: number): number {
 }
 
 /** Dishwasher spots beside a sink: room to stand at the open door, and away from an open run end when it can. */
-function dwOptions(g: KGeo, S: Cand, want: boolean, width = DW_WIDTH): DwOpt[] {
+function dwOptions(g: KGeo, S: Cand, want: boolean, width = DW_WIDTH, tight = false): DwOpt[] {
   const none: DwOpt = { c: want ? 300 : 0 };
   if (!want) return [none];
   const out: DwOpt[] = [];
   const r = S.run;
   const L = g.runs[r].length;
   const sp = S.span;
-  const reach = COUNTER_DEPTH + DW_STAND; // from the corner wall to the near edge of the dishwasher
+  // from the corner wall to the near edge of the dishwasher
+  const good = COUNTER_DEPTH + DW_STAND;
+  const reach = tight ? COUNTER_DEPTH + DW_STAND_TIGHT : good;
   for (const [from, to] of [
     [S.to, S.to + width],
     [S.from - width, S.from],
@@ -1261,8 +1282,9 @@ function dwOptions(g: KGeo, S: Cand, want: boolean, width = DW_WIDTH): DwOpt[] {
     if (g.cornerLo[r] && from < reach - 0.01) continue;
     if (g.cornerHi[r] && L - to < reach - 0.01) continue;
     const atEnd = (!g.cornerLo[r] && !g.stopLo[r] && !sp.aBlock && from - sp.a < 9 - 0.01) || (!g.cornerHi[r] && !g.stopHi[r] && !sp.bBlock && sp.b - to < 9 - 0.01);
+    const close = (g.cornerLo[r] && from < good - 0.01) || (g.cornerHi[r] && L - to < good - 0.01);
     const besideTall = (sp.aBlock && Math.abs(from - sp.a) < 0.01) || (sp.bBlock && Math.abs(to - sp.b) < 0.01);
-    out.push({ slot: { run: r, from: round2(from), to: round2(to) }, c: (besideTall ? 3 : 0) + (atEnd ? DW_AT_END : 0) });
+    out.push({ slot: { run: r, from: round2(from), to: round2(to) }, c: (besideTall ? 3 : 0) + (atEnd ? DW_AT_END : 0) + (close ? DW_CLOSE : 0) });
   }
   out.push(none);
   return out;
@@ -1541,24 +1563,30 @@ function splitUppers(from: number, to: number, left: UpEdge, right: UpEdge, hood
 /** The cheapest way to cut `sum` inches starting at `x0` into wall cabinets. */
 function splitBoxes(x0: number, sum: number, seams: number[], sink?: Slot): { cost: number; widths: number[] } {
   const n = Math.round(sum / 3);
-  const at: Array<{ cost: number; w: number }> = [{ cost: 0, w: 0 }];
+  // the cheapest cost up to each 3 in, and the last cabinet there
+  const costs = [0];
+  const last = [0];
   for (let i = 1; i <= n; i++) {
-    at[i] = { cost: Infinity, w: 0 };
+    let low = Infinity;
+    let pick = 0;
     const joint = x0 + i * 3;
     const overSink = !!sink && joint > sink.from && joint < sink.to;
     const off = i < n && !seams.some((v) => Math.abs(v - joint) <= 1.5 + 0.01) ? (overSink ? 1.8 : 0.9) : 0;
-    for (let w = 12; w >= 3; w--) {
-      const prev = at[i - w];
-      if (!prev) continue;
+    for (let w = Math.min(12, i); w >= 3; w--) {
       const inches = w * 3;
       // a box costs 1, a narrow one more; the last term keeps equal boxes equal
-      const cost = prev.cost + 1 + (inches < 12 ? 1.6 : inches < 15 ? 0.5 : 0) + off + inches * inches * 0.0004;
-      if (cost < at[i].cost - 1e-9) at[i] = { cost, w: inches };
+      const cost = costs[i - w] + 1 + (inches < 12 ? 1.6 : inches < 15 ? 0.5 : 0) + off + inches * inches * 0.0004;
+      if (cost < low - 1e-9) {
+        low = cost;
+        pick = inches;
+      }
     }
+    costs.push(low);
+    last.push(pick);
   }
   const widths: number[] = [];
-  for (let i = n; i > 0 && at[i].w > 0; i -= at[i].w / 3) widths.unshift(at[i].w);
-  return { cost: at[n].cost, widths };
+  for (let i = n; i > 0 && last[i] > 0; i -= last[i] / 3) widths.unshift(last[i]);
+  return { cost: costs[n], widths };
 }
 
 function buildUppers(g: KGeo, plan: KitchenPlan, run: Run, r: number, spot?: WindowSpot) {
@@ -1855,6 +1883,14 @@ function landing(run: Run, p: Piece): [number, number] {
   return [Math.max(0, a - leftEdge), Math.max(0, rightEdge - b)];
 }
 
+/** Standing room beside an open dishwasher, up to the counter of the next wall. Infinity where there is no corner. */
+function dwStand(g: KGeo, run: Run, p: Piece): number {
+  const r = g.runs.findIndex((q) => q.id === run.id);
+  const lo = g.cornerLo[r] ? p.x - COUNTER_DEPTH : Infinity;
+  const hi = g.cornerHi[r] ? run.length - p.x - p.width - COUNTER_DEPTH : Infinity;
+  return Math.min(lo, hi);
+}
+
 function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: IslandFit | undefined, spot: WindowSpot | undefined): NkbaCheck[] {
   const k = g.k;
   const app = k.appliances || ({} as KitchenSpec["appliances"]);
@@ -1884,6 +1920,8 @@ function nkbaChecks(g: KGeo, layout: AreaLayout, plan: KitchenPlan, island: Isla
       text: "Dishwasher right next to the sink",
       why: ok ? undefined : sink ? "There was no room for a dishwasher beside the sink." : "There was no sink to put the dishwasher next to.",
     });
+    const stand = dw ? dwStand(g, dw.run, dw.p) : Infinity;
+    if (stand < DW_STAND - 0.01) checks.push({ id: "dw-stand", ok: false, text: "Room to stand at the open dishwasher", why: `There is ${Math.max(0, Math.round(stand))} in between its open door and the next counter; ${DW_STAND} in is better.` });
   }
   if (app.range) {
     if (!range) checks.push({ id: "range", ok: false, text: "Room for the stove", why: "No wall had enough space for the stove." });

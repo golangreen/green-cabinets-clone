@@ -94,7 +94,7 @@ describe("Review page", () => {
     open();
     await screen.findByRole("heading", { level: 1, name: "Sarah Chen" });
     const box = screen.getByRole("heading", { name: "How the price adds up" }).closest("section")!;
-    expect(within(box).getByText("Delivery and design")).toBeInTheDocument();
+    expect(within(box).getByText("Design and delivery")).toBeInTheDocument();
     expect(within(box).getByText("Added items")).toBeInTheDocument();
     const rows = within(box).getAllByRole("row");
     const amounts = rows.slice(0, -1).map((r) => Number(r.lastElementChild!.textContent!.replace(/[^0-9.-]/g, "")));

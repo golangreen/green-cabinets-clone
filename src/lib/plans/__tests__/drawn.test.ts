@@ -320,6 +320,46 @@ describe("a size changed later", () => {
   });
 });
 
+it("a stove at an open end has no finished panel in the price", () => {
+  const ends = (list: string) => line({ ...drawnKitchen("one-wall", [114], [list]), uppers: false }, "end-panel-ea");
+  expect(ends("sink:36 dishwasher:24 range:30 base:24")).toBe(2);
+  expect(ends("sink:36 dishwasher:24 base:24 range:30")).toBe(1);
+  // a wall cabinet over that end still shows its side
+  const k = drawnKitchen("one-wall", [114], ["sink:36 dishwasher:24 base:24 range:30"]);
+  k.drawn!.walls[0].upper = upper("wall:36 wall:24 wall:24 wall:30");
+  expect(line(k, "end-panel-ea")).toBe(2);
+});
+
+describe("two wall cabinets in one corner", () => {
+  const SAME = "Two wall cabinets want the same corner, so we count that corner once.";
+  const two = (a: string, b: string) => {
+    const k = drawnKitchen("L", [120, 96], ["corner:36 sink:36 dishwasher:24 base:24", "base:36 base:36 corner:24"]);
+    k.drawn!.walls[0].upper = upper(a);
+    k.drawn!.walls[1].upper = upper(b);
+    return k;
+  };
+  const L = (a: string, b: string) => drawnCheck(two(a, b)).filter((c) => c.text === SAME);
+  it("is drawn and priced once: the other one starts past it, or is left out when too little is left", () => {
+    const both = lay(two("wall:36 open:36 wall:24 wall:24", "wall:36 wall:36 wall:24"));
+    expect(upperOf(both, 1)).toBe("W3636@0 W3636@36 WBC2436@72");
+    expect(upperOf(both, 0)).toBe("W2436@12 W2436@72 W2436@96");
+    expect(upperOf(lay(two("wall:18 wall:24 open:30 wall:24 wall:24", "wall:36 wall:36 wall:24")), 0)).toBe("W2436@18 W2436@72 W2436@96");
+    expect(upperOf(lay(two("open:12 wall:24 open:36 wall:24 wall:24", "wall:36 wall:36 wall:24")), 0)).toBe("W2436@12 W2436@72 W2436@96");
+  });
+  it("is said once, and not when one of them leaves the corner open", () => {
+    expect(L("wall:36 open:36 wall:24 wall:24", "wall:36 wall:36 wall:24")).toHaveLength(1);
+    expect(L("wall:36 open:36 wall:24 wall:24", "wall:36 wall:36 open:24")).toEqual([]);
+    expect(L("open:12 wall:24 open:36 wall:24 wall:24", "wall:36 wall:36 wall:24")).toEqual([]);
+  });
+  it("is never said about our own plans", () => {
+    for (let n = 0; n < 200; n++) {
+      const k = someKitchen(n);
+      const d = drawnFromLayout(lay(k), k, { uppers: true });
+      expect(drawnCheck({ ...k, drawn: d }).filter((c) => c.text === SAME), `kitchen ${n}`).toEqual([]);
+    }
+  });
+});
+
 it("the wall numbers of drawnCheck: the island has its own", () => {
   const k = drawnKitchen("one-wall", [96], ["base:36 range:30 base:30"], { island: { length: 48, depth: 36, seats: false } }, { island: floor("sink:12 base:36") });
   expect(drawnCheck(k)).toEqual([{ wall: DRAWN_ISLAND, off: 0, text: "Sink: 12 in is too narrow. It needs 15 in or more." }]);

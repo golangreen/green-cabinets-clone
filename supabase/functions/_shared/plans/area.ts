@@ -35,6 +35,12 @@ export function coversWords(how: Handover, away = false): string {
   return how === "pickup" || away ? "Design and building" : "Design, building and delivery";
 }
 
+/** What the price leaves out, as a sentence. Empty when we do it all. */
+export function notCoveredWords(how: Handover, away = false): string {
+  if (how === "install") return "";
+  return how === "pickup" || away ? "Delivery and installation are not included." : "Installation is not included.";
+}
+
 /** They pick it up. We have no shop to walk into, so a day is always set first. */
 export const PICKUP_WORDS = "You pick it up in Brooklyn, by appointment. We tell you when it is ready and where to come.";
 

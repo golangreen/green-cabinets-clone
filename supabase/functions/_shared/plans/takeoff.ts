@@ -10,7 +10,7 @@ import type { Area, AreaLayout, CabinetCode, DoorStyle, Line, LineKey, Materials
 import { BASE_DEPTH, builtinHeight, ISLAND_FRONT, layoutArea, planPoint } from "./layout.ts";
 import { hasCounter, resolveMaterials, tierOf } from "./catalog.ts";
 import { codeFronts, isCornerBase, isSinkBase } from "./codes.ts";
-import { openSides, tops } from "./spans.ts";
+import { openSides, stoveAt, tops } from "./spans.ts";
 import { BACKSPLASH_IN, runSplashArea, splashShown, type SplashKind } from "./splash.ts";
 
 /** Reference heights the per-foot prices are set at. */
@@ -178,6 +178,8 @@ function finishedEnds(layout: AreaLayout): number {
     for (const e of open) {
       const p = e === "start" ? ends.start : ends.end;
       if (p?.kind === "end-panel") continue;
+      // beside a stove only the wall cabinet over it has a side to finish
+      if (stoveAt(run, e) && !run.pieces.some((q) => isWallPiece(q) && (e === "start" ? q.x <= 1 : q.x + q.width >= run.length - 1))) continue;
       n += run.peninsula ? 1 : p && (p.kind === "tall" || p.kind === "fridge") ? 2 : 1;
     }
     for (const s of openSides(run)) n += s.piece.kind === "tall" || s.piece.kind === "fridge" ? 2 : 1;

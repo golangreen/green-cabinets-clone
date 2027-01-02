@@ -329,7 +329,8 @@ describe("6. dishwasher spots", () => {
       for (const e of cornerEnds(run)) {
         // 21 in of standing room to the counter of the run at a right angle (25.5 in out from the corner wall)
         const d = e === "start" ? p.x : run.length - (p.x + p.width);
-        expect(d, `${run.id} ${e}`).toBeGreaterThanOrEqual(25.5 + 21 - 0.01);
+        // a last resort keeps 18 in, and says so
+        expect(d, `${run.id} ${e}`).toBeGreaterThanOrEqual(25.5 + (check(l, "dw-stand") ? 18 : 21) - 0.01);
       }
       for (const e of run.finishedEnds) {
         // never at an open end: a cabinet (9 in or more) or a tall piece stands beyond it
@@ -345,6 +346,22 @@ describe("6. dishwasher spots", () => {
     const l = lay({ shape: "U", walls: [96, 120, 96] });
     expect(check(l, "dw")!.ok).toBe(true);
     dwOk(l);
+  });
+
+  it("a 10 ft U with a window over the sink gets a real sink and a dishwasher, and is told about the tight spot", () => {
+    for (const legs of [96, 120, 144]) {
+      const l = lay({ shape: "U", walls: [legs, 120, legs], window: { wall: 1, width: 36 } });
+      const [sink] = all(l, "sink-base");
+      expect(sink.p.width, `legs ${legs}`).toBeGreaterThanOrEqual(30);
+      expect(all(l, "dishwasher")).toHaveLength(1);
+      dwOk(l);
+      expect(check(l, "dw-stand")).toMatchObject({ ok: false });
+      expect(check(l, "sink-size")).toBeUndefined();
+    }
+    // 9 ft 6 in: still a dishwasher
+    expect(all(lay({ shape: "U", walls: [120, 114, 120], window: { wall: 1, width: 36 } }), "dishwasher")).toHaveLength(1);
+    // with room, nothing to say
+    expect(check(lay({ shape: "U", walls: [120, 144, 120], window: { wall: 1, width: 36 } }), "dw-stand")).toBeUndefined();
   });
 
   it("holds for every judge kitchen and a spread of sizes", () => {

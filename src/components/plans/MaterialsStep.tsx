@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { BacksplashPicker, CounterPicker, DoorPicker, FinishPicker, HandlePicker, HandoverPicker } from "./MaterialPickers";
 import { Preview3D } from "./Preview3D";
 import { HAND_PRICED_TITLE, PriceLine } from "./PriceLine";
-import { placed, priceChange, useFar, usePrice } from "./price";
+import { placed, priceChange, sameAllWays, useFar, usePrice } from "./price";
 import { ActionBar, BackButton, BarNote, ChoiceGroup, Note, StepHeading } from "./ui";
 import { roomName } from "./words";
 
@@ -146,6 +146,8 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
     [spec, table, far],
   );
 
+  const same = useMemo(() => sameAllWays(spec, far, table), [spec, far, table]);
+
   const counterRooms = own && active ? (hasCounter(active.kind) ? [active] : []) : areas.filter((a) => hasCounter(a.kind) && !a.materials);
   const handleRooms = own && active ? (active.kind === "paneling" ? [] : [active]) : areas.filter((a) => a.kind !== "paneling" && !a.materials);
   const counterNote =
@@ -235,7 +237,7 @@ export function MaterialsStep({ focus }: { focus: boolean }) {
             <BacksplashPicker value={editing.splash === "full" ? "full" : "low"} onChange={(splash) => set({ splash })} change={(splash) => changeFor({ splash })} />
           )}
           {handleRooms.length > 0 && <HandlePicker value={editing.hardware} onChange={(hardware) => set({ hardware })} change={(hardware) => changeFor({ hardware })} />}
-          <HandoverPicker note={own && areas.length > 1 ? "For the whole job, not one room." : undefined} value={handover(spec)} onChange={setHandover} change={(how) => getsFor[how]} />
+          <HandoverPicker note={same ? "This is our smallest job. It costs the same all three ways." : own && areas.length > 1 ? "For the whole job, not one room." : undefined} value={handover(spec)} onChange={setHandover} change={(how) => getsFor[how]} />
         </div>
       </div>
 

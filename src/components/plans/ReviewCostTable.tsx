@@ -2,6 +2,7 @@
 // Same columns and order as the owner's hand-built internal cost sheet.
 import { Fragment } from "react";
 import { handover, type Handover } from "@plans/area.ts";
+import { heldWords, outsourcedWords } from "@plans/costWords.ts";
 import type { CostLine, CostReport, ProjectSpec } from "@plans/types.ts";
 import { DOOR_STYLES, TIER_WORDS, type FinishTier } from "@plans/catalog.ts";
 import { groupLines, lineName, lineQty, money, pct, type LineGroup } from "./ProposalFormat";
@@ -47,8 +48,8 @@ function extraGroup(report: ReviewReport): LineGroup | null {
   if (report.minimumAdded && report.minimumAdded > 0) {
     rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Minimum job top-up", material: 0, labor: 0, sub: 0, cost: 0, sell: report.minimumAdded });
   }
-  if (report.heldAdded && report.heldAdded > 0) {
-    rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: "Held at the price of a slightly smaller kitchen", material: 0, labor: 0, sub: 0, cost: 0, sell: report.heldAdded });
+  if (report.heldAdded && Math.abs(report.heldAdded) >= 0.5) {
+    rows.push({ areaId: "extras", key: "design-hr", qty: 1, tier: "", door: "slab", label: heldWords(report.heldAdded), material: 0, labor: 0, sub: 0, cost: 0, sell: report.heldAdded });
   }
   if (!rows.length) return null;
   const sum = (k: "labor" | "sub" | "cost" | "sell") => rows.reduce((s, r) => s + r[k], 0);
@@ -68,7 +69,7 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
   const extra = extraGroup(report);
   const groups = [...groupLines(report.lines, spec), ...(extra ? [extra] : [])];
   const t = report.totals;
-  const cols = ["Qty", "Cabinets, parts", "Install, design", "Stone, delivery", "Cost", "Sell"];
+  const cols = ["Qty", "Cabinets, parts", "Install, design", "Outsourced", "Cost", "Sell"];
   const r = report.rates;
   return (
     <section aria-labelledby="cost-title" className="pp-report pp-avoid-none">
@@ -152,7 +153,7 @@ export function ReviewCostTable({ report, spec, finalPrice }: { report: ReviewRe
 /** Where the money goes: direct costs, then overhead, contingency, floor, profit, sell. */
 export function MoneyFlow({ report, finalPrice, how = "install" }: { report: ReviewReport; finalPrice?: number; how?: Handover }) {
   const installOff = how !== "install";
-  const sent = how === "pickup" ? "" : ", delivery";
+  const outside = outsourcedWords(report.lines, Boolean(report.extras?.length));
   const t = report.totals;
   const r = report.rates;
   const sell = t.sell || 1;
@@ -164,7 +165,7 @@ export function MoneyFlow({ report, finalPrice, how = "install" }: { report: Rev
       ? { label: "Installation", value: 0, note: how === "pickup" ? "Left out: they pick it up." : "Left out: supply and delivery only." }
       : { label: `Installation, ${feet(t.installFt)} at ${money(r.install.perFt)}`, value: t.install, note: toppedUp ? `Smallest install, ${money(r.install.minimum)}.` : undefined },
     { label: `Design, ${Math.round(t.designHrs)} hrs at ${money(r.designHour)}`, value: design },
-    { label: report.extras?.length ? `Stone${sent} and added items (outsourced)` : how === "pickup" ? "Stone (outsourced)" : "Stone and delivery (outsourced)", value: t.sub },
+    ...(t.sub > 0 ? [{ label: `${outside} (outsourced)`, value: t.sub }] : []),
     { label: "Direct cost", value: t.direct, strong: true },
     { label: `Overhead ${pct(r.overhead)}`, value: t.overhead },
     { label: `Contingency ${pct(r.contingency)}`, value: t.contingency },

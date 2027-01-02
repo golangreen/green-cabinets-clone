@@ -728,6 +728,7 @@ async function sendFinal(body: Record<string, unknown>) {
     rows,
     note,
     how,
+    away: needsDeliveryCheck(finalSpec, String(customer.zip || "")),
     credit,
     pageUrl: customerPageUrl(row.id, String(row.view_token || "")),
   });

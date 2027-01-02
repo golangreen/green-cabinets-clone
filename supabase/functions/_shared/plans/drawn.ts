@@ -493,19 +493,20 @@ function buildFloor(run: Run, line: Line, r: number, corners: Corner[], top: num
   if (gaps.length) run.gaps = gaps;
 }
 
-/** The wall cabinets exactly as listed. */
-function buildListed(run: Run, list: DrawnUpper[], at: number, ends: { left: WallEnd; right: WallEnd }, top: number, ceiling: number) {
+/** The wall cabinets exactly as listed. `past`: inches at the left end where the other wall's cabinet already hangs in the corner. */
+function buildListed(run: Run, list: DrawnUpper[], at: number, ends: { left: WallEnd; right: WallEnd }, top: number, ceiling: number, past = 0) {
   const L = run.length;
   const usual = round2(top - WALL_BOTTOM);
   if (usual <= 0) return;
   const floor = run.pieces.filter((p) => p.elevation < 1);
   let x = at;
   for (const u of list) {
-    const from = x;
-    x = round2(x + u.width);
+    const from = Math.max(x, past);
+    const cut = from - x;
     // the wall ends here (drawnCheck says that the list is too long)
-    const w = round2(Math.min(u.width, L - from));
-    if (u.kind === "open" || w < 0.5) continue;
+    const w = round2(Math.min(u.width, L - x) - cut);
+    x = round2(x + u.width);
+    if (u.kind === "open" || w < 0.5 || (cut > 0 && u.kind === "wall" && w < MIN_BOX)) continue;
     const mid = from + w / 2;
     const under = floor.find((p) => mid > p.x && mid < p.x + p.width);
     const over = (p: Piece) => Math.min(from + w, p.x + p.width) - Math.max(from, p.x) > 1;
@@ -653,11 +654,15 @@ function build(area: Area, k: KitchenSpec): AreaLayout {
   const plan = planOf(g);
   const spots = lines.map((line, r) => (g.window?.run === r ? windowOn(g, plan, line, d.walls[r]) : undefined));
   const spot = spots.find(Boolean);
-  lines.forEach((line, r) => {
+  // the wall that runs into a corner first: what hangs there keeps the corner
+  const into = joints(k);
+  for (const r of into.length === 1 ? into[0] : lines.keys()) {
     const list = d.walls[r].upper;
-    if (list) buildListed(runs[r], list, line.upAt, ends[r], g.top, ceiling);
+    const other = into.find(([, b]) => b === r)?.[0];
+    const taken = other !== undefined && runs[other].pieces.some((p) => p.elevation >= 1 && p.kind !== "hood" && p.x + p.width > runs[other].length - WALL_DEPTH + 1);
+    if (list) buildListed(runs[r], list, lines[r].upAt, ends[r], g.top, ceiling, taken ? WALL_DEPTH : 0);
     else if (k.uppers) hang(g, plan, r, spots[r]);
-  });
+  }
 
   runs.forEach((run, r) => {
     const L = run.length;
@@ -1071,12 +1076,23 @@ export function drawnCheck(k: KitchenSpec): DrawnIssue[] {
     const B = d.walls[b].floor[0];
     const both = A?.kind === "corner" && B?.kind === "corner" && A.width > HOLDS && B.width > HOLDS;
     if (both && !(isLazy(A) || isLazy(B))) say(b, "Two cabinets want the same corner. Only one of them fits there.");
+    if (hangsAt(d.walls[a].upper, k.walls[a] - WALL_DEPTH, k.walls[a]) && hangsAt(d.walls[b].upper, 0, WALL_DEPTH)) say(b, "Two wall cabinets want the same corner, so we count that corner once.");
   }
   if (d.island) pieces(DRAWN_ISLAND, d.island);
   if (d.peninsula) pieces(DRAWN_PENINSULA, d.peninsula);
   const all = [...d.walls.flatMap((w) => w.floor), ...(d.island || []), ...(d.peninsula || [])];
   if (!all.some((f) => f.kind === "sink")) say(ends.length === 3 ? 1 : 0, "There is no sink yet. Add one if your kitchen has one.");
   return out;
+}
+
+/** A listed wall cabinet takes some of this stretch of the wall. */
+function hangsAt(list: DrawnUpper[] | undefined, from: number, to: number): boolean {
+  let x = 0;
+  for (const u of list || []) {
+    if (u.kind === "wall" && Math.min(x + u.width, to) - Math.max(x, from) > 1) return true;
+    x += u.width;
+  }
+  return false;
 }
 
 /** A listed wall cabinet over a full-height cabinet (not over a fridge: that is where one goes). */

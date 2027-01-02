@@ -6,7 +6,7 @@
 // that owns the corner cabinet keeps the corner).
 
 import type { AreaLayout, Run } from "@plans/types.ts";
-import { standsThrough } from "@plans/spans.ts";
+import { standsThrough, stoveAt } from "@plans/spans.ts";
 
 export const COUNTER_T = 1.25;
 export const FRONT_OVERHANG = 1.5;
@@ -89,8 +89,8 @@ export function counterSegments(layout: AreaLayout): CounterSeg[] {
     }
     let x0 = run.counter.from;
     let x1 = run.counter.to;
-    if (run.finishedEnds.includes("start") && x0 <= 0.5) x0 = -END_OVERHANG;
-    if (run.finishedEnds.includes("end") && x1 >= run.length - 0.5) x1 = run.length + END_OVERHANG;
+    if (run.finishedEnds.includes("start") && !stoveAt(run, "start") && x0 <= 0.5) x0 = -END_OVERHANG;
+    if (run.finishedEnds.includes("end") && !stoveAt(run, "end") && x1 >= run.length - 0.5) x1 = run.length + END_OVERHANG;
     const under = run.pieces.filter((p) => LOWER_KINDS.has(p.kind) && p.x < x1 && p.x + p.width > x0);
     const base = under.length ? Math.max(...under.map((p) => p.elevation + p.height)) : 34.5;
     let spans: Array<[number, number]> = [[x0, x1]];
